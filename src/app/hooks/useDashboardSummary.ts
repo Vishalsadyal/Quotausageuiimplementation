@@ -138,21 +138,22 @@ export function useDashboardSummary() {
     void loadRef.current();
 
     const onImported = () => {
-      if (document.visibilityState === "visible") {
-        void loadRef.current(true);
-      }
+      if (document.visibilityState === "visible") load();
+    };
+    // Coming back to the tab refreshes right away (unless it just refreshed), so the slower interval
+    // below does not make the numbers feel stale. Each refresh is a server call.
+    let lastLoadAt = Date.now();
+    const load = () => {
+      lastLoadAt = Date.now();
+      void loadRef.current(true);
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void loadRef.current(true);
-      }
+      if (document.visibilityState === "visible" && Date.now() - lastLoadAt >= 30000) load();
     };
-    // 45s interval that only fires when visible
+    // Every 2 minutes, only while the tab is visible.
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadRef.current(true);
-      }
-    }, 45000);
+      if (document.visibilityState === "visible") load();
+    }, 120000);
 
     window.addEventListener("cp:extensionImported", onImported);
     document.addEventListener("visibilitychange", onVisibilityChange);

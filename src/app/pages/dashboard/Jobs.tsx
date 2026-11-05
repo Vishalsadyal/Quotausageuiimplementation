@@ -2251,15 +2251,27 @@ export default function Jobs() {
     void loadSiteScreeningAnswers();
     void checkExtensionStatus();
 
+    // The extension check is local (bridge, no server call), so it stays at 20s. The jobs list is a
+    // server call: refresh it every 2 minutes, and right away when the user comes back to the tab.
+    let lastJobsLoadAt = Date.now();
+    const JOBS_REFRESH_MS = 120000;
     const pollIntervalId = setInterval(() => {
       if (document.visibilityState === "visible") {
-        void loadJobs(true);
+        if (Date.now() - lastJobsLoadAt >= JOBS_REFRESH_MS) {
+          lastJobsLoadAt = Date.now();
+          void loadJobs(true);
+        }
         void checkExtensionStatus({ silent: true });
       }
     }, 20000);
-    // Coming back to the tab: check right away instead of waiting up to 20s.
+    // Coming back to the tab: check right away instead of waiting.
     const onVisible = () => {
-      if (document.visibilityState === "visible") void checkExtensionStatus({ silent: true });
+      if (document.visibilityState !== "visible") return;
+      void checkExtensionStatus({ silent: true });
+      if (Date.now() - lastJobsLoadAt >= 30000) {
+        lastJobsLoadAt = Date.now();
+        void loadJobs(true);
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
 

@@ -47,6 +47,7 @@
   let checks = [];
   let checksOpen = false;
   let flagRetryTimer = null;
+  let flagRetries = 0;
 
   const now = () => new Date().toISOString();
   const clip = (value, max = 160) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -472,9 +473,12 @@
   async function refreshTesterFlag() {
     let res = await message({ type: "CP_GET_PORTAL_QUOTA" }, 5000);
     if (res?.portalQuota?.data?.isTester === undefined) res = await message({ type: "CP_GET_PORTAL_QUOTA", refresh: true }, 30000);
-    // No answer from the dashboard (restarting, offline): keep the current mode and ask again soon.
+    // No answer from the dashboard (restarting, offline): keep the current mode and ask again soon, at most
+    // twice; after that the 15-minute check covers it. (Retrying every 30 s forever for logged-out users
+    // was a steady stream of server calls from every open job tab.)
     if (res?.portalQuota?.data?.isTester === undefined) {
-      if (!flagRetryTimer) {
+      if (!flagRetryTimer && flagRetries < 2) {
+        flagRetries += 1;
         flagRetryTimer = setTimeout(() => {
           flagRetryTimer = null;
           void refreshTesterFlag();
@@ -482,6 +486,7 @@
       }
       return;
     }
+    flagRetries = 0;
     const flag = Boolean(res.portalQuota.data.isTester);
     if (flag === isTester) return;
     isTester = flag;
@@ -524,7 +529,9 @@
     renderBar();
     void checkStuck();
   }, 2500);
-  setInterval(() => void refreshTesterFlag(), 5 * 60 * 1000);
+  setInterval(() => {
+    if (!document.hidden) void refreshTesterFlag();
+  }, 15 * 60 * 1000);
   setInterval(() => void runPrechecks(), 2 * 60 * 1000);
   void refreshTesterFlag();
 })();

@@ -31,6 +31,8 @@ if (!window.__CP_COPILOT_ACTIVE__) {
   loadOwnLinkedInProfileUrl().catch(() => {});
   // Show "Already applied" tags on job tiles even before a run starts.
   refreshKnownAppliedJobIds(false).catch(() => {}).finally(() => startCardPaintObserver());
+  // Plain-words tag on every Easy Apply question: type, required, limits, filled / LinkedIn's error.
+  startFieldTags();
   startStatePolling().catch((err) => {
     console.error("[CP] State polling crashed:", err);
   });

@@ -12,6 +12,11 @@ const EXTENSION_WRITE_PATHS = new Set([
   "/api/extension/tester-report", // tester mode: applied / failed results with the step log
 ]);
 
+// Vulnerability scanners probe thousands of WordPress / PHP / secret-file paths. Without this they fall
+// through to app/[...slug], which renders on the server for every unknown path (Fluid CPU on Vercel).
+const BOT_PROBE_RE =
+  /\.(php\d?|aspx?|jsp|cgi|env|ini|bak|old|sql|sqlite|log|yml|yaml|swp)$|^\/(wp-|wordpress|xmlrpc|phpmyadmin|pma|cgi-bin|vendor\/|\.git|\.env|\.aws|\.ssh|\.svn|\.ds_store|actuator|boaform|owa\/|autodiscover)/i;
+
 function createRequestId() {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -25,6 +30,10 @@ export function middleware(req: NextRequest) {
   // In development, allow GTM/GA endpoints so debugging tools (e.g. Tag Assistant)
   // don't spam the console when GA isn't configured.
   const allowGoogleAnalyticsEndpoints = hasGoogleAnalytics || hasGoogleTagManager || !isProd;
+
+  if (!path.startsWith("/api/") && BOT_PROBE_RE.test(path)) {
+    return new NextResponse(null, { status: 404, headers: { "cache-control": "public, max-age=86400" } });
+  }
 
   // One canonical URL per page: /Pricing -> /pricing (301). Skip API routes and
   // anything that looks like a file so asset names keep their exact case.
@@ -129,5 +138,9 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|\\.well-known/).*)"],
+  // Skip images, video, fonts and other static files: they need none of this and each match is a
+  // middleware run. .zip / .pdf are NOT skipped so the /downloads/ block above still applies.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|\\.well-known/|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|mp3|woff2?|ttf|otf|css|js|map)$).*)",
+  ],
 };

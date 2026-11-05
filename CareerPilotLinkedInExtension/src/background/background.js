@@ -659,11 +659,18 @@ async function refreshPortalScreeningAnswersIntoSettings() {
   return false;
 }
 
+// Backup only: answers saved on the dashboard reach the extension directly (CP_WEB_SYNC_SETTINGS) and panel
+// answers are local. Polling every minute with no end was the biggest source of server calls, so poll every
+// 5 minutes and stop 30 minutes after the last new pending question.
+const PORTAL_ANSWER_POLL_MINUTES = 5;
+const PORTAL_ANSWER_POLL_MAX_MS = 30 * 60 * 1000;
+const PORTAL_ANSWER_POLL_STARTED_KEY = "cpPortalAnswerPollStartedAt";
 let portalAnswerPollTimer = null;
 function ensurePortalAnswerPoller() {
   if (portalAnswerPollTimer) return;
   try {
-    chrome.alarms.create("cpPortalAnswerPoll", { periodInMinutes: 1.0 });
+    chrome.alarms.create("cpPortalAnswerPoll", { periodInMinutes: PORTAL_ANSWER_POLL_MINUTES });
+    void chrome.storage.local.set({ [PORTAL_ANSWER_POLL_STARTED_KEY]: Date.now() });
     portalAnswerPollTimer = true;
   } catch {
     // fallback: ignore if alarms permission not available
@@ -2873,9 +2880,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
   if (alarm.name !== "cpPortalAnswerPoll") return;
   try {
-    const snap = await chrome.storage.local.get("cpPendingQuestions");
+    const snap = await chrome.storage.local.get(["cpPendingQuestions", PORTAL_ANSWER_POLL_STARTED_KEY]);
     const pending = Array.isArray(snap?.cpPendingQuestions) ? snap.cpPendingQuestions : [];
-    if (!pending.length) {
+    const startedAt = Number(snap?.[PORTAL_ANSWER_POLL_STARTED_KEY]) || 0;
+    const expired = !startedAt || Date.now() - startedAt > PORTAL_ANSWER_POLL_MAX_MS;
+    if (!pending.length || expired) {
       chrome.alarms.clear("cpPortalAnswerPoll");
       portalAnswerPollTimer = null;
       return;

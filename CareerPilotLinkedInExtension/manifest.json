@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AutoApply CV: Auto Apply LinkedIn, Naukri, Indeed, Upwork",
-  "version": "3.8.0",
+  "version": "3.8.1",
   "short_name": "AutoApply CV",
   "description": "Free auto apply for LinkedIn Easy Apply, Naukri and Indeed, AI Upwork proposals, with WhatsApp and email outreach to recruiters.",
   "icons": {
@@ -100,6 +100,7 @@
         "src/linkedin/jobs/24a-answer-engine.js",
         "src/linkedin/jobs/25-form-fill.js",
         "src/linkedin/jobs/25a-panel-ask.js",
+        "src/linkedin/jobs/25b-field-tags.js",
         "src/linkedin/jobs/26-easy-apply-flow.js",
         "src/linkedin/jobs/27-run-cycle.js",
         "src/linkedin/jobs/28-run-loop.js",
