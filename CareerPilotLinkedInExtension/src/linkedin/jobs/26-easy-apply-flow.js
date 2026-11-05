@@ -34,6 +34,10 @@ async function processEasyApplyModal(settings) {
   let safety = 0;
   let stagnantSteps = 0;
   const stepStateBySignature = new Map();
+  // Per question in this form: times asked, and whether a last value was tried (TIER 1 below).
+  const askedInForm = new Map();
+  const fallbackTried = new Set();
+  const learnedInForm = new Map(); // question -> what the panel learned (e.g. fieldType "number")
   const shouldPauseForInput = settings.pauseAtFailedQuestion !== false;
   const maxStagnantSteps = shouldPauseForInput ? 10 : 6;
   let previousSignature = getModalSignature(modal);
@@ -148,9 +152,35 @@ async function processEasyApplyModal(settings) {
       }
 
       // ── TIER 1: Ask the user, in the panel first (the dashboard still works), wait up to 3 minutes ──
-      // Asked again (up to 3 times a step) when LinkedIn rejects an answer, so the user sees its message.
+      // Per question: asked once; LinkedIn rejects that answer -> asked again (a number field says so);
+      // rejected again -> one value of the right kind is tried; still rejected -> the job is skipped.
       if (stepState.manualAnswerWaits < 3 && shouldPauseForInput) {
-        const pendingQuestions = buildPendingQuestionsFromDiagnostics(unresolvedAfter, modalValidationBeforeActionRaw);
+        const pendingAll = buildPendingQuestionsFromDiagnostics(unresolvedAfter, modalValidationBeforeActionRaw);
+        const stuckRaw = pendingAll.find((pq) => (askedInForm.get(askKey(pq)) || 0) >= 2);
+        const stuck = stuckRaw ? { ...stuckRaw, ...(learnedInForm.get(askKey(stuckRaw)) || {}) } : null;
+        if (stuck) {
+          const key = askKey(stuck);
+          if (!fallbackTried.has(key)) {
+            fallbackTried.add(key);
+            const block = findQuestionBlockFor(modal, stuck);
+            const value = block ? await lastResortAnswer(stuck, block, activeSettings) : "";
+            if (block && value) {
+              await logLine(`LinkedIn rejected both answers for "${stuck.questionLabel.slice(0, 60)}". Trying ${value}...`, "warn");
+              await tryAnswerInForm(modal, stuck, value, activeSettings).catch(() => null);
+              previousSignature = getModalSignature(modal);
+              await sleep(350);
+              continue;
+            }
+          }
+          const reason = `Could not resolve "${stuck.questionLabel.slice(0, 80)}", so skipping this job`;
+          await logLine(`${reason}.`, "warn");
+          captureDebugEvent("modal", "QUESTION_NOT_RESOLVED", { question: stuck.questionLabel, rejected: stuck.rejectedAnswer || "", validation: stuck.validationMessage || "" });
+          return { submitted: false, skipped: true, reachedSubmit: false, reason, reasonCode: "UNRESOLVED_QUESTION" };
+        }
+        const pendingQuestions = pendingAll.map((pq) =>
+          (askedInForm.get(askKey(pq)) || 0) >= 1 ? { ...pq, ...retryAskHints(pq) } : pq
+        );
+        for (const pq of pendingQuestions) askedInForm.set(askKey(pq), (askedInForm.get(askKey(pq)) || 0) + 1);
         if (pendingQuestions.length > 0) {
           await sendMessage({ type: "CP_REGISTER_PENDING_QUESTIONS", questions: pendingQuestions });
           const firstLabel = pendingQuestions[0].questionLabel || "Required field";
@@ -167,6 +197,13 @@ async function processEasyApplyModal(settings) {
             askQuestionsInPanel(modal, pendingQuestions, activeSettings, 180000),
             dashboardWait.then((r) => (r.ok ? { result: "dashboard-answered", answers: {} } : new Promise(() => {}))),
           ]);
+          if (asked.result === "refused" && asked.refused) {
+            // Counts as asked twice: the next pass tries one value, then skips the job.
+            askedInForm.set(askKey(asked.refused), 2);
+            if (asked.refused.fieldType) learnedInForm.set(askKey(asked.refused), { fieldType: asked.refused.fieldType });
+            previousSignature = getModalSignature(modal);
+            continue;
+          }
           if (asked.result === "answered") {
             for (const [key, value] of Object.entries(asked.answers || {})) {
               activeSettings.screeningAnswers[key] = value;
@@ -507,6 +544,17 @@ async function processEasyApplyModal(settings) {
           unansweredCount: unanswered.length,
           durationMs: endTimer("processEasyApplyModal")
         });
+        // Name the question that blocked the form (any kind of field, also ones we can't read the type of).
+        const blocker = unanswered.find((q) => q.questionLabel && !/^linkedin required/i.test(q.questionLabel));
+        if (blocker) {
+          return {
+            submitted: false,
+            skipped: true,
+            reachedSubmit: false,
+            reason: `Could not resolve "${blocker.questionLabel.slice(0, 80)}", so skipping this job`,
+            reasonCode: "UNRESOLVED_QUESTION"
+          };
+        }
         return {
           submitted: false,
           skipped: true,

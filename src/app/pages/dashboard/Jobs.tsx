@@ -45,12 +45,14 @@ import {
   Target,
   Coins,
   Contact,
+  Laptop,
 } from "lucide-react";
+import { upworkBetaEnabled, upworkSearchUrl, UPWORK_EXTENSION_VERSION, UPWORK_JOBS_PER_PAGE, UPWORK_KEYWORDS_MAX_CHARS, UPWORK_REQUIRES_PRO_CONNECT } from "src/lib/upwork";
 import { useParams, Link, Navigate } from "react-router";
 import { JOBS_SECTIONS, jobsSectionFromSlug, jobsSectionPath, SHOW_INDEED_SWITCH } from "./jobsSections";
 import OutreachMessages from "./OutreachMessages";
 import { useAuth } from "../../context/AuthContext";
-import { hasHrContacts, hasInterviewAi, PLAN_LABEL, type UserPlanName } from "src/lib/plans";
+import { hasHrContacts, hasInterviewAi, hasUpworkCopilot, PLAN_LABEL, type UserPlanName } from "src/lib/plans";
 import { ExtensionInstallGuide, type ExtensionInstallGuideStep } from "../../components/ExtensionInstallGuide";
 import { getExtensionProviderConfig } from "src/lib/extension-providers";
 import {
@@ -75,7 +77,11 @@ type OutreachChannel = "whatsapp" | "email" | "comment";
 type OutreachStats = {
   sent: Record<OutreachChannel, { total: number; today: number }>;
   unlimited: boolean;
+  /** WhatsApp / email: Hires + the signup outreach bonus. */
   spendable: number;
+  /** Comments: Hires only (the bonus is for messages that find recruiter contacts). */
+  commentSpendable?: number;
+  outreachBonus?: number;
 };
 // Copilot cards that send paid outreach (1 Hire per message) and what they send.
 const OUTREACH_MODULE_CHANNEL: Record<string, OutreachChannel | undefined> = {
@@ -84,6 +90,13 @@ const OUTREACH_MODULE_CHANNEL: Record<string, OutreachChannel | undefined> = {
   commenter: "comment",
 };
 const OUTREACH_UNIT: Record<OutreachChannel, string> = { whatsapp: "messages", email: "emails", comment: "comments" };
+// Official logos (public/brand) on the copilot cards for the job sites, in place of a generic icon.
+const BRAND_LOGO: Record<string, string | undefined> = {
+  linkedin: "/brand/linkedin.png",
+  naukri: "/brand/naukri.png",
+  indeed: "/brand/indeed.png",
+  upwork: "/brand/upwork.png",
+};
 // Copilot cards still in beta: kept in the list but not shown until they are ready.
 const HIDDEN_BETA_MODULES = new Set<string>([]);
 // Naukri and Indeed auto-apply run inside the main extension from this version on.
@@ -821,8 +834,9 @@ function lookupCatalogField(...values: Array<string | undefined>) {
 export default function Jobs() {
   const { user } = useAuth();
   const params = useParams();
-  const selectedProvider = params.provider === "indeed" ? "indeed" : "linkedin";
-  const showLinkedIn = selectedProvider === "linkedin";
+  const selectedProvider = params.provider === "indeed" ? "indeed" : params.provider === "upwork" ? "upwork" : "linkedin";
+  // Upwork runs in the same extension as LinkedIn, so its page uses the LinkedIn install / setup views.
+  const showLinkedIn = selectedProvider !== "indeed";
   const showIndeed = selectedProvider === "indeed";
   const extensionZipUrl = String(process.env.NEXT_PUBLIC_EXTENSION_ZIP_URL || "/api/public/extension-download").trim();
   const linkedInExtensionZipUrl = `${extensionZipUrl}?provider=linkedin`;
@@ -915,6 +929,17 @@ export default function Jobs() {
     : linkedInInstalled
       ? { label: `Update to v${MULTI_SITE_EXTENSION_VERSION}`, color: "bg-amber-50 text-amber-700 border-amber-200" }
       : { label: "Not Detected", color: "bg-amber-50 text-amber-700 border-amber-200" };
+  // Upwork needs the extension version that has the Upwork module (src/upwork).
+  const upworkReady = linkedInInstalled && versionAtLeast(detectedExtensionVersion, UPWORK_EXTENSION_VERSION);
+  const upworkStatus = upworkReady
+    ? { label: "Connected & Ready", color: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+    : linkedInInstalled
+      ? { label: `Update to v${UPWORK_EXTENSION_VERSION}`, color: "bg-amber-50 text-amber-700 border-amber-200" }
+      : { label: "Not Detected", color: "bg-amber-50 text-amber-700 border-amber-200" };
+  // Upwork Proposals is in beta: the card shows only where the beta was switched on (src/lib/upwork.ts).
+  const [showUpwork] = useState(() => upworkBetaEnabled());
+  // Upwork is a Pro Connect feature (admins always, for support).
+  const canUseUpwork = !UPWORK_REQUIRES_PRO_CONNECT || hasUpworkCopilot(user?.plan) || user?.role === "admin";
   const installedPackageName = linkedInInstalled
     ? formatExtensionPackageName(linkedInInstalledVersion || "")
     : "";
@@ -939,6 +964,7 @@ export default function Jobs() {
   const [newTitleTermInput, setNewTitleTermInput] = useState("");
   const [newOneWordInput, setNewOneWordInput] = useState("");
   const [newTwoWordsInput, setNewTwoWordsInput] = useState("");
+  const [newUpworkKeywordInput, setNewUpworkKeywordInput] = useState("");
   const [newSkillTermInput, setNewSkillTermInput] = useState("");
   const [newExcludeTermInput, setNewExcludeTermInput] = useState("");
   const [dictionaryToast, setDictionaryToast] = useState<string | null>(null);
@@ -965,6 +991,12 @@ export default function Jobs() {
 
   const activeOneWordList = useMemo(() => {
     const raw = getDictVal(["one_word_keywords"], DEFAULT_ONE_WORD);
+    return raw ? raw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean) : [];
+  }, [siteScreeningAnswers, answerDrafts]);
+
+  // Upwork micro-niche keywords: one word each, joined with OR into the Upwork search (src/lib/upwork.ts).
+  const activeUpworkKeywordsList = useMemo(() => {
+    const raw = getDictVal(["upwork_keywords"], "");
     return raw ? raw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean) : [];
   }, [siteScreeningAnswers, answerDrafts]);
 
@@ -1029,6 +1061,54 @@ export default function Jobs() {
     await saveAnswerToSite("one_word_keywords", "1-Word Keywords & Acronyms", joined, "multiselect", "manual");
     await syncProfileToExtension();
     setDictionaryToast(`Removed '${wordToRemove}' from 1-word list.`);
+    setTimeout(() => setDictionaryToast(null), 2500);
+  };
+
+  // Returns how many keywords were dropped because the list is over UPWORK_KEYWORDS_MAX_CHARS (whole words, never cut).
+  const saveUpworkKeywords = async (list: string[]) => {
+    const kept: string[] = [];
+    let length = 0;
+    for (const word of list) {
+      length += (kept.length ? 2 : 0) + word.length;
+      if (length > UPWORK_KEYWORDS_MAX_CHARS) break;
+      kept.push(word);
+    }
+    const joined = kept.join(", ");
+    setAnswerDrafts((prev) => ({ ...prev, upwork_keywords: joined }));
+    await saveAnswerToSite("upwork_keywords", "Upwork Micro-Niche Keywords", joined, "multiselect", "manual");
+    await syncProfileToExtension();
+    return list.length - kept.length;
+  };
+
+  // One word each: "react native" is added as "react" and "native" (Upwork matches each word on its own).
+  const handleAddUpworkKeyword = async (input: string) => {
+    const words = input.split(/[\s,;]+/).map((w) => w.trim()).filter(Boolean);
+    if (!words.length) return;
+    const known = new Set(activeUpworkKeywordsList.map((w) => w.toLowerCase()));
+    const added = [...new Map(words.filter((w) => !known.has(w.toLowerCase())).map((w) => [w.toLowerCase(), w])).values()];
+    const dropped = await saveUpworkKeywords([...activeUpworkKeywordsList, ...added]);
+    setNewUpworkKeywordInput("");
+    setDictionaryToast(
+      dropped
+        ? `Saved ${added.length - dropped} keywords. ${dropped} didn't fit (the list holds about ${UPWORK_KEYWORDS_MAX_CHARS.toLocaleString()} characters).`
+        : added.length
+          ? added.length > 5
+            ? `✓ Added ${added.length} Upwork keywords!`
+            : `✓ Added ${added.map((w) => `'${w}'`).join(", ")} to Upwork keywords!`
+          : "Already in your Upwork keywords.",
+    );
+    setTimeout(() => setDictionaryToast(null), 3000);
+  };
+
+  const handleRemoveUpworkKeyword = async (wordToRemove: string) => {
+    await saveUpworkKeywords(activeUpworkKeywordsList.filter((w) => w.toLowerCase() !== wordToRemove.toLowerCase()));
+    setDictionaryToast(`Removed '${wordToRemove}' from Upwork keywords.`);
+    setTimeout(() => setDictionaryToast(null), 2500);
+  };
+
+  const handleClearAllUpworkKeywords = async () => {
+    await saveUpworkKeywords([]);
+    setDictionaryToast("✓ Cleared all Upwork keywords.");
     setTimeout(() => setDictionaryToast(null), 2500);
   };
 
@@ -1433,7 +1513,8 @@ export default function Jobs() {
     const payload = {
       questionKey: String(questionKey || "").trim(),
       questionLabel: String(questionLabel || "").trim() || labelFromQuestionKey(questionKey),
-      answer: compactAnswer(answer),
+      // The Upwork keyword list is the one long answer (UPWORK_KEYWORDS_MAX_CHARS); the rest stop at 1000.
+      answer: compactAnswer(answer, questionKey === "upwork_keywords" ? UPWORK_KEYWORDS_MAX_CHARS : 1000),
       answerType,
       source,
       lastUsed: new Date().toISOString(),
@@ -1852,6 +1933,9 @@ export default function Jobs() {
       const twoWordsKeywords = parsePreferenceListInput(twoWordsRaw);
       const skillsRaw = pickFirstNonEmpty(mergedAnswers, ["core_skills", "skills"]);
       const skills = parsePreferenceListInput(skillsRaw);
+      // Upwork micro-niche keywords (Keywords page): the Upwork search query in the extension.
+      // Unlimited (not cut at 25 like the other lists): the extension searches them 10 at a time.
+      const upworkKeywords = String(pickFirstNonEmpty(mergedAnswers, ["upwork_keywords"]) || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
 
       // Search filters from the Preferences page. A value cleared in the form is sent empty so it
       // clears in the extension too; filters never touched are left as the extension has them.
@@ -1881,6 +1965,7 @@ export default function Jobs() {
         searchLocation: resolvedSearchLocation,
         searchTerms: preferredSearchTerms,
         oneWordKeywords,
+        upworkKeywords,
         twoWordsKeywords,
         skills,
         filterLocations,
@@ -2793,7 +2878,7 @@ export default function Jobs() {
       badge: "Flagship",
       badgeColor: "bg-blue-100 text-blue-800 border-blue-200",
       activeRoute: "/dashboard/jobs/linkedin",
-      isCurrent: showLinkedIn,
+      isCurrent: selectedProvider === "linkedin",
       launchUrl: "https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800#autoapply-module=easy_apply",
       launchLabel: "Open LinkedIn Jobs",
       installed: linkedInInstalled,
@@ -2847,6 +2932,25 @@ export default function Jobs() {
             installed: multiSiteReady, // the same extension runs the Indeed module (v3.5.0+)
             statusLabel: multiSiteStatus.label,
             statusColor: multiSiteStatus.color,
+            storeUrl: extensionStoreUrl,
+          },
+    {
+            id: "upwork",
+            name: "Upwork Proposal Copilot",
+            tagline: "AI Proposals & Client Questions",
+            description: "Filters Upwork jobs to your skills, writes a tailored AI cover letter, answers the client's extra questions and logs every proposal. You review and click Submit.",
+            icon: Laptop,
+            badge: "Premium",
+            badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
+            isCurrent: selectedProvider === "upwork",
+            // Pro Connect feature: without it the button sells the plan, like HR Contacts.
+            activeRoute: canUseUpwork ? "/dashboard/jobs/upwork" : "/dashboard/billing",
+            // All newest Upwork jobs; the extension keeps the ones matching the Upwork keywords (Keywords page).
+            launchUrl: canUseUpwork ? upworkSearchUrl() : "/dashboard/billing",
+            launchLabel: canUseUpwork ? "Open Upwork Jobs" : "Buy Pro Connect",
+            installed: canUseUpwork ? upworkReady : true,
+            statusLabel: canUseUpwork ? upworkStatus.label : "Pro Connect",
+            statusColor: canUseUpwork ? upworkStatus.color : "bg-purple-50 text-purple-700 border-purple-200",
             storeUrl: extensionStoreUrl,
           },
     {
@@ -3166,14 +3270,16 @@ export default function Jobs() {
             {/* Unified Extension Fleet Grid */}
             <div className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {extensionSuiteModules.filter((module) => !HIDDEN_BETA_MODULES.has(module.id)).map((module, moduleIndex) => {
+                {extensionSuiteModules.filter((module) => !HIDDEN_BETA_MODULES.has(module.id) && (module.id !== "upwork" || showUpwork)).map((module, moduleIndex) => {
                   const Icon = module.icon;
                   const isExternal = module.launchUrl.startsWith("http");
                   const outreachChannel = OUTREACH_MODULE_CHANNEL[module.id];
                   const outreachSent = outreachChannel && outreachStats ? outreachStats.sent[outreachChannel] : null;
-                  const outOfHires = Boolean(outreachChannel && outreachStats && !outreachStats.unlimited && outreachStats.spendable <= 0);
+                  const cardSpendable = outreachStats ? (outreachChannel === "comment" ? outreachStats.commentSpendable ?? outreachStats.spendable : outreachStats.spendable) : 0;
+                  const cardBonus = outreachChannel && outreachChannel !== "comment" ? outreachStats?.outreachBonus ?? 0 : 0;
+                  const outOfHires = Boolean(outreachChannel && outreachStats && !outreachStats.unlimited && cardSpendable <= 0);
                   // Pro Connect features: gold card, badge with a sliding shine, gold "Buy Pro Connect" button.
-                  const premium = module.id === "hr_contacts" || module.id === "interview";
+                  const premium = module.id === "hr_contacts" || module.id === "interview" || module.id === "upwork";
                   return (
                     <div
                       key={module.id}
@@ -3184,11 +3290,22 @@ export default function Jobs() {
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5">
+                            {/* The site's own logo, so users see at once which site a copilot works on. */}
+                            {BRAND_LOGO[module.id] ? (
+                              <img
+                                src={BRAND_LOGO[module.id]}
+                                alt={`${module.name.split(" ")[0]} logo`}
+                                width={32}
+                                height={32}
+                                className="h-8 w-8 shrink-0 rounded-xl border border-gray-200 bg-white object-contain p-1 shadow-2xs"
+                              />
+                            ) : (
                             <div className={`p-2 rounded-xl text-white shadow-2xs ${
                               premium ? "premium-icon" :
                               module.id === "linkedin" ? "bg-blue-600" :
                               module.id === "indeed" ? "bg-indigo-600" :
                               module.id === "naukri" ? "bg-cyan-600" :
+                              module.id === "upwork" ? "bg-green-600" :
                               module.id === "hr_outreach" || module.id === "hr_contacts" ? "bg-purple-600" :
                               module.id === "whatsapp" ? "bg-emerald-600" :
                               module.id === "email" ? "bg-sky-600" :
@@ -3196,6 +3313,7 @@ export default function Jobs() {
                             }`}>
                               <Icon className="w-4 h-4" />
                             </div>
+                            )}
                             <div>
                               <h4 className="text-xs font-bold text-gray-900 leading-tight">{module.name}</h4>
                               <p className="text-[10px] text-gray-500 font-medium">{module.tagline}</p>
@@ -3252,7 +3370,7 @@ export default function Jobs() {
                                 <b className="text-emerald-700">Unlimited (Pro)</b>
                               ) : (
                                 <b className={outOfHires ? "text-red-600" : "text-gray-900"}>
-                                  {outreachStats.spendable} Hire{outreachStats.spendable === 1 ? "" : "s"} left
+                                  {cardSpendable} left{cardBonus > 0 ? ` (${cardBonus} free)` : ""}
                                 </b>
                               )}
                             </span>
@@ -3307,7 +3425,9 @@ export default function Jobs() {
                                   {/* Extension installed but older than the Naukri / Indeed version: it needs an update, not an install. */}
                                   {linkedInInstalled && (module.id === "naukri" || module.id === "indeed")
                                     ? `Update extension (v${MULTI_SITE_EXTENSION_VERSION})`
-                                    : "Install from Chrome Store"}
+                                    : linkedInInstalled && module.id === "upwork"
+                                      ? `Update extension (v${UPWORK_EXTENSION_VERSION})`
+                                      : "Install from Chrome Store"}
                                 </span>
                               </a>
                             ) : null}
@@ -3569,6 +3689,84 @@ export default function Jobs() {
               )}
             </div>
           </div>
+
+          {/* ── SECTION 2b: Upwork Micro-Niche Keywords (one word each, the Upwork search query) ── */}
+          {showUpwork && (
+            <div className="rounded-2xl border border-green-200 bg-green-50/20 p-4 sm:p-5 shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-green-100 gap-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-green-950 flex items-center gap-2">
+                    <Laptop className="w-4 h-4 text-green-600" />
+                    <span>Upwork Micro-Niche Keywords</span>
+                    <span className="px-2 py-0.2 rounded-full bg-green-100 border border-green-300 text-green-900 text-[10px] font-bold">
+                      {activeUpworkKeywordsList.length} Keywords
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-gray-600 mt-0.5">
+                    One word each, for your niche (e.g. Shopify, Webflow, Zapier) Recommend 1000. Only these are used for Upwork: the copilot reads the newest
+                    {UPWORK_JOBS_PER_PAGE} Upwork jobs on every refresh and keeps the ones matching any of these words (they're never put in the search). Add as many as you like. AI keyword generation never changes this list.
+                  </p>
+                </div>
+
+                {activeUpworkKeywordsList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleClearAllUpworkKeywords()}
+                    className="text-gray-400 hover:text-rose-600 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-rose-50 self-start sm:self-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Clear All Upwork</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newUpworkKeywordInput}
+                  onChange={(e) => setNewUpworkKeywordInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleAddUpworkKeyword(newUpworkKeywordInput);
+                  }}
+                  placeholder="e.g. Shopify, Webflow, Zapier, Supabase, n8n..."
+                  className="flex-1 px-3 py-2 rounded-xl bg-white border border-green-200 text-xs text-gray-900 focus:outline-none focus:border-green-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleAddUpworkKeyword(newUpworkKeywordInput)}
+                  disabled={!newUpworkKeywordInput.trim()}
+                  className="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-xs shadow-2xs transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Keyword</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {activeUpworkKeywordsList
+                  .filter((w) => !dictionaryFilterQuery.trim() || w.toLowerCase().includes(dictionaryFilterQuery.toLowerCase()))
+                  .map((word) => (
+                    <span
+                      key={word}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.8 rounded-xl bg-green-100/70 hover:bg-green-200/80 border border-green-300 text-xs font-semibold text-green-950 font-mono shadow-2xs transition-all"
+                    >
+                      <span>{word}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveUpworkKeyword(word)}
+                        title={`Remove ${word}`}
+                        className="text-green-600 hover:text-rose-600 rounded p-0.5 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                {activeUpworkKeywordsList.length === 0 && (
+                  <p className="text-xs text-gray-400 italic py-1">No Upwork keywords yet. Add some to start the Upwork copilot.</p>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* ── SECTION 3: 2-Word Phrases & Combos (Multi-Word Precision Targets) ── */}
           <div className="rounded-2xl border border-blue-200 bg-blue-50/20 p-4 sm:p-5 shadow-xs space-y-3">

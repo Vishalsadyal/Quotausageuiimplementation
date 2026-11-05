@@ -14,6 +14,8 @@ interface User {
   quotaTotal: number;
   quotaResetTime: string;
   hireBalance: number;
+  /** Signup bonus for WhatsApp / email recruiter outreach only. */
+  outreachBonusHires?: number;
   hireSpent: number;
   hirePurchased: number;
   dailyHireUsed: number;

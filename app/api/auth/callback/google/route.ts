@@ -5,7 +5,7 @@ import { prisma } from "src/lib/prisma";
 import { attributeReferralFromCookie } from "src/lib/referrals";
 import { createSessionAndTokens, setAuthCookies } from "src/lib/auth";
 import { getPlanQuota } from "src/lib/quota";
-import { creditBonusHires, ensureHireWindow, getDailyHireCap } from "src/lib/hires";
+import { creditOutreachBonus, ensureHireWindow, getDailyHireCap } from "src/lib/hires";
 import { writeAuditLog } from "src/lib/audit";
 
 function getGoogleRedirectUri(req: NextRequest): string {
@@ -154,10 +154,10 @@ export async function GET(req: NextRequest) {
 
       await attributeReferralFromCookie(existingUser.id);
 
-      // Credit 30 bonus coins on signup
+      // Signup bonus (30): only for WhatsApp / email recruiter outreach, which fills the HR Contacts pool
       const signupBonus = Math.max(0, Math.floor(Number(process.env.SIGNUP_BONUS_HIRES || 30)));
       if (signupBonus > 0) {
-        await creditBonusHires({
+        await creditOutreachBonus({
           userId: existingUser.id,
           hires: signupBonus,
           referenceType: "signup",

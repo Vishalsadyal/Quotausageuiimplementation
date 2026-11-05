@@ -9,7 +9,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <ul>
       <li><strong>A complete Naukri profile.</strong> Recruiters on Naukri see your Naukri profile and resume, not anything the extension types. Update your headline, key skills, current CTC, notice period and resume before automating anything.</li>
       <li><strong>Google Chrome</strong> (or another Chromium browser such as Edge) with the <a href="/auto-apply-chrome-extension">AutoApply CV extension</a> installed and pinned.</li>
-      <li><strong>An AutoApply CV account.</strong> The <a href="/signup">free plan</a> gives you 3 auto-applies a day plus 30 Hires on signup, which is enough to test the whole flow.</li>
+      <li><strong>An AutoApply CV account.</strong> The <a href="/signup">free plan</a> gives you 3 auto-applies a day plus 30 free recruiter messages on signup, which is enough to test the whole flow.</li>
     </ul>
     <p>You log in to Naukri yourself, the normal way. AutoApply CV never asks for your Naukri password; the extension works inside the tab you are already signed in to.</p>
 
@@ -68,7 +68,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
 
     <h2>Frequently asked questions</h2>
     <h3>Is Naukri auto apply free?</h3>
-    <p>You can start free: 3 auto-applies a day plus 30 Hires on signup. Pro (₹99/month) removes the AutoApply CV limit, though Naukri's own daily cap still applies.</p>
+    <p>You can start free: 3 auto-applies a day plus 30 free recruiter messages on signup. Pro (₹99/month) removes the AutoApply CV limit, though Naukri's own daily cap still applies.</p>
     <h3>Does it apply to "Apply on company site" jobs?</h3>
     <p>No. It only applies to jobs that use Naukri's own Apply button. Company-site jobs are skipped so you can apply to them by hand if you want.</p>
     <h3>What if the chatbot asks something unusual?</h3>
@@ -121,7 +121,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>If Indeed shows a "verify you're human" check, the extension pauses. Solve it yourself and the run carries on. Do not leave a run going unattended for hours if you know Indeed is likely to ask; check back now and then.</p>
 
     <h2>How Indeed applications are counted</h2>
-    <p>Each confirmed Indeed application uses 1 free daily apply, or 1 Hire once the free applies are used. The free plan includes 3 auto-applies a day and 30 Hires on signup. Pro at ₹99/month is unlimited across Indeed, LinkedIn and Naukri, with no Hires spent. Jobs that are skipped are not charged. Every confirmed application appears in the Applications tracker on your dashboard. Compare plans on the <a href="/pricing">pricing page</a>.</p>
+    <p>Each confirmed Indeed application uses 1 free daily apply, or 1 Hire once the free applies are used. The free plan includes 3 auto-applies a day and 30 free recruiter messages on signup. Pro at ₹99/month is unlimited across Indeed, LinkedIn and Naukri, with no Hires spent. Jobs that are skipped are not charged. Every confirmed application appears in the Applications tracker on your dashboard. Compare plans on the <a href="/pricing">pricing page</a>.</p>
 
     <h2>Who gets the most from Indeed in India</h2>
     <p>Indeed India has a broad mix of listings: IT and non-IT, office and on-site, large companies and small ones. It tends to suit:</p>
@@ -203,7 +203,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
 
     <h2>How one dashboard handles three sites</h2>
     <ul>
-      <li><strong>One allowance.</strong> LinkedIn, Naukri and Indeed share the same daily applies and Hires. The free plan gives 3 auto-applies a day plus 30 Hires on signup; Pro at ₹99/month is unlimited on all three. Skipped and failed jobs are not charged.</li>
+      <li><strong>One allowance.</strong> LinkedIn, Naukri and Indeed share the same daily applies and Hires. The free plan gives 3 auto-applies a day plus 30 free recruiter messages on signup; Pro at ₹99/month is unlimited on all three. Skipped and failed jobs are not charged.</li>
       <li><strong>One tracker.</strong> Every confirmed application, from any of the three sites, appears in the Applications tracker with role, company and date.</li>
       <li><strong>One answer bank.</strong> Notice period, CTC and relocation answers are saved once and reused.</li>
       <li><strong>Site-specific filters.</strong> Each site has its own search settings, because a good Naukri search and a good Indeed search do not look the same.</li>

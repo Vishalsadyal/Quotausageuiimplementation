@@ -97,7 +97,7 @@ export default function HelpCenter() {
         {
           title: "Plans and limits",
           bullets: [
-            "Free plan: 3 auto-apply actions per day plus a 30 Hires coin signup bonus.",
+            "Free plan: 3 auto-apply actions per day plus 30 free recruiter messages on signup.",
             "Pro plan: unlimited auto-apply for ₹99 per month, with advanced job matching and priority support.",
             "Pro Connect plan: ₹500 per month, everything in Pro plus 20 new recruiter contacts a day (HR Contacts) and Interview Call AI.",
             "Hires wallet: pay as you go, where 1 Hire equals 1 submitted application, with no monthly subscription.",

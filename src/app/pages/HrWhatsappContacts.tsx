@@ -84,7 +84,7 @@ export default function HrWhatsappContacts() {
               {
                 kicker: "Free",
                 title: "₹0",
-                description: "3 auto-applies a day plus 30 Hires on signup. Does not include HR Contacts.",
+                description: "3 auto-applies a day plus 30 free recruiter messages on signup. Does not include HR Contacts.",
               },
             ],
           },

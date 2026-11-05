@@ -99,6 +99,8 @@ export async function POST(req: NextRequest) {
     if (!entriesToProcess.length) return fail("No entries to import", 400, "NO_ENTRIES");
 
     const userId = authResult.auth.user.id;
+    // Testers' applies are never charged (tester mode, User.isTester).
+    const isTester = Boolean((await prisma.user.findUnique({ where: { id: userId }, select: { isTester: true } }))?.isTester);
     const seenEntryIds = new Set<string>();
 
     const results: Array<{
@@ -192,7 +194,10 @@ export async function POST(req: NextRequest) {
         orderBy: { createdAt: "desc" },
       });
       const prevStatus = existingApp?.status ? String(existingApp.status) : "";
-      const shouldCharge = entry.outcomeType === "APPLIED" && (!existingApp || prevStatus !== "submitted");
+      // Upwork proposals are a Pro Connect plan feature (src/lib/upwork.ts), not paid per apply with Hires.
+      const shouldCharge = entry.outcomeType === "APPLIED" && provider !== "upwork" && !isTester && (!existingApp || prevStatus !== "submitted");
+      // Upwork extras for Connects tracking: score, Connects spent, client activity when the user submitted.
+      const upworkMeta = provider === "upwork" && data.upwork && typeof data.upwork === "object" ? { upwork: JSON.parse(JSON.stringify(data.upwork)) } : {};
       if (!existingApp) {
         await prisma.application.create({
           data: {
@@ -216,6 +221,7 @@ export async function POST(req: NextRequest) {
               workLocation,
               importedAt: new Date().toISOString(),
               historyTs: entry.ts,
+              ...upworkMeta,
             },
           },
         });
@@ -239,6 +245,7 @@ export async function POST(req: NextRequest) {
               workLocation,
               importedAt: new Date().toISOString(),
               historyTs: entry.ts,
+              ...upworkMeta,
             },
           },
         });
@@ -349,7 +356,7 @@ export async function GET(req: NextRequest) {
         ? statusRaw
         : "";
     const provider =
-      providerRaw === "linkedin" || providerRaw === "indeed" || providerRaw === "naukri"
+      providerRaw === "linkedin" || providerRaw === "indeed" || providerRaw === "naukri" || providerRaw === "upwork"
         ? normalizeExtensionProvider(providerRaw)
         : null;
 

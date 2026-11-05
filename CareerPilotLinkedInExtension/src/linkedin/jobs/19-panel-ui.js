@@ -58,6 +58,21 @@ function startTopLayerWatch() {
   }, 400);
 }
 
+/**
+ * LinkedIn's Easy Apply dialog treats a press or focus anywhere outside it as "close", and asks
+ * "Save this application?" (Discard / Save). The sidebar is outside the dialog, so clicking its answer
+ * box did that. Stop the press / click / focus events at the sidebar: our own handlers inside it still
+ * run, LinkedIn's listeners on the page never hear them. Releases (mouseup, pointerup, touchend) are left
+ * alone: the header's drag-to-resize ends on a window mouseup (06-panel-layout.js).
+ */
+function keepPanelEventsFromLinkedIn(el) {
+  if (!el || el.__cpEventsKept) return;
+  el.__cpEventsKept = true;
+  for (const type of ["pointerdown", "mousedown", "click", "touchstart", "focusin"]) {
+    el.addEventListener(type, (event) => event.stopPropagation());
+  }
+}
+
 function ensurePanel() {
   const existing = document.getElementById(PANEL_ID);
   if (existing) {
@@ -119,6 +134,8 @@ function ensurePanel() {
 
   const panel = document.createElement("div");
   panel.id = PANEL_ID;
+  keepPanelEventsFromLinkedIn(panel);
+  keepPanelEventsFromLinkedIn(toggle);
   panel.innerHTML = `
     <div class="cp-head">
       <div class="cp-brand">

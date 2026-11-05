@@ -16,6 +16,9 @@
   }
 
   const cleanPhone = cleanPhoneNumber(targetPhone);
+  // Upwork job alert to the user's own number (background CP_UPWORK_WHATSAPP_ALERT): not outreach, so no
+  // Hire charge, no "already messaged" check (every alert goes to the same chat) and not logged as a lead.
+  const selfAlert = urlParams.get('cp_self_alert') === '1';
 
   let settings = {
     autoSendWhatsApp: true,
@@ -62,7 +65,7 @@
     contactedLogList = data.contactedLog || [];
 
     // Check if phone exists in storage history
-    if (cleanPhone && contactedPhonesList.includes(cleanPhone)) {
+    if (!selfAlert && cleanPhone && contactedPhonesList.includes(cleanPhone)) {
       isDuplicate = true;
     }
 
@@ -461,7 +464,7 @@
         await sleep(500); // Allow chat history & send button to settle
 
         // Check if messages were already sent in this chat
-        const domAlreadySent = hasExistingSentMessagesInChat();
+        const domAlreadySent = !selfAlert && hasExistingSentMessagesInChat();
         if (domAlreadySent) {
           handleAlreadySentState(true);
           return;
@@ -694,7 +697,7 @@
   async function triggerSendMessage(isManual = false) {
     cancelCountdown();
 
-    const charge = await chargeOutreach('whatsapp', String(cleanPhone || targetPhone || ''));
+    const charge = selfAlert ? { ok: true } : await chargeOutreach('whatsapp', String(cleanPhone || targetPhone || ''));
     if (!charge.ok) {
       const outOfHires = charge.reason === 'INSUFFICIENT_HIRES';
       updateOverlay(
@@ -755,8 +758,8 @@
 
     await sleep(200);
 
-    // Notify background script to record in contactedPhones and contactedLog
-    chrome.runtime.sendMessage({
+    // Notify background script to record in contactedPhones and contactedLog (not for the user's own alerts)
+    if (!selfAlert) chrome.runtime.sendMessage({
       type: 'WHATSAPP_MESSAGE_SENT',
       payload: {
         phone: cleanPhone || targetPhone,

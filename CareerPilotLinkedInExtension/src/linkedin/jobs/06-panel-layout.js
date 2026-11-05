@@ -97,6 +97,11 @@ function enablePanelDragging() {
 
   const onMouseMove = (event) => {
     if (!resizing || !panelEl) return;
+    // The button is no longer held (the release happened outside the window, or was swallowed): stop.
+    if (event.buttons === 0) {
+      onMouseUp();
+      return;
+    }
     const delta = startX - event.clientX;
     const nextWidth = Math.max(340, Math.min(Math.floor(window.innerWidth * 0.8), startWidth + delta));
     panelPrefs.width = nextWidth;
@@ -104,14 +109,14 @@ function enablePanelDragging() {
     syncPageAdjustment(nextWidth);
   };
 
-  const onMouseUp = () => {
+  function onMouseUp() {
     if (!resizing) return;
     resizing = false;
     panelEl?.classList.remove("cp-dragging");
     savePanelPrefs();
-    window.removeEventListener("mousemove", onMouseMove);
-    window.removeEventListener("mouseup", onMouseUp);
-  };
+    window.removeEventListener("mousemove", onMouseMove, true);
+    window.removeEventListener("mouseup", onMouseUp, true);
+  }
 
   head.addEventListener("mousedown", (event) => {
     const target = event.target;
@@ -126,7 +131,8 @@ function enablePanelDragging() {
     startX = event.clientX;
     startWidth = panelEl.getBoundingClientRect().width;
     panelEl.classList.add("cp-dragging");
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    // Capture phase: no element can stop these before the resize hears them.
+    window.addEventListener("mousemove", onMouseMove, true);
+    window.addEventListener("mouseup", onMouseUp, true);
   });
 }

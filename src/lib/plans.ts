@@ -1,5 +1,6 @@
 // Plans in one place. "connect" (Pro Connect, ₹500/month) is Pro plus HR Contacts (20 matched
-// recruiter contacts a day, emailed daily, with free outreach to them) and Interview Call AI.
+// recruiter contacts a day, emailed daily, with free outreach to them), Interview Call AI and the
+// Upwork Proposal Copilot.
 export type UserPlanName = "free" | "pro" | "coach" | "connect";
 export type PaidPlan = Exclude<UserPlanName, "free">;
 
@@ -45,6 +46,11 @@ export function hasHrContacts(plan: string | null | undefined) {
 /** Access to Interview Call AI (/dashboard/interview): Pro Connect, and Coach above it. */
 export function hasInterviewAi(plan: string | null | undefined) {
   return plan === "connect" || plan === "coach";
+}
+
+/** Access to the Upwork Proposal Copilot (extension src/upwork): Pro Connect. */
+export function hasUpworkCopilot(plan: string | null | undefined) {
+  return plan === "connect";
 }
 
 export function isPaidPlan(plan: string | null | undefined): plan is PaidPlan {

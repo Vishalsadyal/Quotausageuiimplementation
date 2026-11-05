@@ -2783,7 +2783,86 @@ chrome.runtime.onInstalled.addListener(async () => {
   });
 });
 
+// ------------------------------------------------------------------ Upwork (src/upwork/content_upwork.js)
+// The Upwork tab refreshes itself; this watchdog only revives it when its checks stopped (tab discarded or
+// asleep). It never submits anything: the user always clicks Submit on Upwork.
+const UPWORK_WATCHDOG_ALARM = "cpUpworkWatchdog";
+const UPWORK_STATE_KEY = "cpUpworkState";
+const UPWORK_PREFS_KEY = "cpUpworkPrefs";
+const UPWORK_STALE_MS = 10 * 60 * 1000;
+
+function upworkQuietNow(prefs) {
+  const start = Number(prefs?.quietStart);
+  const end = Number(prefs?.quietEnd);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start === end) return false;
+  if (start < 0 || start > 23 || end < 0 || end > 23) return false;
+  const hour = new Date().getHours();
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
+async function upworkWatchdog() {
+  const data = await chrome.storage.local.get([UPWORK_STATE_KEY, UPWORK_PREFS_KEY]);
+  const state = data?.[UPWORK_STATE_KEY] || {};
+  if (!state.watching || state.paused || upworkQuietNow(data?.[UPWORK_PREFS_KEY])) return;
+  if (Date.now() < Number(state.sleepUntil || 0)) return; // daily refresh cap reached: sleeping until midnight
+  if (Date.now() - Number(state.lastCheckAt || 0) < UPWORK_STALE_MS) return;
+  const tabs = await chrome.tabs.query({ url: ["https://www.upwork.com/nx/search/jobs*", "https://www.upwork.com/nx/find-work*"] });
+  if (tabs[0]?.id) await chrome.tabs.reload(tabs[0].id).catch(() => {});
+}
+
+/** POST to the dashboard API (same origin search and auth as CP_AI_ANSWER). */
+// Tester reports that could not be sent (dashboard unreachable) wait here and go with the next one.
+const TESTER_PENDING_KEY = "cpTesterPending";
+async function sendTesterReport(report) {
+  if (!report || typeof report !== "object") return { ok: false, error: "No report" };
+  const stored = (await chrome.storage.local.get(TESTER_PENDING_KEY))?.[TESTER_PENDING_KEY] || [];
+  const queue = [...stored, { ...report, extVersion: chrome.runtime.getManifest().version }].slice(-20);
+  const left = [];
+  for (const item of queue) {
+    const res = await postToPortal("/api/extension/tester-report", item);
+    // 403 NOT_TESTER and bad payloads are dropped; only "could not reach" is kept for later.
+    if (!res.ok && /reach|fetch|network/i.test(String(res.error || ""))) left.push(item);
+  }
+  await chrome.storage.local.set({ [TESTER_PENDING_KEY]: left });
+  return { ok: left.length === 0 };
+}
+
+async function postToPortal(path, body) {
+  const settings = await getSettings();
+  const preferred = getPortalOrigin();
+  const candidates = preferred ? [preferred, ...(await detectPortalOriginsFromTabs()).filter((o) => o !== preferred)] : await detectPortalOriginsFromTabs();
+  const targetOrigins = candidates.length ? candidates : [settings.apiBaseUrl ? new URL(settings.apiBaseUrl).origin : "http://localhost:3000"];
+  let lastError = "Could not reach the AutoApply CV dashboard. Open it once and stay logged in.";
+  for (const origin of targetOrigins) {
+    try {
+      const res = await fetch(`${origin}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(settings.authToken ? { Authorization: settings.authToken.startsWith("Bearer ") ? settings.authToken : `Bearer ${settings.authToken}` } : {}),
+        },
+        credentials: "include",
+        body: JSON.stringify(body || {}),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) return { ok: true, data: json.data };
+      if (json?.message || json?.error) lastError = String(json.message || json.error);
+    } catch {
+      // try next origin
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === UPWORK_WATCHDOG_ALARM) {
+    try {
+      await upworkWatchdog();
+    } catch {
+      // next alarm
+    }
+    return;
+  }
   if (alarm.name === ANSWER_UPLOAD_ALARM) {
     try {
       await flushAnswerUploads();
@@ -2805,6 +2884,69 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   } catch {
     // ignore
   }
+});
+
+// Per site: on job sites (LinkedIn jobs, Naukri, Indeed, Upwork) the toolbar icon opens that tab's side
+// panel; everywhere else (the AutoApply CV website, any other site) it opens the popup. The side panel is
+// set per tab, so it closes when the user moves to another site. Without a side panel (older Chrome /
+// Edge) the popup is used everywhere.
+const POPUP_PATH = "src/ui/popup.html";
+const SIDE_PANEL_PATH = "src/sidepanel/sidepanel.html";
+const JOB_SITE_RE = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com\/jobs|naukri\.com|indeed\.com|upwork\.com)(\/|$|\?|#)/i;
+const isJobSite = (url) => JOB_SITE_RE.test(String(url || ""));
+
+async function syncTabSurface(tabId, url) {
+  if (tabId == null || tabId < 0) return;
+  const jobSite = isJobSite(url);
+  try {
+    await chrome.action.setPopup({ tabId, popup: jobSite ? "" : POPUP_PATH });
+    await chrome.sidePanel.setOptions({ tabId, path: SIDE_PANEL_PATH, enabled: jobSite });
+  } catch {
+    // the tab closed meanwhile
+  }
+}
+
+if (chrome.sidePanel?.setPanelBehavior) {
+  chrome.action.setPopup({ popup: POPUP_PATH });
+  chrome.sidePanel.setOptions({ enabled: false }).catch(() => {});
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  chrome.tabs.query({}).then((tabs) => tabs.forEach((tab) => void syncTabSurface(tab.id, tab.url))).catch(() => {});
+  chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+    if (info.url || info.status === "loading" || info.status === "complete") void syncTabSurface(tabId, tab?.url || info.url);
+  });
+  chrome.tabs.onActivated.addListener(({ tabId }) => {
+    chrome.tabs.get(tabId).then((tab) => syncTabSurface(tabId, tab.url)).catch(() => {});
+  });
+} else {
+  chrome.action.setPopup({ popup: POPUP_PATH });
+}
+
+// Chrome side panel (src/sidepanel): its own listener, answered at once. sidePanel.open must run in the same
+// turn as the user's click on the page's "AutoApply" button, before anything is awaited.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "CP_SIDE_PANEL_SUPPORTED") {
+    sendResponse({ supported: Boolean(chrome.sidePanel?.open) });
+    return false;
+  }
+  if (message?.type === "CP_OPEN_SIDE_PANEL") {
+    const tabId = sender?.tab?.id;
+    if (chrome.sidePanel?.open && tabId != null) {
+      // This tab's own panel (enabled for job sites by syncTabSurface). Opened before anything is awaited.
+      chrome.sidePanel.open({ tabId }).then(
+        () => sendResponse({ ok: true }),
+        (error) => sendResponse({ ok: false, error: String(error?.message || error) })
+      );
+      return true;
+    }
+    sendResponse({ ok: false, error: "No side panel in this browser" });
+    return false;
+  }
+  if (message?.type === "CP_OPEN_TAB" && /^https?:\/\//.test(String(message.url || ""))) {
+    chrome.tabs.create({ url: message.url });
+    sendResponse({ ok: true });
+    return false;
+  }
+  return false;
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -2849,6 +2991,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: true, portalQuota: getPortalQuota() });
       // Best-effort: if we have queued outcomes, try syncing now that we have an origin and likely auth cookies.
       void flushPortalImportsSoon();
+      return;
+    }
+
+    if (message.type === "CP_TESTER_REPORT") {
+      // Tester mode (src/tester/tester.js): one applied / failed / stuck result for Admin > Test reports.
+      sendResponse(await sendTesterReport(message.report));
       return;
     }
 
@@ -3121,7 +3269,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // The Naukri (src/naukri) and Indeed (src/indeed) modules send their own provider; the rest is LinkedIn.
       const data = {
         ...(message.data && typeof message.data === "object" ? message.data : {}),
-        provider: ["naukri", "indeed"].includes(message.data?.provider) ? message.data.provider : EXTENSION_PROVIDER,
+        provider: ["naukri", "indeed", "upwork"].includes(message.data?.provider) ? message.data.provider : EXTENSION_PROVIDER,
       };
       const state = await getState();
       const runStore = await getRunSummariesState();
@@ -3168,7 +3316,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         const q = portalQuotaCache?.data;
         const reasonCode = String(data?.reasonCode || "").toUpperCase();
-        if (outcomeType === "APPLIED" && reasonCode === "SUBMITTED" && q && typeof q === "object") {
+        if (outcomeType === "APPLIED" && reasonCode === "SUBMITTED" && q && typeof q === "object" && !q.unlimited) {
           const freeRemaining = Math.max(0, Number(q.freeRemaining ?? 0));
           const quotaUsed = Math.max(0, Number(q.quotaUsed ?? 0));
           const quotaTotal = Math.max(1, Number(q.quotaTotal ?? 3));
@@ -3417,6 +3565,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       // If backend call fails, fallback to intelligent heuristic answer
       sendResponse({ ok: false, error: "AI answer request failed" });
+      return;
+    }
+
+    // Upwork: cover letter + fit from the dashboard (app/api/ai/upwork-proposal).
+    if (message.type === "CP_UPWORK_PROPOSAL") {
+      sendResponse(await postToPortal("/api/ai/upwork-proposal", message.payload || {}));
+      return;
+    }
+
+    // Upwork watcher on / off: the watchdog alarm runs only while watching.
+    if (message.type === "CP_UPWORK_WATCHER") {
+      try {
+        if (message.enabled) chrome.alarms.create(UPWORK_WATCHDOG_ALARM, { periodInMinutes: 5 });
+        else chrome.alarms.clear(UPWORK_WATCHDOG_ALARM);
+      } catch {
+        // alarms unavailable
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    // Upwork alert to the user's OWN WhatsApp (number saved in the Upwork panel), sent from WhatsApp Web
+    // on this PC. Not outreach: no Hire, no "already contacted" check (src/whatsapp cp_self_alert).
+    if (message.type === "CP_UPWORK_WHATSAPP_ALERT") {
+      const { [UPWORK_PREFS_KEY]: prefs } = await chrome.storage.local.get(UPWORK_PREFS_KEY);
+      const phone = cleanPhoneNumber(prefs?.alertPhone || "");
+      const text = String(message.text || "").slice(0, 1800);
+      if (!prefs?.whatsappAlerts || !phone || !text) {
+        sendResponse({ ok: false, error: "WhatsApp alerts are off or no number is saved." });
+        return;
+      }
+      const url = `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(text)}&app_absent=0&cp_auto_send=1&cp_auto_close=1&cp_self_alert=1`;
+      // Active like the outreach tab: WhatsApp Web only takes typed text in the focused tab. It closes itself after sending.
+      const tab = await chrome.tabs.create({ url, active: true }).catch(() => null);
+      sendResponse({ ok: Boolean(tab?.id) });
       return;
     }
 

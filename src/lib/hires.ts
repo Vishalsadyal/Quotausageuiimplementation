@@ -86,11 +86,15 @@ export async function getWalletSummary(userId: string) {
     isUnlimitedPlan(user.plan)
       ? 1000000
       : Math.max(0, user.hireBalance + freeRemaining);
+  // WhatsApp / email outreach can also use the signup outreach bonus; applies and comments can't.
+  const outreachBonus = Math.max(0, user.outreachBonusHires || 0);
   return {
     user,
     freeRemaining,
     dailyRemaining,
     spendable,
+    outreachBonus,
+    outreachSpendable: isUnlimitedPlan(user.plan) ? spendable : spendable + outreachBonus,
   };
 }
 
@@ -223,6 +227,97 @@ export async function creditBonusHires(input: {
       });
     })
   );
+}
+
+/** Signup bonus for WhatsApp / email outreach only (outreachBonusHires, not hireBalance). */
+export async function creditOutreachBonus(input: {
+  userId: string;
+  hires: number;
+  referenceType: string;
+  referenceId: string;
+  idempotencyKey?: string;
+  metadataJson?: Prisma.InputJsonValue;
+}) {
+  if (input.hires <= 0) throw new Error("Hires must be positive");
+  return withIdempotentTxn(input.idempotencyKey, () =>
+    prisma.$transaction(async (tx) => {
+      if (input.idempotencyKey) {
+        const existing = await tx.hireTransaction.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+        if (existing) return existing;
+      }
+      const updated = await tx.user.update({
+        where: { id: input.userId },
+        data: { outreachBonusHires: { increment: input.hires } },
+      });
+      return createTxnInTx(tx, {
+        userId: updated.id,
+        type: "credit_bonus",
+        amount: input.hires,
+        balanceAfter: updated.hireBalance, // the Hires balance is unchanged: the bonus is its own bucket
+        referenceType: input.referenceType,
+        referenceId: input.referenceId,
+        metadataJson: {
+          ...(typeof input.metadataJson === "object" && input.metadataJson ? (input.metadataJson as object) : {}),
+          bucket: "outreach_bonus",
+          outreachBonusAfter: updated.outreachBonusHires,
+        } as Prisma.InputJsonValue,
+        idempotencyKey: input.idempotencyKey,
+      });
+    }),
+  );
+}
+
+/**
+ * Pay for one WhatsApp / email outreach message: the outreach bonus first, then the normal Hires
+ * (consumeHiresForApplies). Pro is unlimited and never touches the bonus.
+ */
+export async function consumeHiresForOutreach(input: {
+  userId: string;
+  referenceType: string;
+  referenceId: string;
+  idempotencyPrefix: string;
+  metadataJson?: Prisma.InputJsonValue;
+}) {
+  const user = await ensureHireWindow(input.userId);
+  if (isUnlimitedPlan(user.plan) || (user.outreachBonusHires || 0) <= 0) {
+    return consumeHiresForApplies({ ...input, count: 1 });
+  }
+  const debitKey = `${input.idempotencyPrefix}:debit:bonus`;
+  const alreadyCharged = { ok: true as const, consumed: 0, sourceBreakdown: { free: 0, paid: 0, bonus: 0 } };
+  return prisma
+    .$transaction(async (tx) => {
+      const earlier = await tx.hireTransaction.findFirst({
+        where: { idempotencyKey: { startsWith: `${input.idempotencyPrefix}:debit:` } },
+        select: { id: true },
+      });
+      if (earlier) return alreadyCharged;
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, outreachBonusHires: { gte: 1 } },
+        data: { outreachBonusHires: { decrement: 1 }, hireSpent: { increment: 1 } },
+      });
+      if (updated.count === 0) return null; // spent meanwhile: pay with normal Hires below
+      const after = await tx.user.findUnique({ where: { id: user.id }, select: { hireBalance: true, outreachBonusHires: true } });
+      await createTxnInTx(tx, {
+        userId: user.id,
+        type: "debit_apply",
+        amount: -1,
+        balanceAfter: after?.hireBalance ?? user.hireBalance,
+        referenceType: input.referenceType,
+        referenceId: input.referenceId,
+        metadataJson: {
+          ...(typeof input.metadataJson === "object" && input.metadataJson ? (input.metadataJson as object) : {}),
+          bucket: "outreach_bonus",
+          outreachBonusAfter: after?.outreachBonusHires ?? 0,
+        } as Prisma.InputJsonValue,
+        idempotencyKey: debitKey,
+      });
+      return { ok: true as const, consumed: 1, sourceBreakdown: { free: 0, paid: 0, bonus: 1 } };
+    })
+    .catch((error) => {
+      if (isDuplicateTxnKey(error)) return alreadyCharged;
+      throw error;
+    })
+    .then((result) => result ?? consumeHiresForApplies({ ...input, count: 1 }));
 }
 
 export async function adjustHiresByAdmin(input: {

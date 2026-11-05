@@ -34,7 +34,7 @@ export default function Pricing() {
       description: 'Starter access with daily apply limit',
       features: [
         '3 Auto-Apply actions per day (0/3 cap)',
-        '30 Hires coins signup bonus',
+        '30 free recruiter messages on signup',
         'Basic job matching',
         'Application tracker',
         'Resume builder',
@@ -83,7 +83,8 @@ export default function Pricing() {
         'WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts',
         'Daily contacts email every morning',
         'Message them free with 1 click from the dashboard',
-        'Interview Call AI: short answers from your notes during live interview calls'
+        'Interview Call AI: short answers from your notes during live interview calls',
+        'Upwork Proposal Copilot: newest matching jobs, AI cover letters and client questions'
       ],
       cta: 'Start Pro Connect (₹500/mo)',
       popular: false,

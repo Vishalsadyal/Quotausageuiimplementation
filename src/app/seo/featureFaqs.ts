@@ -8,7 +8,7 @@ export const NAUKRI_FAQS: FeatureFaq[] = [
   {
     question: "Is there a free Naukri auto apply tool?",
     answer:
-      "Yes. The AutoApply CV Chrome extension auto applies to Naukri jobs on the free plan: 3 auto-applies a day plus 30 Hires on signup. Pro (₹99/month) makes it unlimited.",
+      "Yes. The AutoApply CV Chrome extension auto applies to Naukri jobs on the free plan: 3 auto-applies a day plus 30 free recruiter messages on signup. Pro (₹99/month) makes it unlimited.",
   },
   {
     question: "Which Naukri jobs does it apply to?",
@@ -36,7 +36,7 @@ export const INDEED_FAQS: FeatureFaq[] = [
   {
     question: "Can I auto apply to Indeed jobs for free?",
     answer:
-      "Yes. The free plan gives 3 auto-applies a day plus 30 Hires on signup, and each confirmed Indeed application uses one. Pro (₹99/month) is unlimited.",
+      "Yes. The free plan gives 3 auto-applies a day plus 30 free recruiter messages on signup, and each confirmed Indeed application uses one. Pro (₹99/month) is unlimited.",
   },
   {
     question: "Which Indeed jobs does the bot apply to?",

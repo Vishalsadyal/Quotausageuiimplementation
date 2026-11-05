@@ -9,8 +9,8 @@ import { isUnlimitedPlan } from "src/lib/plans";
  * GET /api/user/outreach
  *
  * Outreach counters for the dashboard cards: messages sent per channel (total and today) and the
- * Hires left to send more (1 Hire per message). spendable = free daily Hires + paid balance
- * (very large for Pro).
+ * Hires left to send more (1 Hire per message). spendable = free daily Hires + paid balance + the
+ * signup outreach bonus (WhatsApp / email); commentSpendable leaves the bonus out (very large for Pro).
  */
 export async function GET() {
   try {
@@ -39,7 +39,10 @@ export async function GET() {
       costPerMessage: 1,
       plan: wallet.user.plan,
       unlimited: isUnlimitedPlan(wallet.user.plan),
-      spendable: wallet.spendable,
+      // WhatsApp / email messages left: Hires + the signup outreach bonus. Comments can't use the bonus.
+      spendable: wallet.outreachSpendable,
+      commentSpendable: wallet.spendable,
+      outreachBonus: wallet.outreachBonus,
       freeRemaining: wallet.freeRemaining,
       hireBalance: wallet.user.hireBalance,
     });

@@ -1562,7 +1562,7 @@ export default function OnboardingFlow(props: Props) {
             ) : null}
             {step === TOTAL_STEPS && !requirePayment ? (
               <button type="button" onClick={() => void finish()} disabled={busy} className="text-sm font-semibold text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
-                Continue with Free (3 applies a day)
+                Continue with Free (3 applies a day + 30 free recruiter messages)
               </button>
             ) : null}
             {optional && step !== TOTAL_STEPS ? (

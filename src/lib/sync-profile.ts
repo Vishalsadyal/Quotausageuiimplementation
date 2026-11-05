@@ -232,12 +232,16 @@ export async function syncProfileToExtension(
   const twoWordsKeywords = parsePreferenceListInput(twoWordsRaw);
   const skillsRaw = pickFirstNonEmpty(mergedAnswers, ["core_skills", "skills"]);
   const skills = parsePreferenceListInput(skillsRaw);
+  // Upwork micro-niche keywords (Keywords page): the Upwork search query in the extension.
+  // Unlimited (not cut at 25 like the other lists): the extension searches them 10 at a time.
+  const upworkKeywords = String(pickFirstNonEmpty(mergedAnswers, ["upwork_keywords"]) || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
 
   const settingsPayload = {
     currentCity,
     searchLocation: resolvedSearchLocation,
     searchTerms: preferredSearchTerms,
     oneWordKeywords,
+    upworkKeywords,
     twoWordsKeywords,
     skills,
     filterLocations,

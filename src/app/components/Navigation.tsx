@@ -63,7 +63,7 @@ export function Navigation() {
           New
         </span>
         <p className="m-0 min-w-0 truncate text-[#bdb8d4]">
-          <strong className="text-white">Free:</strong> Start applying with $0 signup + 30 Hires bonus credits + 3 Hires free everyday.
+          <strong className="text-white">Free:</strong> Start applying with $0 signup + 30 free recruiter messages + 3 Hires free everyday.
         </p>
         <Link to="/signup" className="hidden sm:inline-flex shrink-0 items-center gap-1 font-bold text-white hover:underline">
           Get started <ArrowRight className="w-3 h-3" />

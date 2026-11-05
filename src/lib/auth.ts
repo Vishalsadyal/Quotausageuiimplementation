@@ -256,6 +256,7 @@ export function toClientUser(user: {
   hireBalance: number;
   hireSpent: number;
   hirePurchased: number;
+  outreachBonusHires?: number;
   dailyHireUsed: number;
   dailyHireCap: number;
   dailyHireResetTime: Date;
@@ -281,6 +282,7 @@ export function toClientUser(user: {
     hireBalance: user.hireBalance,
     hireSpent: user.hireSpent,
     hirePurchased: user.hirePurchased,
+    outreachBonusHires: user.outreachBonusHires ?? 0,
     dailyHireUsed: user.dailyHireUsed,
     dailyHireCap: user.dailyHireCap,
     dailyHireResetTime: user.dailyHireResetTime.toISOString(),

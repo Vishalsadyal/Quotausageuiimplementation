@@ -10,6 +10,7 @@ type AdminUser = {
   email: string;
   phone?: string | null;
   role: "user" | "admin";
+  isTester?: boolean;
   plan: "free" | "pro" | "coach" | "connect";
   quotaUsed: number;
   quotaTotal: number;
@@ -48,7 +49,8 @@ type EditUserForm = {
   name: string;
   email: string;
   phone: string;
-  role: AdminUser["role"];
+  // "tester" = a user with tester mode in the extension (saved as role user + isTester).
+  role: AdminUser["role"] | "tester";
   plan: AdminUser["plan"];
   quotaTotal: string;
   quotaUsed: string;
@@ -253,7 +255,7 @@ export default function Users() {
       name: String(user.name || ""),
       email: String(user.email || ""),
       phone: String(user.phone || ""),
-      role: user.role,
+      role: user.isTester && user.role !== "admin" ? "tester" : user.role,
       plan: user.plan,
       quotaTotal: String(user.quotaTotal ?? 0),
       quotaUsed: String(user.quotaUsed ?? 0),
@@ -470,6 +472,11 @@ export default function Users() {
                             {u.role === "admin" ? (
                               <span className="rounded-md border border-indigo-200 bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-indigo-800">
                                 Admin
+                              </span>
+                            ) : null}
+                            {u.isTester && u.role !== "admin" ? (
+                              <span className="rounded-md border border-amber-200 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                                Tester
                               </span>
                             ) : null}
                           </div>
@@ -724,13 +731,19 @@ export default function Users() {
                 <select
                   value={editForm.role}
                   onChange={(e) =>
-                    setEditForm((prev) => ({ ...prev, role: e.target.value as AdminUser["role"] }))
+                    setEditForm((prev) => ({ ...prev, role: e.target.value as EditUserForm["role"] }))
                   }
                   className="w-full rounded-lg border border-gray-200 px-3 py-2 outline-none focus:border-indigo-400"
                 >
                   <option value="user">User</option>
+                  <option value="tester">Tester</option>
                   <option value="admin">Admin</option>
                 </select>
+                {editForm.role === "tester" ? (
+                  <div className="mt-1 text-xs text-gray-500">
+                    Tester mode in the extension on LinkedIn, Naukri and Indeed: streak, step log and failure reports (Admin &gt; Test reports). Applies don't use Hires.
+                  </div>
+                ) : null}
               </label>
 
               <label className="text-sm text-gray-700">

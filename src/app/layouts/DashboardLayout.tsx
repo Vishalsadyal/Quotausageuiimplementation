@@ -138,6 +138,8 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
     Math.max(user?.dailyHireUsed ?? 0, extensionStats.loaded ? extensionStats.appliedToday : 0)
   );
   const hireBalance = user?.hireBalance ?? 0;
+  // Signup bonus usable only for WhatsApp / email recruiter messages (shown next to the Hires).
+  const outreachBonus = user?.outreachBonusHires ?? 0;
   const freeLeft = user?.plan === 'free' ? Math.max(0, 3 - mergedDailyUsed) : 0;
   const spendableNow = (user?.plan === 'pro' || user?.plan === 'connect') ? Number.MAX_SAFE_INTEGER : Math.max(0, hireBalance + freeLeft);
   const needsHires = spendableNow <= 0;
@@ -427,6 +429,9 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
               <span className="text-[11px] font-bold text-purple-700">
                 {(user?.plan === 'pro' || user?.plan === 'connect') ? 'Unlimited' : `${hireBalance.toLocaleString()} Hires`}
               </span>
+              {outreachBonus > 0 && user?.plan !== 'pro' && user?.plan !== 'connect' && (
+                <span className="block text-[10px] font-semibold text-emerald-700">+ {outreachBonus} free recruiter messages</span>
+              )}
             </div>
 
             {/* Daily Usage */}
@@ -535,6 +540,9 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                   <span className="text-xs font-bold text-purple-700">
                     {(user?.plan === 'pro' || user?.plan === 'connect') ? 'Unlimited' : `${hireBalance} Hires`}
                   </span>
+                  {outreachBonus > 0 && user?.plan !== 'pro' && user?.plan !== 'connect' && (
+                    <span title="Free WhatsApp / email messages to recruiters" className="hidden sm:inline text-[10px] font-bold text-emerald-700">+{outreachBonus} free msgs</span>
+                  )}
                 </Link>
 
                 {/* AI Assistant panel toggle */}

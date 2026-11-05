@@ -1,6 +1,6 @@
 import { CHROME_STORE_URL } from "src/lib/extension-store";
 
-export type ExtensionProvider = "linkedin" | "indeed" | "naukri";
+export type ExtensionProvider = "linkedin" | "indeed" | "naukri" | "upwork";
 
 export type ExtensionProviderConfig = {
   provider: ExtensionProvider;
@@ -45,6 +45,17 @@ const EXTENSION_PROVIDERS: Record<ExtensionProvider, ExtensionProviderConfig> = 
     zipPrefix: "AutoApplyCVLinkedInExtensionVersion",
     storeUrl: CHROME_STORE_URL,
   },
+  // Upwork also runs inside the same extension (CareerPilotLinkedInExtension/src/upwork).
+  upwork: {
+    provider: "upwork",
+    code: "upwork",
+    displayName: "AutoApply CV Upwork Proposal Copilot",
+    shortLabel: "Upwork",
+    rootDir: "CareerPilotLinkedInExtension",
+    sourceKey: "upwork_extension",
+    zipPrefix: "AutoApplyCVLinkedInExtensionVersion",
+    storeUrl: CHROME_STORE_URL,
+  },
 };
 
 export const HR_OUTREACH_EXTENSION_STORE_URL =
@@ -61,6 +72,7 @@ export function normalizeExtensionProvider(
   const raw = String(value || "").trim().toLowerCase();
   if (raw === "indeed" || raw === "id" || raw === "in") return "indeed";
   if (raw === "naukri" || raw === "nk") return "naukri";
+  if (raw === "upwork" || raw === "uw") return "upwork";
   if (raw === "linkedin" || raw === "li") return "linkedin";
   return fallback;
 }

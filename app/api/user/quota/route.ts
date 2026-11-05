@@ -13,6 +13,7 @@ export async function GET() {
     const quotaTotal = Math.max(1, Number(summary.user.dailyHireCap || 3));
     const quotaUsedRaw = Math.max(0, Number(summary.user.dailyHireUsed || 0));
     const quotaUsed = Math.min(quotaTotal, quotaUsedRaw);
+    const tester = Boolean(summary.user.isTester);
     return ok("Hires wallet fetched", {
       quotaUsed,
       quotaUsedRaw,
@@ -22,7 +23,13 @@ export async function GET() {
       hireBalance: summary.user.hireBalance,
       freeRemaining: summary.freeRemaining,
       dailyRemaining: summary.dailyRemaining,
-      spendable: summary.spendable,
+      spendable: tester ? Math.max(summary.spendable, 1000000) : summary.spendable,
+      // Tester mode (User.isTester, set by an admin): the extension shows its streak and failure reports,
+      // and applies are never charged (extension import route), so the run never stops for Hires.
+      isTester: tester,
+      // Tester pre-checks: answers are weaker without a resume on the dashboard.
+      ...(tester ? { hasResume: Boolean(summary.user.resumeFileName || summary.user.resumeText) } : {}),
+      ...(tester ? { unlimited: true } : {}),
     });
   } catch (error) {
     if (error instanceof Error && error.message === "User not found") {

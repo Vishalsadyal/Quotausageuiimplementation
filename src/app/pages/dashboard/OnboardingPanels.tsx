@@ -293,6 +293,7 @@ const PLAN_COMPARE: Record<"pro" | "connect" | "coach", { name: string; rows: Ar
       ["New HR contacts a day", "No", "20"],
       ["Daily contacts email", "No", "Yes"],
       ["Interview Call AI", "No", "Yes"],
+      ["Upwork Proposal Copilot", "No", "Yes"],
     ],
   },
   coach: {

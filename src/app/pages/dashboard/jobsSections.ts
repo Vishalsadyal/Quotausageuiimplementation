@@ -15,7 +15,7 @@ export const JOBS_SECTIONS = [
 // The Applications page lives at its own URL but is listed inside the Auto Apply menu (after Screening Answers).
 export const APPLICATIONS_PATH = "/dashboard/applications";
 
-export type JobsProvider = "linkedin" | "indeed";
+export type JobsProvider = "linkedin" | "indeed" | "upwork";
 
 // Indeed is still in beta, so the LinkedIn / Indeed switch in the Auto Apply header is hidden.
 // Set to true to show it again.

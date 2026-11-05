@@ -28,6 +28,7 @@ if (!window.__CP_COPILOT_ACTIVE__) {
     }
   });
   loadRemoteSelectors().catch(() => {});
+  loadOwnLinkedInProfileUrl().catch(() => {});
   // Show "Already applied" tags on job tiles even before a run starts.
   refreshKnownAppliedJobIds(false).catch(() => {}).finally(() => startCardPaintObserver());
   startStatePolling().catch((err) => {

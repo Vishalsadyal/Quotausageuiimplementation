@@ -108,6 +108,110 @@ async function applyTypeaheadAnswer(block, q, typed, settings) {
   return { ok: true, value: target.text, suggestions: [] };
 }
 
+/** The form block of an asked question (same key, else same label), or null. */
+function findQuestionBlockFor(modal, pendingQuestion) {
+  const wantLabel = normalizeLabel(pendingQuestion.questionLabel || "");
+  return (
+    collectQuestionBlocks(modal).find((candidate) => {
+      const state = getQuestionBlockState(candidate);
+      return (pendingQuestion.questionKey && state.questionKey === pendingQuestion.questionKey) || normalizeLabel(state.label) === wantLabel;
+    }) || null
+  );
+}
+
+/** One key per asked question within a form (how many times it was asked, whether a last value was tried). */
+function askKey(pendingQuestion) {
+  return normalizeLabel(pendingQuestion.questionLabel || pendingQuestion.questionKey || "");
+}
+
+/**
+ * Plain text box that only takes a number: the label says so (notice period, CTC, how many...), LinkedIn's
+ * message says so, or LinkedIn called a non-number answer "Invalid input".
+ */
+function isNumberOnlyQuestion(pendingQuestion) {
+  if (pendingQuestion.fieldType === "number") return true;
+  if (!["", "text", "combobox"].includes(String(pendingQuestion.fieldType || ""))) return false;
+  const label = normalizeLabel(expandQuestionAbbreviations(pendingQuestion.questionLabel || ""));
+  const message = normalizeLabel(pendingQuestion.validationMessage || "");
+  const rejected = String(pendingQuestion.rejectedAnswer || "");
+  if (NUMBER_LABEL_RE.test(label) || NUMBER_VALIDATION_RE.test(message)) return true;
+  return /\binvalid\b/.test(message) && Boolean(rejected) && !/\d/.test(rejected);
+}
+
+/** For the second ask: say exactly what LinkedIn wants (a number field asks for a number). */
+function retryAskHints(pendingQuestion) {
+  const said = pendingQuestion.validationMessage && pendingQuestion.validationMessage !== "Required field answer missing" ? pendingQuestion.validationMessage : "";
+  if (isNumberOnlyQuestion(pendingQuestion)) {
+    return {
+      fieldType: "number",
+      validationMessage: `${said ? `LinkedIn says: ${said}. ` : ""}This field takes a number only, for example ${lastResortNumber(pendingQuestion, {})}.`,
+    };
+  }
+  return { validationMessage: said ? `LinkedIn says: ${said}. Try a different answer.` : "LinkedIn did not accept that answer. Try a different one." };
+}
+
+/** A number in LinkedIn's range ("between 0 and 99") when it gives one. */
+function numberInRange(pendingQuestion, wanted) {
+  const range = String(pendingQuestion.validationMessage || "").replace(/,/g, "").match(/between\s+(-?\d+(?:\.\d+)?)\s+and\s+(-?\d+(?:\.\d+)?)/i);
+  if (!range) return wanted;
+  const [min, max] = [Number(range[1]), Number(range[2])];
+  return String(Math.min(max, Math.max(min, Number(wanted) || min)));
+}
+
+/** A sensible number for the question from the profile, else a small plain number. */
+function lastResortNumber(pendingQuestion, settings) {
+  const label = normalizeLabel(expandQuestionAbbreviations(pendingQuestion.questionLabel || ""));
+  const digits = (value) => String(value ?? "").replace(/[^\d.]/g, "");
+  let value = "";
+  if (/notice period|notice|join/.test(label)) {
+    const days = digits(settings.noticePeriodDays) || "30";
+    value = /month/.test(label) ? String(Math.max(1, Math.round(Number(days) / 30))) : /week/.test(label) ? String(Math.round(Number(days) / 7)) : days;
+  } else if (/ctc|compensation|salary|lpa|in hand|package|pay/.test(label)) {
+    value = digits(/expect|desired/.test(label) ? settings.desiredSalary : settings.currentCtc) || digits(settings.currentCtc) || digits(settings.desiredSalary) || "500000";
+  } else if (/year|experience/.test(label)) {
+    value = typeof getYearsFallback === "function" ? digits(getYearsFallback(settings || {})) || "2" : "2";
+  } else {
+    value = String(1 + Math.floor(Math.random() * 5));
+  }
+  return numberInRange(pendingQuestion, value);
+}
+
+/**
+ * The last value tried for a question LinkedIn refused twice, of the kind the field takes:
+ * a number, the first real option, "yes", today's date, the profile's email / phone / link, or an AI
+ * answer for free text. "" when nothing fits (the job is then skipped).
+ */
+async function lastResortAnswer(pendingQuestion, block, settings) {
+  // Numbered choices: the next choice that was not refused (as its number; as its text when numbers fail).
+  const choices = labelEnumeratedOptions(pendingQuestion.questionLabel || "");
+  if (choices.length) {
+    const rejected = String(pendingQuestion.rejectedAnswer || "").trim();
+    const pick = await pickEnumeratedOption(pendingQuestion.questionLabel, choices, settings);
+    if (/^\d+$/.test(rejected) && rejected === pick?.n) return pick.text;
+    return pick?.n || choices[0].n;
+  }
+  const q = block ? detectQuestionType(block) : { type: pendingQuestion.fieldType || "text", options: [] };
+  const type = isNumberOnlyQuestion(pendingQuestion) && ["text", "unknown", "number", ""].includes(q.type) ? "number" : q.type;
+  const rejected = normalizeLabel(pendingQuestion.rejectedAnswer || "");
+  if (type === "number") return lastResortNumber(pendingQuestion, settings);
+  if (type === "select" || type === "radio") {
+    const options = (q.options || []).map((o) => o.text).filter((t) => t && !isPlaceholderOptionText(t) && normalizeLabel(t) !== rejected);
+    return options.find((t) => /^yes\b/i.test(t)) || options[0] || "";
+  }
+  if (type === "checkbox") return "yes";
+  if (type === "date" || type === "date-picker") {
+    const d = new Date();
+    return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()}`;
+  }
+  if (type === "email") return settings.contactEmail || "";
+  if (type === "tel") return settings.phoneNumber || "";
+  if (type === "url") return settings.linkedinUrl || settings.websiteUrl || (typeof ownLinkedInProfileUrl !== "undefined" ? ownLinkedInProfileUrl : "") || "";
+  if (type === "combobox") return settings.currentCity || "";
+  // Free text (and unknown fields): ask the AI with LinkedIn's message, avoiding what was refused.
+  const answers = await requestAiAnswerCandidates(pendingQuestion.questionLabel, type === "textarea" ? "textarea" : "text", [], pendingQuestion.validationMessage || "", rejected ? [rejected] : []).catch(() => []);
+  return (answers || []).map((a) => String(a || "").trim()).find((a) => a && normalizeLabel(a) !== rejected) || "";
+}
+
 /**
  * Puts the answer into the question's field on the form and lets LinkedIn validate it.
  * Returns { ok, value, error, suggestions }. When the field cannot be found the answer is accepted as is.
@@ -116,21 +220,30 @@ async function tryAnswerInForm(modal, pendingQuestion, rawValue, settings) {
   const typed = String(rawValue ?? "").trim();
   if (!typed) return { ok: false, error: "Type an answer first." };
 
-  const wantLabel = normalizeLabel(pendingQuestion.questionLabel || "");
-  const block = collectQuestionBlocks(modal).find((candidate) => {
-    const state = getQuestionBlockState(candidate);
-    return (pendingQuestion.questionKey && state.questionKey === pendingQuestion.questionKey) || normalizeLabel(state.label) === wantLabel;
-  });
+  const block = findQuestionBlockFor(modal, pendingQuestion);
   if (!block) return { ok: true, value: typed };
 
   const q = detectQuestionType(block);
+  // A numbered choice ("1.Remote 2.Hybrid ..."): the chosen option goes in as its number.
+  const choices = labelEnumeratedOptions(pendingQuestion.questionLabel || "");
+  if (choices.length && ["text", "unknown", "number", "textarea"].includes(q.type)) {
+    const plain = typed.replace(/^\s*(\d{1,2})\s*[.)]?\s*.*$/, "$1");
+    const chosen =
+      choices.find((c) => c.n === plain) ||
+      choices.find((c) => normalizeLabel(c.text) === normalizeLabel(typed.replace(/^\s*\d{1,2}\s*[.)]?\s*/, "")));
+    if (!chosen) return { ok: false, error: `Pick one of: ${choices.map((c) => `${c.n}. ${c.text}`).join(", ")}.` };
+    q.type = "text";
+    rawValue = chosen.n;
+  }
+  // A plain text box LinkedIn checks as a number (notice period, CTC...): take only a number.
+  if (["text", "unknown"].includes(q.type) && isNumberOnlyQuestion(pendingQuestion)) q.type = "number";
   let value;
   if (q.type === "combobox") {
     const picked = await applyTypeaheadAnswer(block, q, typed, settings);
     if (!picked.ok) return { ok: false, error: picked.error, suggestions: picked.suggestions };
     value = picked.value;
   } else {
-    value = coerceAnswer({ ...q, validation: "" }, typed);
+    value = coerceAnswer({ ...q, validation: "" }, String(rawValue ?? "").trim());
     if (value == null) return { ok: false, error: askTypeMismatchMessage(q) };
     await applyEngineAnswer(block, q, value, settings);
   }
@@ -143,7 +256,7 @@ async function tryAnswerInForm(modal, pendingQuestion, rawValue, settings) {
   }
   await sleep(800);
   const message = getQuestionBlockValidationMessage(block);
-  if (message) return { ok: false, error: `LinkedIn says: ${message}`, suggestions: [] };
+  if (message) return { ok: false, error: `LinkedIn says: ${message}`, suggestions: [], linkedinRefused: true, message, value, numberField: q.type === "number" };
   return { ok: true, value };
 }
 
@@ -185,7 +298,8 @@ function askInputHtml(pq, value) {
 /**
  * Shows the unresolved questions one by one in the panel.
  * Resolves { result, answers } where result is "answered" (all done), "dashboard" (user chose the
- * dashboard), "cancelled" (closed from outside) or "timeout"; answers maps questionKey to the accepted value.
+ * dashboard), "cancelled" (closed from outside), "timeout", or "refused" (LinkedIn refused two answers to
+ * one question: { refused: pendingQuestion }); answers maps questionKey to the accepted value.
  */
 function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 180000) {
   const questions = (Array.isArray(pendingQuestions) ? pendingQuestions : []).filter((pq) => pq && pq.questionLabel);
@@ -196,6 +310,7 @@ function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 1800
 
   return new Promise((resolve) => {
     const answers = {};
+    const refusals = new Map(); // question -> answers LinkedIn refused in this card
     let index = 0;
     let lastTyped = "";
     let done = false;
@@ -229,7 +344,7 @@ function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 1800
       panelAskCancel = null;
       el.hidden = true;
       el.innerHTML = "";
-      resolve({ result, answers });
+      resolve({ result, answers, refused: finish.refused || null });
     };
     panelAskCancel = finish;
     const timer = window.setTimeout(() => finish("timeout"), Math.max(5000, Number(timeoutMs) || 180000));
@@ -292,6 +407,23 @@ function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 1800
       busy = false;
       if (done) return;
       if (!check.ok) {
+        if (check.linkedinRefused) {
+          const count = (refusals.get(index) || 0) + 1;
+          refusals.set(index, count);
+          const refusedPq = { ...pq, validationMessage: check.message, rejectedAnswer: lastTyped, ...(check.numberField ? { fieldType: "number" } : {}) };
+          if (check.numberField) questions[index] = { ...questions[index], fieldType: "number" };
+          if (count >= 2) {
+            // Two answers refused: the flow tries one value of the right kind, then skips the job.
+            finish.refused = refusedPq;
+            finish("refused");
+            return;
+          }
+          const hints = retryAskHints(refusedPq);
+          if (hints.fieldType) questions[index] = { ...pq, fieldType: hints.fieldType };
+          lastTyped = "";
+          show(hints.validationMessage, check.suggestions || []);
+          return;
+        }
         show(check.error, check.suggestions || []);
         return;
       }

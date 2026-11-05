@@ -1,6 +1,6 @@
 import { prisma } from "src/lib/prisma";
 import { getPlanQuota } from "src/lib/quota";
-import { creditBonusHires, getDailyHireCap } from "src/lib/hires";
+import { creditOutreachBonus, getDailyHireCap } from "src/lib/hires";
 
 type NewAccount = {
   name: string;
@@ -12,7 +12,7 @@ type NewAccount = {
   onboardingCompleted?: boolean;
 };
 
-// Creates a free-plan user and credits the signup bonus.
+// Creates a free-plan user and credits the signup bonus (WhatsApp / email outreach only).
 export async function createUserAccount(input: NewAccount) {
   const now = new Date();
   const nextReset = new Date(now);
@@ -41,7 +41,7 @@ export async function createUserAccount(input: NewAccount) {
 
   const signupBonus = Math.max(0, Math.floor(Number(process.env.SIGNUP_BONUS_HIRES || 30)));
   if (signupBonus > 0) {
-    await creditBonusHires({
+    await creditOutreachBonus({
       userId: user.id,
       hires: signupBonus,
       referenceType: "signup",

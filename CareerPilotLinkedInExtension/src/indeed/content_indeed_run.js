@@ -776,6 +776,8 @@ const INDEED_FLAG_ICONS = {
   external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   check: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  skip: '<circle cx="12" cy="12" r="10"/><path d="m10 8 4 4-4 4"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
 };
 const indeedFlagIcon = (name, color) =>
   `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none" aria-hidden="true">${INDEED_FLAG_ICONS[name]}</svg>`;
@@ -785,14 +787,21 @@ const INDEED_FLAG_STYLES = {
   expired: { text: "Expired", sub: "no longer open", color: "#4b5563", bg: "#f9fafb", border: "#e5e7eb", icon: "clock", iconColor: "#9ca3af" },
   applied: { text: "Already applied", sub: "", color: "#047857", bg: "#ecfdf5", border: "#a7f3d0", icon: "check", iconColor: "#10b981" },
   "applied-run": { text: "Applied by AutoApply CV", sub: "", color: "#047857", bg: "#ecfdf5", border: "#a7f3d0", icon: "check", iconColor: "#10b981" },
+  // This run's result for the job, with its reason ("In Pune (your locations: Mohali)").
+  "skipped-run": { text: "AutoApply · Skipped", sub: "", color: "#111827", bg: "#f9fafb", border: "#e5e7eb", icon: "skip", iconColor: "#9ca3af" },
+  "failed-run": { text: "AutoApply · Failed", sub: "", color: "#111827", bg: "#fef2f2", border: "#fecaca", icon: "alert", iconColor: "#ef4444" },
 };
 
 function flagIndeedCards() {
-  const appliedInRun = new Set((loadIndeedRun()?.results || []).filter((r) => r.outcome === "applied").map((r) => r.jobId));
+  const results = new Map((loadIndeedRun()?.results || []).map((r) => [r.jobId, r]));
   for (const card of findIndeedCards()) {
     const job = readIndeedCard(card);
-    const kind = appliedInRun.has(job.jobId) ? "applied-run" : job.type;
-    const style = INDEED_FLAG_STYLES[kind];
+    const result = results.get(job.jobId);
+    const runKind = result ? { applied: "applied-run", skipped: "skipped-run", failed: "failed-run" }[result.outcome] : "";
+    const baseKind = runKind || job.type;
+    const detail = runKind && runKind !== "applied-run" ? String(result.detail || "").replace(/\.$/, "") : "";
+    const kind = detail ? `${baseKind}:${detail}` : baseKind;
+    const style = INDEED_FLAG_STYLES[baseKind] && (detail ? { ...INDEED_FLAG_STYLES[baseKind], sub: detail } : INDEED_FLAG_STYLES[baseKind]);
     const existing = card.querySelector(".cp-indeed-flag");
     if (existing?.dataset.kind === kind) continue;
     existing?.remove();
@@ -801,7 +810,7 @@ function flagIndeedCards() {
     flag.className = "cp-indeed-flag";
     flag.dataset.kind = kind;
     flag.style.cssText = `display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;padding:5px 10px;border-radius:8px;border:1px solid ${style.border};background:${style.bg};color:${style.color};font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif`;
-    flag.innerHTML = `${indeedFlagIcon(style.icon, style.iconColor)}<span>${indeedEscape(style.text)}</span>${style.sub ? `<span style="font-weight:500;opacity:.75">${indeedEscape(style.sub)}</span>` : ""}`;
+    flag.innerHTML = `${indeedFlagIcon(style.icon, style.iconColor)}<span>${indeedEscape(style.text)}</span>${style.sub ? `<span style="font-weight:400;color:#374151">${indeedEscape(style.sub)}</span>` : ""}`;
     card.prepend(flag);
   }
 }
@@ -948,6 +957,8 @@ function recordIndeedResult(run, job, outcome, detail) {
   run.nextAt = Date.now() + indeedRandom(INDEED_PACE_MS);
   if (outcome === "applied") run.lastAppliedAt = Date.now();
   run.wait = null;
+  // Tester mode (src/tester/tester.js): a failure pauses the run on the broken page.
+  if (typeof cpTesterNoteOutcome === "function" && cpTesterNoteOutcome(outcome, job, detail)) run.status = "paused";
   saveIndeedRun(run);
 }
 

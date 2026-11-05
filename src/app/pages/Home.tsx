@@ -419,7 +419,7 @@ export default function Home() {
                 <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-[#bdb8d4]">
                   <span className="flex items-center gap-1"><Shield className="w-3.5 h-3.5 text-[#c8ff62]" /> No credit card</span>
                   <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-[#c8ff62]" /> Takes 30 seconds</span>
-                  <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 text-[#c8ff62]" /> 30 free Hires coins</span>
+                  <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 text-[#c8ff62]" /> 30 free recruiter messages</span>
                 </div>
               </div>
               {/* Decorative blurs */}

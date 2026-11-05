@@ -99,7 +99,7 @@ async function rememberAnswer(label, type, value, source, outcome) {
 }
 
 // ---------------------------------------------------------------- 1. question type
-const NUMBER_LABEL_RE = /\b(how many|number of (years|months|days)|years of|in years|in months|in days|notice period|whole number)\b/;
+const NUMBER_LABEL_RE = /\b(how many|number of (years|months|days)|years of|in years|in months|in days|notice period|whole number|ctc|lpa|compensation|salary|in hand|annual (income|package|pay))\b/;
 const NUMBER_VALIDATION_RE = /\b(whole number|decimal number|numeric|enter a number|number between|number larger|number smaller)\b/;
 
 /**
@@ -199,8 +199,8 @@ function skillOf(text) {
  * the question is not one of the known kinds. Same key = same question for the answer bank.
  */
 function questionConcept(label) {
-  const t = normalizeLabel(label);
-  if (/\byears?\b|\bhow (long|many)\b|\bexperience\b/.test(t) && /\bexperience\b|\bworked\b|\bused\b|\bhands-on\b/.test(t)) {
+  const t = normalizeLabel(expandQuestionAbbreviations(label));
+  if (/\byears?\b|\bhow (long|many)\b|\bexperience\b/.test(t) && /\bexperience\b|\bworked\b|\bused\b|\bhands-on\b/.test(t) && !isNarrativeQuestion(t)) {
     const skill = skillOf(t);
     return skill ? `years:${skill}` : "years:total";
   }

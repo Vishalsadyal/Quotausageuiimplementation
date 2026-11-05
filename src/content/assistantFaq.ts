@@ -174,6 +174,7 @@ const PAGES: Array<{ label: string; path: string; names: string[]; about: string
   { label: "Resume", path: "/dashboard/resume", names: ["resume", "cv", "ats"], about: "uploading and tailoring your resume" },
   { label: "Auto Apply (LinkedIn)", path: "/dashboard/jobs/linkedin", names: ["auto apply", "autoapply", "jobs", "job search", "linkedin", "preferences", "pending questions", "run"], about: "search settings, starting runs and pending questions" },
   { label: "Auto Apply (Indeed)", path: "/dashboard/jobs/indeed", names: ["indeed"], about: "Indeed applications" },
+  { label: "Upwork Proposal Copilot (Auto Apply)", path: "/dashboard/jobs/linkedin", names: ["upwork", "upwork proposals", "proposal", "proposals", "freelance"], about: "the Upwork card (beta): AI cover letters and client questions, you click Submit; Upwork keywords are on the Keywords page" },
   { label: "Apply Email", path: "/dashboard/cold-emails", names: ["cold email", "cold emails", "apply email", "email recruiters"], about: "sending cold emails to recruiters" },
   { label: "HR Outreach", path: "/dashboard/hr-outreach", names: ["hr outreach", "outreach", "recruiter contacts", "hr contacts"], about: "managing recruiter contacts" },
   { label: "Call Copilot", path: "/dashboard/interview", names: ["call copilot", "copilot", "interview"], about: "the live interview assistant" },

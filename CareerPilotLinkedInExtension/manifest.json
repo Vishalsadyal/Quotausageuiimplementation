@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "AutoApply CV: Auto Apply LinkedIn, Naukri, Indeed",
-  "version": "3.5.2",
-  "description": "Free auto apply for LinkedIn Easy Apply, Naukri and Indeed jobs, with WhatsApp and email outreach to recruiters.",
+  "name": "AutoApply CV: Auto Apply LinkedIn, Naukri, Indeed, Upwork",
+  "version": "3.8.0",
+  "short_name": "AutoApply CV",
+  "description": "Free auto apply for LinkedIn Easy Apply, Naukri and Indeed, AI Upwork proposals, with WhatsApp and email outreach to recruiters.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -12,6 +13,7 @@
   "permissions": [
     "storage",
     "tabs",
+    "sidePanel",
     "alarms",
     "declarativeNetRequestWithHostAccess"
   ],
@@ -20,6 +22,7 @@
     "https://*.linkedin.com/*",
     "https://www.naukri.com/*",
     "https://*.indeed.com/*",
+    "https://www.upwork.com/*",
     "https://web.whatsapp.com/*",
     "https://api.whatsapp.com/*",
     "https://wa.me/*",
@@ -52,7 +55,8 @@
         "https://www.naukri.com/*",
         "https://*.indeed.com/*",
         "https://web.whatsapp.com/*",
-        "https://mail.google.com/*"
+        "https://mail.google.com/*",
+        "https://www.upwork.com/*"
       ],
       "use_dynamic_url": true
     }
@@ -99,10 +103,14 @@
         "src/linkedin/jobs/26-easy-apply-flow.js",
         "src/linkedin/jobs/27-run-cycle.js",
         "src/linkedin/jobs/28-run-loop.js",
-        "src/linkedin/jobs/29-init.js"
+        "src/linkedin/jobs/29-init.js",
+        "src/tester/tester.js",
+        "src/sidepanel/bridge.js"
       ],
       "css": [
-        "src/linkedin/jobs/panel.css"
+        "src/linkedin/jobs/panel.css",
+        "src/tester/tester.css",
+        "src/sidepanel/bridge.css"
       ],
       "run_at": "document_idle"
     },
@@ -123,10 +131,14 @@
       "js": [
         "src/linkedin/jobs/01-config.js",
         "src/linkedin/core/wait.js",
-        "src/naukri/content_naukri.js"
+        "src/naukri/content_naukri.js",
+        "src/tester/tester.js",
+        "src/sidepanel/bridge.js"
       ],
       "css": [
-        "src/linkedin/jobs/panel.css"
+        "src/linkedin/jobs/panel.css",
+        "src/tester/tester.css",
+        "src/sidepanel/bridge.css"
       ],
       "run_at": "document_idle"
     },
@@ -205,18 +217,40 @@
       "js": [
         "src/linkedin/jobs/01-config.js",
         "src/linkedin/core/wait.js",
-        "src/indeed/content_indeed_run.js"
+        "src/indeed/content_indeed_run.js",
+        "src/tester/tester.js",
+        "src/sidepanel/bridge.js"
       ],
       "css": [
-        "src/linkedin/jobs/panel.css"
+        "src/linkedin/jobs/panel.css",
+        "src/tester/tester.css",
+        "src/sidepanel/bridge.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.upwork.com/*"
+      ],
+      "js": [
+        "src/linkedin/jobs/01-config.js",
+        "src/upwork/content_upwork.js",
+        "src/sidepanel/bridge.js"
+      ],
+      "css": [
+        "src/linkedin/jobs/panel.css",
+        "src/upwork/panel_upwork.css",
+        "src/sidepanel/bridge.css"
       ],
       "run_at": "document_idle"
     }
   ],
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  },
   "options_page": "src/ui/options.html",
   "action": {
     "default_title": "AutoApply CV Suite",
-    "default_popup": "src/ui/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

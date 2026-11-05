@@ -10,7 +10,7 @@ export default function IndeedAutoApply() {
         title="Indeed Auto Apply for “Easily Apply” Jobs"
         description="The AutoApply CV Chrome extension adds a sidebar to Indeed, searches with your filters and applies to “Easily apply” jobs in the same tab, filling screening questions from your answer bank. Built and tested on Indeed India (in.indeed.com)."
         metrics={[
-          { label: "Free plan", value: "3 / day", note: "Plus 30 Hires on signup" },
+          { label: "Free plan", value: "3 / day", note: "Plus 30 free recruiter messages on signup" },
           { label: "Pro", value: "₹99/month", note: "Unlimited auto-applies" },
           { label: "Pace", value: "20–45 sec", note: "Between each job" },
           { label: "Jobs applied to", value: "Easily apply", note: "Indeed's own form only" },
@@ -81,7 +81,7 @@ export default function IndeedAutoApply() {
                 kicker: "Free",
                 title: "₹0",
                 description:
-                  "3 auto-applies a day plus 30 Hires on signup. Each confirmed Indeed application uses 1 free daily apply, or 1 Hire after that.",
+                  "3 auto-applies a day plus 30 free recruiter messages on signup. Each confirmed Indeed application uses 1 free daily apply, or 1 Hire after that.",
               },
               {
                 kicker: "Pro",

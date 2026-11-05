@@ -119,6 +119,9 @@ model User {
   email         String   @unique
   passwordHash  String
   role          UserRole @default(user)
+  // Tester (set only by an admin, Admin > Users): the extension runs in tester mode on LinkedIn / Naukri / Indeed
+  // (step log, 30-in-a-row streak, failure reports) and their applies don't use Hires.
+  isTester      Boolean  @default(false)
   avatar        String?
   phone         String?
   currentCity   String?
@@ -139,6 +142,9 @@ model User {
   hireBalance   Int      @default(0)
   hireSpent     Int      @default(0)
   hirePurchased Int      @default(0)
+  // Signup bonus for accounts made from 2026-11-04: only for WhatsApp / email recruiter outreach (it fills the
+  // HR Contacts pool), never applies or comments. Spent before hireBalance on those messages.
+  outreachBonusHires Int @default(0)
   dailyHireUsed Int      @default(0)
   dailyHireCap  Int      @default(3)
   dailyHireResetTime DateTime @default(now())
@@ -170,6 +176,7 @@ model User {
   supportConversations SupportConversation[]
   resume              UserResume?
   hrOutreachContacts  HROutreachContact[]
+  testerReports       TesterReport[]
   hrContactSightings  HrContactSighting[]
   hrContactDeliveries HrContactDelivery[]
   referredBy          User?     @relation("userReferrals", fields: [referredById], references: [id], onDelete: SetNull)
@@ -795,4 +802,30 @@ model TicketMessage {
   feedback   Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
 
   @@index([feedbackId, createdAt])
+}
+
+// Tester mode (User.isTester): one row per applied / failed / stuck apply on LinkedIn, Naukri or Indeed.
+// Failures carry the step log and the form's HTML so an admin can see exactly where it broke. Kept 30 days.
+model TesterReport {
+  id        String   @id @default(cuid())
+  userId    String
+  provider  String   // linkedin | naukri | indeed
+  outcome   String   // applied | failed | stuck
+  streak    Int      @default(0) // applies in a row after this result (0 after a failure)
+  best      Int      @default(0)
+  jobUrl    String   @default("")
+  title     String   @default("")
+  company   String   @default("")
+  reason    String   @default("")
+  pageUrl   String   @default("")
+  stepLog   Json?
+  html      String?
+  extVersion String  @default("")
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, provider, createdAt])
+  @@index([outcome, createdAt])
+  @@index([createdAt])
 }

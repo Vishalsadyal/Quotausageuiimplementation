@@ -45,6 +45,14 @@ export function parseNaukriJobId(value: unknown) {
   return /^\d{9,15}$/.test(raw) ? raw : "";
 }
 
+/** Upwork job id: the "~0..." cipher in /jobs/~01abc..., /nx/jobs/~01abc... or /proposals/job/~01abc.../apply. */
+export function parseUpworkJobId(value: unknown) {
+  const raw = cleanJobText(value);
+  if (!raw) return "";
+  const match = raw.match(/~(0[0-9a-z]{9,})/i);
+  return match?.[1] ? `~${match[1].toLowerCase()}` : "";
+}
+
 export function inferJobProvider(
   value: Record<string, unknown> | unknown,
   fallback: ExtensionProvider = "linkedin",
@@ -53,6 +61,7 @@ export function inferJobProvider(
   const explicit = String(record.provider || record.source || "").trim().toLowerCase();
   if (explicit.includes("indeed")) return "indeed";
   if (explicit.includes("naukri")) return "naukri";
+  if (explicit.includes("upwork")) return "upwork";
   if (explicit.includes("linkedin")) return "linkedin";
 
   const urls = [
@@ -64,6 +73,7 @@ export function inferJobProvider(
 
   if (urls.some((item) => item.includes("indeed."))) return "indeed";
   if (urls.some((item) => item.includes("naukri.com"))) return "naukri";
+  if (urls.some((item) => item.includes("upwork.com"))) return "upwork";
   if (urls.some((item) => item.includes("linkedin.com"))) return "linkedin";
   if (urls.some((item) => Boolean(parseIndeedJobId(item)))) return "indeed";
   if (urls.some((item) => Boolean(parseLinkedInJobId(item)))) return "linkedin";
@@ -75,6 +85,7 @@ export function parseExternalJobId(value: unknown, provider?: unknown) {
   const normalizedProvider = provider ? normalizeExtensionProvider(provider) : null;
   if (normalizedProvider === "indeed") return parseIndeedJobId(value);
   if (normalizedProvider === "naukri") return parseNaukriJobId(value);
+  if (normalizedProvider === "upwork") return parseUpworkJobId(value);
   if (normalizedProvider === "linkedin") return parseLinkedInJobId(value);
   return parseLinkedInJobId(value) || parseIndeedJobId(value);
 }
@@ -103,6 +114,12 @@ export function buildJobSourceUrl(
     return "";
   }
 
+  if (provider === "upwork") {
+    if (direct && direct.includes("upwork.com/")) return direct;
+    if (externalJobId) return `https://www.upwork.com/jobs/${externalJobId}`;
+    return "";
+  }
+
   if (direct && direct.includes("linkedin.com/jobs/")) return direct;
   if (externalJobId) return `https://www.linkedin.com/jobs/view/${externalJobId}/`;
   return "";
@@ -110,5 +127,5 @@ export function buildJobSourceUrl(
 
 export function jobProviderLabel(provider: unknown) {
   const normalized = normalizeExtensionProvider(provider);
-  return normalized === "indeed" ? "Indeed" : normalized === "naukri" ? "Naukri" : "LinkedIn";
+  return normalized === "indeed" ? "Indeed" : normalized === "naukri" ? "Naukri" : normalized === "upwork" ? "Upwork" : "LinkedIn";
 }

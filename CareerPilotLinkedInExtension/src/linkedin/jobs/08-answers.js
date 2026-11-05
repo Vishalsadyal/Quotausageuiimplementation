@@ -16,8 +16,39 @@ function normalizeLabel(value) {
     .trim();
 }
 
+/**
+ * A pick-one question written into a text box: "Current work mode: 1.Remote 2.Hybrid 3.Onsite 4.Not
+ * working 5.Serving NP?" -> [{ n: "1", text: "Remote" }, ...]. Numbered 1, 2, 3... in order; [] otherwise.
+ */
+function labelEnumeratedOptions(label) {
+  const text = String(label || "").replace(/\s+/g, " ");
+  const found = [...text.matchAll(/(?:^|[\s:(,;-])(\d{1,2})\s*[.)\]:-]\s*([^\d]+?)(?=\s*(?:[,;/|]\s*)?\d{1,2}\s*[.)\]:-]\s*\S|\s*[?*.)]*\s*$)/g)];
+  const options = [];
+  for (const m of found) {
+    const n = Number(m[1]);
+    if (n !== options.length + 1) break;
+    const optionText = m[2].replace(/[,;/|?*]+\s*$/, "").trim();
+    if (!optionText || optionText.length > 60) break;
+    options.push({ n: String(n), text: optionText });
+  }
+  return options.length >= 2 ? options : [];
+}
+
+/**
+ * Short forms recruiters use in questions, written out so the usual rules match them:
+ * "What is your official NP?" -> "... notice period?". Not inside a numbered list of choices
+ * ("5.Serving NP" is a choice, the question is about something else).
+ */
+function expandQuestionAbbreviations(text) {
+  if (labelEnumeratedOptions(text).length) return String(text || "");
+  return String(text || "")
+    .replace(/\bNP\b/gi, "notice period")
+    .replace(/\bLWD\b/gi, "last working day")
+    .replace(/\bYOE\b/gi, "years of experience");
+}
+
 function canonicalQuestionKey(label) {
-  const n = String(label || "")
+  const n = expandQuestionAbbreviations(label)
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
@@ -79,6 +110,40 @@ function cleanQuestionLabel(value) {
   // LinkedIn puts the label in the page twice (visible + screen reader): "Location (city)Location (city)".
   const doubled = text.match(/^(.{3,}?)\s*\1$/);
   return doubled ? doubled[1].trim() : text;
+}
+
+/**
+ * "Tell us about your experience with 3PL." / "Describe a project ..." wants written text, not a number of
+ * years, even though it says "experience". A question that names years / how long / how many stays numeric
+ * ("What is your total years of experience?").
+ */
+function isNarrativeQuestion(label) {
+  const l = normalizeLabel(label);
+  if (/\byears?\b|\bmonths?\b|\bhow (long|many|much)\b/.test(l)) return false;
+  return /^(please )?(tell|describe|explain|share|walk|talk|briefly|summari[sz]e|give|provide|outline|elaborate|write|what|why|how (did|do|would|have|has|are|is) )/.test(l);
+}
+
+// The user's own profile link (linkedin.com/in/<them>/), for "LinkedIn" / "LinkedIn profile" questions when
+// the dashboard has none. LinkedIn redirects /in/me/ to it. Remembered in localStorage.
+const OWN_PROFILE_URL_KEY = "cpOwnLinkedInProfileUrl";
+let ownLinkedInProfileUrl = "";
+
+async function loadOwnLinkedInProfileUrl() {
+  try {
+    ownLinkedInProfileUrl = localStorage.getItem(OWN_PROFILE_URL_KEY) || "";
+  } catch { /* ignore */ }
+  if (ownLinkedInProfileUrl) return ownLinkedInProfileUrl;
+  try {
+    const res = await fetch("https://www.linkedin.com/in/me/", { method: "HEAD", credentials: "include", redirect: "follow" });
+    const slug = String(res.url || "").match(/linkedin\.com\/in\/([^/?#]+)/i)?.[1] || "";
+    if (slug && slug.toLowerCase() !== "me") {
+      ownLinkedInProfileUrl = `https://www.linkedin.com/in/${slug}/`;
+      try {
+        localStorage.setItem(OWN_PROFILE_URL_KEY, ownLinkedInProfileUrl);
+      } catch { /* ignore */ }
+    }
+  } catch { /* offline or logged out: the question stays for the user */ }
+  return ownLinkedInProfileUrl;
 }
 
 function getQuestionLabel(block) {
@@ -214,7 +279,7 @@ function isMarketingConsentQuestion(label) {
 }
 
 function answerCommonQuestion(label, settings) {
-  const l = normalizeLabel(label);
+  const l = normalizeLabel(expandQuestionAbbreviations(label));
   const key = questionKeyFromLabel(l);
 
   const fullName = buildFullName(settings);
@@ -249,7 +314,7 @@ function answerCommonQuestion(label, settings) {
   }
 
   // 2. Skill-specific experience matching (e.g. "How many years of work experience do you have with [Skill]?")
-  if (l.includes("experience") || l.includes("years of work") || l.includes("how many years") || l.includes("how many years of")) {
+  if ((l.includes("experience") || l.includes("years of work") || l.includes("how many years")) && !isNarrativeQuestion(l)) {
     const skillMatch = l.match(/(?:with|in|using|experience with|knowledge of|working with)\s+([^?.,]+)/i);
     if (skillMatch && skillMatch[1]) {
       const skillName = normalizeLabel(skillMatch[1].trim());
@@ -351,7 +416,7 @@ function answerCommonQuestion(label, settings) {
     if (l.includes("employer")) return settings.recentEmployer || "";
     return fullName;
   }
-  if (l.includes("linkedin")) return settings.linkedinUrl || "";
+  if (l.includes("linkedin")) return settings.linkedinUrl || ownLinkedInProfileUrl || "";
   if (l.includes("website") || l.includes("blog") || l.includes("portfolio") || l.includes("link") || l.includes("github")) return settings.websiteUrl || "";
   if (l.includes("scale of 1-10") || l.includes("confidence level")) return settings.confidenceLevel || "8";
   if ((l.includes("hear") || l.includes("come across")) && l.includes("this") && (l.includes("job") || l.includes("position"))) {

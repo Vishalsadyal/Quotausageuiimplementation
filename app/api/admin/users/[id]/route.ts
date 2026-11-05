@@ -14,7 +14,8 @@ const updateUserSchema = z
     name: z.string().trim().min(1).max(120).optional(),
     email: z.string().trim().email().max(255).optional(),
     phone: z.string().trim().min(6).max(30).optional(),
-    role: z.enum(["user", "admin"]).optional(),
+    // "tester" is a user with User.isTester (tester mode in the extension); only an admin can set it.
+    role: z.enum(["user", "tester", "admin"]).optional(),
     plan: z.enum(["free", "pro", "coach", "connect"]).optional(),
     quotaTotal: z.number().int().min(0).max(100000).optional(),
     quotaUsed: z.number().int().min(0).max(100000).optional(),
@@ -77,6 +78,7 @@ export async function PATCH(req: Request, context: RouteParams) {
         email: true,
         phone: true,
         role: true,
+        isTester: true,
         plan: true,
         quotaUsed: true,
         quotaTotal: true,
@@ -122,7 +124,10 @@ export async function PATCH(req: Request, context: RouteParams) {
     if (payload.name !== undefined) updateData.name = payload.name;
     if (normalizedEmail !== undefined) updateData.email = normalizedEmail;
     if (payload.phone !== undefined) updateData.phone = payload.phone;
-    if (payload.role !== undefined) updateData.role = payload.role;
+    if (payload.role !== undefined) {
+      updateData.role = payload.role === "admin" ? "admin" : "user";
+      updateData.isTester = payload.role === "tester";
+    }
     if (payload.plan !== undefined) updateData.plan = payload.plan;
     if (payload.quotaTotal !== undefined) updateData.quotaTotal = payload.quotaTotal;
     if (payload.quotaUsed !== undefined) updateData.quotaUsed = payload.quotaUsed;
@@ -139,6 +144,7 @@ export async function PATCH(req: Request, context: RouteParams) {
         email: true,
         phone: true,
         role: true,
+        isTester: true,
         plan: true,
         quotaUsed: true,
         quotaTotal: true,
@@ -163,6 +169,7 @@ export async function PATCH(req: Request, context: RouteParams) {
           email: existing.email,
           phone: existing.phone,
           role: existing.role,
+          isTester: existing.isTester,
           plan: existing.plan,
           quotaTotal: existing.quotaTotal,
           quotaUsed: existing.quotaUsed,
@@ -175,6 +182,7 @@ export async function PATCH(req: Request, context: RouteParams) {
           email: updated.email,
           phone: updated.phone,
           role: updated.role,
+          isTester: updated.isTester,
           plan: updated.plan,
           quotaTotal: updated.quotaTotal,
           quotaUsed: updated.quotaUsed,

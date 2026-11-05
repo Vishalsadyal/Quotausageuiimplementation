@@ -69,7 +69,7 @@ export default function Signup() {
             <div className="space-y-4">
               {[
                 'Free forever - No credit card required',
-                '30 Hires coins signup bonus',
+                '30 free recruiter messages on signup',
                 '3 Auto-Apply actions per day',
                 'AI-powered resume optimization',
                 'Smart job matching algorithm',

@@ -2,7 +2,7 @@ import type { Prisma, User, UserPlan } from "@prisma/client";
 import { prisma } from "src/lib/prisma";
 import { getPlanQuota } from "src/lib/quota";
 import { fail } from "src/lib/api";
-import { hasInterviewAi } from "src/lib/plans";
+import { hasInterviewAi, hasUpworkCopilot } from "src/lib/plans";
 
 /**
  * Timed plans. One-time purchases (from Oct 2026) and referral rewards last PLAN_PERIOD_DAYS.
@@ -143,6 +143,21 @@ export async function expireDuePlans(now = new Date()) {
  * Interview Call AI is a Pro Connect feature (admins always, for support and testing). Returns the 403
  * response to send when the user's current plan doesn't include it, else null.
  */
+/**
+ * The Upwork Proposal Copilot is a Pro Connect feature (admins always). Returns the 403 response to send when
+ * the user's current plan doesn't include it, else null.
+ */
+export async function upworkCopilotBlocked(authUser: { id: string; role: string }) {
+  if (authUser.role === "admin") return null;
+  const user = await prisma.user.findUnique({
+    where: { id: authUser.id },
+    select: { id: true, plan: true, planExpiresAt: true, planAfterExpiry: true },
+  });
+  const current = user ? await expirePlanIfDue(user) : null;
+  if (hasUpworkCopilot(current?.plan)) return null;
+  return fail("Upwork Proposal Copilot is part of Pro Connect. Upgrade on the Billing page to use it.", 403, "PLAN_REQUIRED");
+}
+
 export async function interviewAiBlocked(authUser: { id: string; role: string }) {
   if (authUser.role === "admin") return null;
   const user = await prisma.user.findUnique({

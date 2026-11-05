@@ -10,6 +10,15 @@
  */
 
 async function recordOutcome(outcomeType, data) {
+  // Tester mode (src/tester/tester.js): a failure pauses the run here, with the form still open for the report.
+  const testerPause =
+    typeof cpTesterNoteOutcome === "function" &&
+    cpTesterNoteOutcome(outcomeType, { jobId: data?.jobId, title: data?.title, company: data?.company, url: data?.jobUrl }, data?.reason, data?.reasonCode);
+  if (testerPause) {
+    // Let the report take the form's HTML before the form is closed.
+    if (typeof cpTesterFlush === "function") await cpTesterFlush();
+    await sendMessage({ type: "CP_PAUSE" });
+  }
   await sendMessage({
     type: "CP_RECORD_OUTCOME",
     outcomeType,

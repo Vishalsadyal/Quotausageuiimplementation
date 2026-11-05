@@ -514,7 +514,84 @@ function InterviewScene({ phase }: SceneProps) {
   );
 }
 
+// ── Upwork: a new job lands → scored with client signals → AI cover letter types in → you click Submit ──
+const UPWORK_CHIPS = ["🔥 Viewed 2 min ago", "✅ Payment verified", "✅ < 5 proposals"];
+
+function UpworkScene({ phase }: SceneProps) {
+  return (
+    <div className="absolute inset-0 flex gap-1.5 p-1.5">
+      <div className="flex w-[42%] flex-col gap-1">
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex-[2] rounded-md border border-green-400 bg-white px-1.5 py-1 ring-1 ring-green-100"
+        >
+          <div className="flex items-center gap-1">
+            <span className="truncate font-semibold text-gray-800">Shopify speed fix</span>
+            <motion.span
+              initial={{ scale: 0.5, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.4 }}
+              className="ml-auto rounded bg-green-100 px-1 text-[8px] font-bold text-green-700"
+            >
+              92
+            </motion.span>
+          </div>
+          <div className="text-[8px] text-gray-400">Posted just now · $40/hr</div>
+          <div className="mt-0.5 flex flex-wrap gap-0.5">
+            {phase >= 1 &&
+              UPWORK_CHIPS.map((chip, i) => (
+                <motion.span
+                  key={chip}
+                  initial={{ opacity: 0, scale: 0.7 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: i * 0.25 }}
+                  className="rounded-full border border-green-200 bg-green-50 px-1 text-[7.5px] font-semibold text-green-800"
+                >
+                  {chip}
+                </motion.span>
+              ))}
+          </div>
+        </motion.div>
+        {["Webflow landing page", "Zapier automation"].map((title) => (
+          <div key={title} className="flex-1 rounded-md border border-gray-200 bg-white px-1.5 py-1 opacity-70">
+            <div className="truncate font-semibold text-gray-700">{title}</div>
+            <div className="mt-0.5 h-1 w-10 rounded bg-gray-200" />
+          </div>
+        ))}
+      </div>
+      <div className="relative flex flex-1 flex-col rounded-md border border-gray-200 bg-white p-1.5">
+        {phase < 4 ? (
+          <>
+            <div className="font-bold text-gray-900">Cover letter</div>
+            <div className="mt-0.5 min-h-0 flex-1 overflow-hidden rounded border border-gray-200 px-1 py-0.5 leading-snug text-gray-800">
+              {phase === 1 ? (
+                <div className="flex h-full items-center justify-center gap-1 text-green-700">
+                  <motion.span animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}>
+                    <Sparkles className="h-3 w-3" />
+                  </motion.span>
+                  Writing from your resume…
+                </div>
+              ) : phase >= 2 ? (
+                <Typed text="Your Shopify store is slow because the theme loads everything up front. I fixed this for two stores…" on speed={28} />
+              ) : null}
+            </div>
+            <div className="mt-1.5 flex items-center justify-between">
+              <span className="text-[8px] text-gray-400">{phase >= 2 ? "✅ Client test followed" : ""}</span>
+              <Pill pressed={phase === 3} className="bg-green-600">Submit</Pill>
+            </div>
+          </>
+        ) : (
+          <Success text="Proposal sent" sub="You clicked Submit · logged to Applications" />
+        )}
+      </div>
+      <Cursor x={phase >= 3 ? "86%" : "70%"} y={phase >= 3 ? "78%" : "55%"} click={phase === 3} hidden={phase < 3 || phase === 4} />
+    </div>
+  );
+}
+
 const SCENES: Record<string, Scene> = {
+  upwork: { site: "upwork.com/nx/search/jobs", dot: "bg-green-500", durations: [1200, 1300, 2600, 800, 1800], Scene: UpworkScene },
   linkedin: { site: "linkedin.com/jobs", dot: "bg-blue-500", durations: [1100, 1400, 1300, 750, 1800], Scene: LinkedInScene },
   naukri: { site: "naukri.com", dot: "bg-cyan-500", durations: [900, 1000, 900, 1000, 1800], Scene: NaukriScene },
   indeed: { site: "indeed.com", dot: "bg-indigo-500", durations: [1500, 1400, 1000, 750, 1800], Scene: IndeedScene },

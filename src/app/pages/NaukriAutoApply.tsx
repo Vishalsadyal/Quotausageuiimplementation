@@ -10,7 +10,7 @@ export default function NaukriAutoApply() {
         title="Naukri Auto Apply: Apply to Matching Naukri Jobs Automatically"
         description="The AutoApply CV Chrome extension opens a sidebar on naukri.com, finds jobs that match your filters, applies with Naukri's own Apply button and answers the recruiter chatbot for you. The same extension you use for LinkedIn and Indeed."
         metrics={[
-          { label: "Free plan", value: "3 / day", note: "Plus 30 Hires on signup" },
+          { label: "Free plan", value: "3 / day", note: "Plus 30 free recruiter messages on signup" },
           { label: "Pro", value: "₹99/month", note: "Unlimited auto-applies" },
           { label: "Chatbot questions", value: "Answered", note: "Answer bank first, then AI" },
           { label: "Naukri daily limit", value: "Respected", note: "Stops when Naukri's limit is hit" },
@@ -81,7 +81,7 @@ export default function NaukriAutoApply() {
                 kicker: "Free",
                 title: "₹0",
                 description:
-                  "3 auto-applies a day plus 30 Hires on signup. Each confirmed Naukri application uses 1 free daily apply, or 1 Hire once the daily applies are used.",
+                  "3 auto-applies a day plus 30 free recruiter messages on signup. Each confirmed Naukri application uses 1 free daily apply, or 1 Hire once the daily applies are used.",
               },
               {
                 kicker: "Pro",

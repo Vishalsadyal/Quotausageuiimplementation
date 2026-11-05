@@ -4,7 +4,7 @@ import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
 import { writeAuditLog } from "src/lib/audit";
-import { consumeHiresForApplies, getWalletSummary } from "src/lib/hires";
+import { consumeHiresForApplies, consumeHiresForOutreach, getWalletSummary } from "src/lib/hires";
 import { enforceRateLimit } from "src/lib/rate-limit";
 import { OUTREACH_ACTIONS } from "src/lib/outreach";
 import { postUrlFromUrn, recordContactFromOutreach } from "src/lib/hr-contacts";
@@ -13,8 +13,8 @@ import { postUrlFromUrn, recordContactFromOutreach } from "src/lib/hr-contacts";
  * POST /api/user/outreach/charge
  *
  * Called by the extension right BEFORE it sends one outreach message, so nothing is sent unless it
- * was paid for. 1 Hire per message (free daily Hires first, then the paid balance; Pro is
- * unlimited). The same recipient / post is charged once: a retry of a send that already went
+ * was paid for. 1 Hire per message (WhatsApp / email: the signup outreach bonus first; then free daily
+ * Hires, then the paid balance; Pro is unlimited). The same recipient / post is charged once: a retry of a send that already went
  * through (or failed after charging) costs nothing.
  *
  * Body: { channel: "whatsapp" | "email" | "comment", targetId: phone / email / post URN, contact? }
@@ -49,6 +49,11 @@ function capture(userId: string, channel: string, target: string, contact: z.inf
   });
 }
 
+/** What is left for this channel: WhatsApp / email also count the outreach bonus. */
+function spendableFor(channel: string, wallet: { spendable: number; outreachSpendable: number }) {
+  return channel === "comment" ? wallet.spendable : wallet.outreachSpendable;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const authResult = await requireAuth();
@@ -75,17 +80,18 @@ export async function POST(req: NextRequest) {
     if (already) {
       await capture(userId, channel, target, contact);
       const wallet = await getWalletSummary(userId);
-      return ok("Already charged for this recipient", { charged: 0, alreadyCharged: true, spendable: wallet.spendable });
+      return ok("Already charged for this recipient", { charged: 0, alreadyCharged: true, spendable: spendableFor(channel, wallet) });
     }
 
-    const charge = await consumeHiresForApplies({
+    const chargeInput = {
       userId,
-      count: 1,
       referenceType: `outreach_${channel}`,
       referenceId: target,
       idempotencyPrefix: `outreach:${channel}:${userId}:${target}`,
       metadataJson: { channel },
-    });
+    };
+    // Comments can't use the outreach bonus (it is for messages that find recruiter contacts).
+    const charge = channel === "comment" ? await consumeHiresForApplies({ ...chargeInput, count: 1 }) : await consumeHiresForOutreach(chargeInput);
     if (!charge.ok) {
       return fail("You are out of Hires. Top up to keep sending outreach messages.", 402, "INSUFFICIENT_HIRES");
     }
@@ -95,12 +101,12 @@ export async function POST(req: NextRequest) {
       action,
       targetType: "outreach",
       targetId: target,
-      metadataJson: { channel, free: charge.sourceBreakdown.free, paid: charge.sourceBreakdown.paid },
+      metadataJson: { channel, free: charge.sourceBreakdown.free, paid: charge.sourceBreakdown.paid, bonus: "bonus" in charge.sourceBreakdown ? Number(charge.sourceBreakdown.bonus) || 0 : 0 },
     });
 
     await capture(userId, channel, target, contact);
     const wallet = await getWalletSummary(userId);
-    return ok("Charged 1 Hire", { charged: 1, alreadyCharged: false, spendable: wallet.spendable });
+    return ok("Charged 1 Hire", { charged: 1, alreadyCharged: false, spendable: spendableFor(channel, wallet) });
   } catch (error) {
     return handleApiError(error, "Failed to charge outreach message");
   }

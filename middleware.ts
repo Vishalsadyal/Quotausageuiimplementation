@@ -6,8 +6,10 @@ import { posthogCspOrigins } from "./src/lib/posthog-config";
 const EXTENSION_WRITE_PATHS = new Set([
   "/api/ai/call-copilot",
   "/api/ai/answer", // screening-question answers while applying
+  "/api/ai/upwork-proposal", // Upwork cover letter + fit (src/upwork)
   "/api/user/outreach/charge", // 1 Hire per WhatsApp / email / comment
   "/api/user/hr-contacts/wa-status", // "on WhatsApp" result of a real send
+  "/api/extension/tester-report", // tester mode: applied / failed results with the step log
 ]);
 
 function createRequestId() {

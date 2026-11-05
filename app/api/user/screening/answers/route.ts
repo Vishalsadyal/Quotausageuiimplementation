@@ -1,3 +1,4 @@
+import { UPWORK_KEYWORDS_MAX_CHARS } from "src/lib/upwork";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
@@ -18,14 +19,22 @@ import {
 const answerTypeSchema = z.enum(["text", "boolean", "number", "choice", "multiselect"]);
 const sourceSchema = z.enum(["manual", "linkedin_import", "resume_parse", "extension_capture", "system"]);
 
-const saveAnswerSchema = z.object({
-  questionKey: z.string().trim().min(1).max(160),
-  questionLabel: z.string().trim().min(1).max(500),
-  answer: z.string().trim().min(1).max(1000),
-  answerType: answerTypeSchema.optional().default("text"),
-  source: sourceSchema.optional().default("manual"),
-  lastUsed: z.string().trim().max(80).optional(),
-});
+// Answers hold up to 1000 characters. The Upwork keyword list (Keywords page) is unlimited, so it may be longer.
+const LONG_ANSWER_KEYS = new Set(["upwork_keywords"]);
+
+const saveAnswerSchema = z
+  .object({
+    questionKey: z.string().trim().min(1).max(160),
+    questionLabel: z.string().trim().min(1).max(500),
+    answer: z.string().trim().min(1).max(UPWORK_KEYWORDS_MAX_CHARS),
+    answerType: answerTypeSchema.optional().default("text"),
+    source: sourceSchema.optional().default("manual"),
+    lastUsed: z.string().trim().max(80).optional(),
+  })
+  .refine((value) => LONG_ANSWER_KEYS.has(value.questionKey) || value.answer.length <= 1000, {
+    message: "Answer is too long (1000 characters max)",
+    path: ["answer"],
+  });
 
 const bulkSaveAnswerSchema = z.union([
   saveAnswerSchema,

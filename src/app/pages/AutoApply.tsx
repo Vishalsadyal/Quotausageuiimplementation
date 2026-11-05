@@ -56,7 +56,7 @@ export default function AutoApply() {
           bullets: [
             "Is AutoApply CV really free? Yes. We offer a 100% free plan with daily application credits, making advanced job search automation accessible to every professional.",
             "Is auto applying safe for my account? AutoApply CV is an assisted browser copilot with human-pacing guardrails, not a headless scraper. It keeps a human-like pace on LinkedIn, Naukri and Indeed, stays within Naukri's daily apply limit, and pauses for Indeed's \"verify you're human\" checks.",
-            "How many jobs can I auto apply to each day? The Free plan includes 3 auto-applies a day plus a 30 Hires signup bonus (1 Hire = 1 application). Pro (₹99/month) is unlimited. On Naukri the extension also stays within Naukri's own daily apply limit.",
+            "How many jobs can I auto apply to each day? The Free plan includes 3 auto-applies a day plus 30 free WhatsApp / email recruiter messages on signup. Pro (₹99/month) is unlimited. On Naukri the extension also stays within Naukri's own daily apply limit.",
             "Which job sites are supported? LinkedIn Easy Apply, Naukri (jobs with Naukri's own Apply button), and Indeed (\"Easily apply\" jobs only).",
             "Can I review applications before they are submitted? Yes. You can run the extension in assisted review mode or fully automated mode.",
           ],

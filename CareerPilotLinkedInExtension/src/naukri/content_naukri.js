@@ -423,6 +423,8 @@ const NAUKRI_FLAG_ICONS = {
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   check: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+  skip: '<circle cx="12" cy="12" r="10"/><path d="m10 8 4 4-4 4"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
 };
 const naukriFlagIcon = (name, color) =>
   `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none" aria-hidden="true">${NAUKRI_FLAG_ICONS[name]}</svg>`;
@@ -435,15 +437,22 @@ const NAUKRI_FLAG_STYLES = {
   company: { text: "Apply on company site", sub: "AutoApply CV skips it", color: "#4b5563", bg: "#f9fafb", border: "#e5e7eb", icon: "external", iconColor: "#9ca3af" },
   applied: { text: "Already applied", sub: "", color: "#047857", bg: "#ecfdf5", border: "#a7f3d0", icon: "check", iconColor: "#10b981" },
   "applied-run": { text: "Applied by AutoApply CV", sub: "", color: "#047857", bg: "#ecfdf5", border: "#a7f3d0", icon: "check", iconColor: "#10b981" },
+  // This run's result for the job, with its reason ("Needs 6+ years (you have 4)").
+  "skipped-run": { text: "AutoApply · Skipped", sub: "", color: "#111827", bg: "#f9fafb", border: "#e5e7eb", icon: "skip", iconColor: "#9ca3af" },
+  "failed-run": { text: "AutoApply · Failed", sub: "", color: "#111827", bg: "#fef2f2", border: "#fecaca", icon: "alert", iconColor: "#ef4444" },
 };
 
-/** Put a banner at the top of every job card whose apply type is known. Safe to call repeatedly. */
+/** Put a banner at the top of every job card whose apply type or run result is known. Safe to call repeatedly. */
 function flagNaukriCards() {
-  const appliedInRun = new Set((loadNaukriRun()?.results || []).filter((r) => r.outcome === "applied").map((r) => r.jobId));
+  const results = new Map((loadNaukriRun()?.results || []).map((r) => [r.jobId, r]));
   for (const card of findNaukriCards()) {
     const job = readNaukriCard(card);
-    const kind = appliedInRun.has(job.jobId) ? "applied-run" : job.applied ? "applied" : job.type;
-    const style = NAUKRI_FLAG_STYLES[kind];
+    const result = results.get(job.jobId);
+    const runKind = result ? { applied: "applied-run", skipped: "skipped-run", failed: "failed-run" }[result.outcome] : "";
+    const baseKind = runKind || (job.applied ? "applied" : job.type);
+    const detail = runKind && runKind !== "applied-run" ? String(result.detail || "").replace(/\.$/, "") : "";
+    const kind = detail ? `${baseKind}:${detail}` : baseKind;
+    const style = NAUKRI_FLAG_STYLES[baseKind] && (detail ? { ...NAUKRI_FLAG_STYLES[baseKind], sub: detail } : NAUKRI_FLAG_STYLES[baseKind]);
     const existing = card.querySelector(":scope > .cp-naukri-flag");
     if (!style) {
       existing?.remove();
@@ -456,7 +465,7 @@ function flagNaukriCards() {
     flag.className = "cp-naukri-flag";
     flag.dataset.kind = kind;
     flag.style.cssText = `display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:5px 10px;border-radius:8px;border:1px solid ${style.border};background:${style.bg};color:${style.color};font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif`;
-    flag.innerHTML = `${naukriFlagIcon(style.icon, style.iconColor)}<span>${naukriEscape(style.text)}</span>${style.sub || host ? `<span style="font-weight:500;opacity:.75">${naukriEscape([host, style.sub].filter(Boolean).join(" · "))}</span>` : ""}`;
+    flag.innerHTML = `${naukriFlagIcon(style.icon, style.iconColor)}<span>${naukriEscape(style.text)}</span>${style.sub || host ? `<span style="font-weight:400;color:#374151">${naukriEscape([host, style.sub].filter(Boolean).join(" · "))}</span>` : ""}`;
     card.prepend(flag);
   }
 }
@@ -967,6 +976,8 @@ function recordNaukriResult(run, job, outcome, detail) {
   if (outcome === "applied") run.lastAppliedAt = Date.now(); // pill re-checks the balance quickly for 30 s
   run.wait = null;
   run.naukriSaid = null;
+  // Tester mode (src/tester/tester.js): a failure pauses the run on the broken page.
+  if (typeof cpTesterNoteOutcome === "function" && cpTesterNoteOutcome(outcome, job, detail)) run.status = "paused";
   saveNaukriRun(run);
 }
 
@@ -976,7 +987,7 @@ function recordNaukriResult(run, job, outcome, detail) {
  * the docked sidebar covers them. Move those left of the sidebar while it is open.
  */
 function keepNaukriOverlaysVisible() {
-  const docked = naukriPanel && !naukriPanel.classList.contains("cp-sidebar-collapsed");
+  const docked = naukriPanel && !naukriPanel.classList.contains("cp-sidebar-collapsed") && !cpSidePanelMode();
   for (const el of document.querySelectorAll("[data-cp-shifted]")) {
     if (!docked) {
       el.style.removeProperty("right");

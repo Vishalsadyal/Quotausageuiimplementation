@@ -11,6 +11,15 @@
 
 const PANEL_ID = "cp-linkedin-copilot-panel";
 const TOGGLE_ID = "cp-linkedin-copilot-toggle";
+
+/**
+ * Chrome side panel mode (src/sidepanel/bridge.js): the sidebar is built in the page as before but kept
+ * off-screen, and Chrome's side panel shows it. The page is then not pushed left for it.
+ */
+function cpSidePanelMode() {
+  // Side panel is the default until bridge.js says otherwise (html.cp-inpage-panel).
+  return !document.documentElement.classList.contains("cp-inpage-panel");
+}
 const STATE_POLL_MS = 1200;
 const STEP_DELAY_MS = 900;
 const NO_PROGRESS_TIMEOUT_MS = 120000;

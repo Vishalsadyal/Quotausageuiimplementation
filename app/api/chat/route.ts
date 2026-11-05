@@ -36,7 +36,7 @@ function offlineReply(latestUserText: string) {
   if (t.includes("sign") && t.includes("up")) {
     add("Signup:");
     add("- Open `/signup` and verify your email with OTP.");
-    add("- New accounts get a free `30 Hires` signup bonus.");
+    add("- New accounts get `30 free recruiter messages` on signup (WhatsApp / email outreach only, not applies).");
     return lines.join("\n");
   }
 
@@ -58,7 +58,7 @@ function offlineReply(latestUserText: string) {
   if (t.includes("hire") || t.includes("coins") || t.includes("credit")) {
     add("Hires / coins:");
     add("- 1 Hire = 1 Apply (wallet credits).");
-    add("- Signup bonus: 30 Hires.");
+    add("- Signup bonus: 30 free WhatsApp / email recruiter messages (not for applies).");
     add("- Manage wallet on `/dashboard/billing`.");
     return lines.join("\n");
   }

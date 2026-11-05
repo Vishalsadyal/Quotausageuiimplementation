@@ -100,7 +100,7 @@ export default function InterviewCallAi() {
               {
                 kicker: "Free",
                 title: "₹0",
-                description: "3 auto-applies a day plus 30 Hires on signup, the application tracker and resume tools.",
+                description: "3 auto-applies a day plus 30 free recruiter messages on signup, the application tracker and resume tools.",
               },
             ],
           },

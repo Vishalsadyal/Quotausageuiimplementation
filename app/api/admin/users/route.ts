@@ -121,6 +121,7 @@ export async function GET(req: Request) {
         email: true,
         phone: true,
         role: true,
+        isTester: true,
         plan: true,
         quotaUsed: true,
         quotaTotal: true,

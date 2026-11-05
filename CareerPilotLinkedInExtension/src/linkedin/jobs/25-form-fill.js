@@ -87,6 +87,26 @@ function getYearsFallback(settings) {
   return "1";
 }
 
+/**
+ * Which of the numbered choices to give: the user's own saved answer or preferences (work mode), else the
+ * AI's pick from the choices, else the first one.
+ */
+async function pickEnumeratedOption(label, choices, settings) {
+  const options = choices.map((c) => ({ text: c.text, value: c.n }));
+  const saved = settings?.screeningAnswers ? resolveManualAnswer(settings.screeningAnswers, questionKeyFromLabel(label), label) : "";
+  const prefs = [saved, ...(Array.isArray(settings?.onSite) ? settings.onSite : [])].filter(Boolean);
+  for (const pref of prefs) {
+    const byNumber = choices.find((c) => c.n === String(pref).trim());
+    if (byNumber) return byNumber;
+    const best = selectBestOption(options, String(pref));
+    if (best) return choices.find((c) => c.n === best.value) || null;
+  }
+  const ai = await requestAiAnswer(label, "select", options.map((o) => o.text)).catch(() => "");
+  const fromAi = ai ? selectBestOption(options, ai) : null;
+  if (fromAi) return choices.find((c) => c.n === fromAi.value) || choices[0];
+  return choices[0];
+}
+
 function isYearsExperienceQuestion(label) {
   const l = normalizeLabel(label);
   return l.includes("year") && l.includes("experience");
@@ -474,6 +494,25 @@ async function fillQuestionBlock(block, settings) {
     if ((dateState.type === "date" || dateState.type === "date-picker") && dateState.answered) {
       return false;
     }
+  }
+  // A pick-one question written into a text box ("1.Remote 2.Hybrid 3.Onsite"): put the chosen number.
+  const choices = labelEnumeratedOptions(labelRaw);
+  const choiceBox = choices.length ? block.querySelector("input[type='text'], input[type='number'], input:not([type]), textarea") : null;
+  if (choiceBox && !String(choiceBox.value || "").trim()) {
+    const pick = await pickEnumeratedOption(labelRaw, choices, settings);
+    if (pick) {
+      choiceBox.focus();
+      setNativeValue(choiceBox, pick.n);
+      choiceBox.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      choiceBox.dispatchEvent(new Event("change", { bubbles: true }));
+      choiceBox.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
+      await logLine(`Answered "${String(labelRaw).slice(0, 50)}" -> ${pick.n} (${pick.text})`);
+      return true;
+    }
+  }
+  // Already answered with one of the choices: the other rules must not overwrite it ("Yes", "30"...).
+  if (choiceBox && choices.some((c) => c.n === String(choiceBox.value || "").trim() || normalizeLabel(c.text) === normalizeLabel(choiceBox.value || ""))) {
+    return false;
   }
   // Answer engine first (24a-answer-engine.js): typed answers from the local answer bank, dashboard
   // answers, similar questions and profile rules. Only when nothing local fits does the flow below

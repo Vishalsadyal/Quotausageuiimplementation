@@ -56,7 +56,7 @@ export default function PressKit() {
             "Product: AutoApply CV, a web dashboard plus the AutoApply CV Chrome extension (works on LinkedIn, Naukri, and Indeed).",
             "Distribution: Chrome Web Store.",
             "Platforms: LinkedIn Easy Apply; Naukri (applies with Naukri's own Apply and answers its recruiter chatbot); Indeed (\"Easily apply\" jobs only). All from the same Chrome extension.",
-            "Pricing: Free plan with 3 auto-apply actions per day plus 30 Hires signup bonus; Pro at ₹99 per month for unlimited auto-apply; Pro Connect at ₹500 per month (Pro plus HR Contacts and Interview Call AI); pay-as-you-go Hires wallet.",
+            "Pricing: Free plan with 3 auto-apply actions per day plus 30 free recruiter messages on signup; Pro at ₹99 per month for unlimited auto-apply; Pro Connect at ₹500 per month (Pro plus HR Contacts and Interview Call AI); pay-as-you-go Hires wallet.",
             "Core features: LinkedIn, Naukri, and Indeed auto-apply, answer bank, duplicate prevention, WhatsApp and email recruiter outreach, HR Contacts (20 recruiter contacts a day on Pro Connect), Interview Call AI, LinkedIn auto-commenter, AI resume tailoring, application tracker.",
           ],
         },

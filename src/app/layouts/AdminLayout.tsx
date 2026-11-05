@@ -23,7 +23,8 @@ import {
   Handshake,
   Star,
   MessageCircle,
-  ShoppingCart
+  ShoppingCart,
+  FlaskConical
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -48,6 +49,7 @@ export default function AdminLayout() {
     { name: 'Ratings', href: '/admin/ratings', icon: Star },
     { name: 'Global Screening Questions Mapping', href: '/admin/screening-questions', icon: ListChecks },
     { name: 'Blogs', href: '/admin/blogs', icon: BookOpen },
+    { name: 'Test reports', href: '/admin/test-reports', icon: FlaskConical },
     { name: 'System Health', href: '/admin/health', icon: Activity },
     { name: 'Payments', href: '/admin/payments', icon: CreditCard },
     { name: 'Settings', href: '/admin/settings', icon: Settings },

@@ -466,7 +466,7 @@ async function runCycle(settings) {
     if (ruleDecision.skip) {
       classifyActionableCandidate();
       runStats.skipped += 1;
-      markJobCardStatus(card, "skipped", ruleDecision.reasonCode);
+      markJobCardStatus(card, "skipped", ruleDecision.reasonCode, { reason: ruleDecision.reason, matchedWord: ruleDecision.matchedWord });
       await logOutcome("warn", `Skipped: ${ruleDecision.reason}`, ruleDecision.reasonCode);
       await recordOutcome("SKIPPED", {
         reasonCode: ruleDecision.reasonCode,
@@ -565,7 +565,7 @@ async function runCycle(settings) {
         ...currentJobContext
       });
       recordOutcomeCacheForAliases("SKIPPED", aboutCompanyDecision.reasonCode);
-      markJobCardStatus(card, "skipped", aboutCompanyDecision.reasonCode);
+      markJobCardStatus(card, "skipped", aboutCompanyDecision.reasonCode, { reason: aboutCompanyDecision.reason });
       await dismissJobCard(card);
       await reportProgress();
       markSeenForAliases();
@@ -584,7 +584,7 @@ async function runCycle(settings) {
         ...currentJobContext
       });
       recordOutcomeCacheForAliases("SKIPPED", descriptionDecision.reasonCode);
-      markJobCardStatus(card, "skipped", descriptionDecision.reasonCode);
+      markJobCardStatus(card, "skipped", descriptionDecision.reasonCode, { reason: descriptionDecision.reason, matchedWord: descriptionDecision.matchedWord });
       await dismissJobCard(card);
       await reportProgress();
       markSeenForAliases();
@@ -766,14 +766,16 @@ async function runCycle(settings) {
       runStats.skipped += 1;
       const skipReason = result.reason || "Easy Apply modal could not reach submit stage";
       const reasonNorm = normalizeLabel(skipReason);
-      const reasonCode = reasonNorm.includes("resume is required")
+      const reasonCode = result.reasonCode === "UNRESOLVED_QUESTION" || reasonNorm.includes("could not resolve")
+        ? "UNRESOLVED_QUESTION"
+        : reasonNorm.includes("resume is required")
         ? "RESUME_REQUIRED"
         : reasonNorm.includes("valid phone")
         ? "VALIDATION_BLOCKED_PHONE"
         : (reasonNorm.includes("required") || reasonNorm.includes("selection"))
           ? "PENDING_USER_INPUT"
           : "SUBMIT_NOT_REACHED";
-      markJobCardStatus(card, "skipped", reasonCode);
+      markJobCardStatus(card, "skipped", reasonCode, { reason: skipReason });
       await logOutcome("warn", `Skipped: ${skipReason}`, reasonCode);
       // Exactly where the form was when we gave up, so every skip can be explained.
       const skipState = describeModalState(getActiveModal());
@@ -797,7 +799,7 @@ async function runCycle(settings) {
     } else {
       runStats.failed += 1;
       const failReason = result.reason || "Failed to process easy apply modal";
-      markJobCardStatus(card, "skipped", "MODAL_FLOW_ERROR");
+      markJobCardStatus(card, "skipped", "MODAL_FLOW_ERROR", { reason: failReason });
       await logOutcome("error", `Failed: ${failReason}`, "MODAL_FLOW_ERROR");
       await recordOutcome("FAILED", {
         reasonCode: "MODAL_FLOW_ERROR",

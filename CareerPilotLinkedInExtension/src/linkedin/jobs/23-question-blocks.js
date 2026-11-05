@@ -66,7 +66,12 @@ function collectQuestionBlocks(modal) {
   const all = safeQuerySelectorAll(modal, selectors.join(","), null, "collectQuestionBlocks(all)");
   const unique = [];
   const seen = new Set();
-  for (const block of all) {
+  for (const found of all) {
+    if (!(found instanceof HTMLElement)) continue;
+    // Late-2026 layout puts componentkey="easyApplyFieldFocus_..." on the <textarea> / <input> itself,
+    // not on a wrapper: use the wrapper that holds its question text, or every lookup INSIDE the block
+    // finds nothing (label "LinkedIn required field", type unknown, never filled).
+    const block = found.matches(QUESTION_CONTROL_SELECTOR) ? singleQuestionBlock(found, modal) : found;
     if (!(block instanceof HTMLElement)) continue;
     if (seen.has(block)) continue;
     seen.add(block);
@@ -132,6 +137,24 @@ function getValidationMessageFromElements(elements) {
   return "";
 }
 
+// LinkedIn's error lines under a field. The late-2026 form shows them as plain text ("Invalid input") with
+// no error class, role or aria link, so they are recognised by what they say.
+const FIELD_ERROR_TEXT_RE =
+  /^(invalid input|invalid (value|entry|number|format)|please enter a valid\b.*|enter a (valid|whole|decimal)\b.*|please enter a (number|whole number|decimal number)\b.*|(this field|a response|an answer) is required\.?|please make a selection\.?|please (select|choose) an? .*|.* is required\.?|enter a number (between|larger|smaller)\b.*|.*must be (a number|between|less than|greater than|at least|at most)\b.*)$/i;
+
+/** A short text line inside the block that is one of LinkedIn's error messages (never the label or a "2/20" counter). */
+function findFieldErrorText(block) {
+  const label = normalizeLabel(getQuestionLabel(block) || "");
+  for (const el of block.querySelectorAll("p, span, div, small")) {
+    if (el.children.length > 1 || !isVisibleElement(el)) continue;
+    const text = collapseValidationText(el.textContent || "");
+    if (!text || text.length > 140 || /^\d+\s*\/\s*\d+$/.test(text)) continue;
+    if (label && normalizeLabel(text) === label) continue;
+    if (FIELD_ERROR_TEXT_RE.test(text)) return text;
+  }
+  return "";
+}
+
 function getQuestionBlockValidationMessage(block) {
   if (!(block instanceof HTMLElement)) return "";
   const selector = [
@@ -166,10 +189,11 @@ function getQuestionBlockValidationMessage(block) {
       .map((id) => document.getElementById(id))
       .filter((element) => element instanceof HTMLElement);
     const describedByMessage = getValidationMessageFromElements(describedByElements);
-    if (describedByMessage) return describedByMessage;
+    // A character counter ("2/20") is a hint, not an error.
+    if (describedByMessage && !/^\d+\s*\/\s*\d+$/.test(describedByMessage)) return describedByMessage;
   }
 
-  return "";
+  return findFieldErrorText(block);
 }
 
 function isQuestionBlockInvalid(block, validationMessage = "") {
@@ -214,12 +238,19 @@ function describeQuestionField(block, state) {
     "input:not([type='hidden']):not([type='radio']):not([type='checkbox']):not([type='file']), textarea"
   );
   if (!input) return out;
+  const choices = labelEnumeratedOptions(state?.label || "");
+  if (choices.length && input.tagName !== "TEXTAREA") {
+    out.fieldType = "select";
+    out.options = choices.map((c) => `${c.n}. ${c.text}`);
+    out.hint = "Pick one: the number is put in the box.";
+    return out;
+  }
   if (input.tagName === "TEXTAREA") {
     out.fieldType = "textarea";
   } else {
     const inputType = String(input.getAttribute("type") || "text").toLowerCase();
     const inputMode = String(input.getAttribute("inputmode") || "").toLowerCase();
-    const label = typeof normalizeLabel === "function" ? normalizeLabel(state?.label || "") : "";
+    const label = typeof normalizeLabel === "function" ? normalizeLabel(expandQuestionAbbreviations(state?.label || "")) : "";
     const validation = typeof normalizeLabel === "function" ? normalizeLabel(state?.validationMessage || "") : "";
     if (["number", "email", "tel", "url", "date"].includes(inputType)) out.fieldType = inputType;
     else if (inputMode === "numeric" || inputMode === "decimal") out.fieldType = "number";
@@ -555,6 +586,16 @@ async function waitForPendingAnswersFromSettings(questions, timeoutMs = MANUAL_A
   const timeout = Math.max(3000, Number(timeoutMs || MANUAL_ANSWER_WAIT_MS));
   const poll = Math.max(400, Number(pollMs || MANUAL_ANSWER_POLL_MS));
   const started = Date.now();
+  // An answer already saved before the question was asked is what the form just tried: only a new one
+  // (typed on the dashboard now), and not the one LinkedIn refused, counts.
+  const first = await sendMessage({ type: "CP_LOAD_SETTINGS" });
+  const before = first?.ok ? (first.settings?.screeningAnswers || {}) : {};
+  const fresh = (answers, q) => {
+    const value = resolveManualAnswer(answers, q.questionKey, q.questionLabel);
+    if (!value) return false;
+    if (value === resolveManualAnswer(before, q.questionKey, q.questionLabel)) return false;
+    return normalizeLabel(value) !== normalizeLabel(q.rejectedAnswer || "");
+  };
 
   while (Date.now() - started < timeout) {
     if (!await isRunActive()) {
@@ -562,9 +603,7 @@ async function waitForPendingAnswersFromSettings(questions, timeoutMs = MANUAL_A
     }
     const loaded = await sendMessage({ type: "CP_LOAD_SETTINGS" });
     const screeningAnswers = loaded?.ok ? (loaded.settings?.screeningAnswers || {}) : {};
-    const allResolved = pending.every((q) =>
-      Boolean(resolveManualAnswer(screeningAnswers, q.questionKey, q.questionLabel))
-    );
+    const allResolved = pending.every((q) => fresh(screeningAnswers, q));
     if (allResolved) {
       return { ok: true, screeningAnswers };
     }

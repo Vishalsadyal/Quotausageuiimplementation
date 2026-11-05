@@ -1016,44 +1016,127 @@ body.cp-has-docked-sidebar header.global-nav {
   to { transform: scale(1); opacity: 1; }
 }
 
+/* Cards the run is done with: a colour bar on the left by result (11-card-tags.js describeCardOutcome). */
 .cp-card-completed-applied {
-  border-left: 4px solid #10b981 !important;
-  background: rgba(16, 185, 129, 0.04) !important;
+  box-shadow: inset 4px 0 0 #10b981 !important;
 }
 
 .cp-card-completed-skipped {
-  opacity: 0.72 !important;
-  border-left: 3px solid #94a3b8 !important;
+  box-shadow: inset 4px 0 0 #cbd5e1 !important;
 }
 
-/* Injected Outcome Badges on Job Tiles */
+.cp-card-completed-skipped .artdeco-entity-lockup__title,
+.cp-card-completed-skipped .job-card-list__title,
+.cp-card-completed-skipped .job-card-container__link {
+  opacity: 0.7 !important;
+}
+
+.cp-card-completed-warn {
+  box-shadow: inset 4px 0 0 #f59e0b !important;
+}
+
+.cp-card-completed-fail {
+  box-shadow: inset 4px 0 0 #ef4444 !important;
+}
+
+/* A card laid out as a row (logo | text | dismiss): the tag wraps onto its own full-width line. */
+.cp-card-tag-wrap {
+  flex-wrap: wrap !important;
+}
+
+.cp-card-tag-wrap > .cp-card-outcome-tag {
+  flex: 0 0 100% !important;
+  grid-column: 1 / -1 !important;
+}
+
+/* Outcome tag on a job card: "AutoApply  Skipped: experience" + one plain sentence on why. */
 .cp-card-outcome-tag {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 5px !important;
-  margin-top: 4px !important;
-  margin-bottom: 2px !important;
-  padding: 2px 8px !important;
-  border-radius: 6px !important;
-  font-size: 10.5px !important;
-  font-weight: 700 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  margin: 6px 0 2px !important;
+  padding: 6px 9px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  flex: 0 0 auto !important;
+  order: 99 !important;
+  box-sizing: border-box !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  background: #f9fafb !important;
+  color: #111827 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
   line-height: 1.4 !important;
-  letter-spacing: 0.02em !important;
-  width: fit-content !important;
-  pointer-events: none !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: normal !important;
+  pointer-events: auto !important;
+  cursor: default !important;
   animation: cp-badge-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.cp-card-outcome-tag .cp-tag-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+
+.cp-card-outcome-tag .cp-tag-dot {
+  flex-shrink: 0 !important;
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 999px !important;
+  background: #94a3b8 !important;
+}
+
+.cp-card-outcome-tag .cp-tag-brand {
+  flex-shrink: 0 !important;
+  font-size: 11px !important;
+  color: #6b7280 !important;
+}
+
+.cp-card-outcome-tag .cp-tag-title {
+  font-weight: 600 !important;
+  color: #111827 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.cp-card-outcome-tag .cp-tag-detail {
+  color: #374151 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
 }
 
 .cp-card-outcome-tag.cp-tag-applied {
   background: #ecfdf5 !important;
-  color: #065f46 !important;
-  border: 1px solid #a7f3d0 !important;
+  border-color: #a7f3d0 !important;
+}
+.cp-card-outcome-tag.cp-tag-applied .cp-tag-dot {
+  background: #10b981 !important;
 }
 
-.cp-card-outcome-tag.cp-tag-skipped {
-  background: #f8fafc !important;
-  color: #475569 !important;
-  border: 1px solid #cbd5e1 !important;
+.cp-card-outcome-tag.cp-tag-warn {
+  background: #fffbeb !important;
+  border-color: #fde68a !important;
+}
+.cp-card-outcome-tag.cp-tag-warn .cp-tag-dot {
+  background: #f59e0b !important;
+}
+
+.cp-card-outcome-tag.cp-tag-fail {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+.cp-card-outcome-tag.cp-tag-fail .cp-tag-dot {
+  background: #ef4444 !important;
 }
 
 /* Detail page live highlight */
