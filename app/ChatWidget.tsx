@@ -149,7 +149,7 @@ export default function ChatWidget() {
       }
     >
       {open ? (
-        <div className="ph-no-capture flex h-[520px] max-h-[70vh] w-[340px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
+        <div className="ph-no-capture flex h-[520px] max-h-[70dvh] w-[min(340px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
           <div
             className="flex items-center justify-between border-b border-gray-100 px-4 py-3 text-white"
             style={{
@@ -281,7 +281,7 @@ export default function ChatWidget() {
                   if (e.key === "Enter") send();
                 }}
                 placeholder="Type a message…"
-                className="flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-300"
+                className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-base sm:text-sm outline-none focus:border-gray-300"
                 disabled={busy}
               />
               <button
@@ -302,7 +302,8 @@ export default function ChatWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="rounded-full px-4 py-1 text-sm font-semibold text- shadow-xl ring-1 ring-white/20 hover:shadow-2xl hover:ring-white/30 transition-all duration-200"
+          aria-label={title}
+          className="rounded-full p-1 sm:px-4 sm:py-1 text-sm font-semibold text-white shadow-xl ring-1 ring-white/20 hover:shadow-2xl hover:ring-white/30 transition-all duration-200"
           style={{ background: "linear-gradient(90deg, var(--cp-chat-primary), var(--cp-chat-accent))" }}
         >
           <span className="flex items-center gap-3">
@@ -337,7 +338,7 @@ export default function ChatWidget() {
                 title="Online"
               />
             </span>
-            <span className="leading-none">{title}</span>
+            <span className="hidden sm:inline leading-none">{title}</span>
           </span>
         </button>
       )}

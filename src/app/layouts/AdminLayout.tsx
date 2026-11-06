@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import {
   LayoutDashboard,
@@ -33,6 +33,12 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+
+  // Hide the public "Ask me" chat widget inside the admin panel (it covers content on phones).
+  useEffect(() => {
+    document.body.classList.add('cp-in-dashboard');
+    return () => document.body.classList.remove('cp-in-dashboard');
+  }, []);
 
   const navigation = [
     { name: 'Overview', href: '/admin', icon: LayoutDashboard },
@@ -153,16 +159,17 @@ export default function AdminLayout() {
       </aside>
 
       <div className="lg:pl-64 relative z-10">
-        <header className="sticky top-0 z-30 bg-white/70 backdrop-blur-xl border-b border-white/60 px-6 py-4">
-          <div className="flex items-center justify-between">
+        <header className="sticky top-0 z-30 bg-white/70 backdrop-blur-xl border-b border-white/60 px-3 py-3 sm:px-6 sm:py-4">
+          <div className="flex items-center justify-between gap-1 sm:gap-0">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 hover:bg-gray-100 rounded-lg"
+              aria-label="Open admin menu"
+              className="lg:hidden p-2 hover:bg-gray-100 rounded-lg shrink-0"
             >
               <Menu className="w-6 h-6" />
             </button>
 
-            <div className="flex-1 max-w-2xl mx-auto px-4">
+            <div className="flex-1 min-w-0 max-w-2xl mx-auto px-1 sm:px-4">
               <div className="relative">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                 <input
@@ -182,7 +189,7 @@ export default function AdminLayout() {
           </div>
         </header>
 
-        <main className="p-6">
+        <main className="p-3 sm:p-6">
           <div className="mx-auto w-full max-w-7xl">
             <Outlet />
           </div>

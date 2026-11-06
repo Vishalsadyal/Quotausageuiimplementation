@@ -371,7 +371,8 @@ html {
 
 /* Chat widget: render above all page chrome and avoid clipping. */
 /* Dashboard has its own AI Assistant page, so hide the floating widget there. */
-body.cp-in-dashboard .cp-chat-widget {
+body.cp-in-dashboard .cp-chat-widget,
+body.cp-consent-open .cp-chat-widget {
   display: none !important;
 }
 

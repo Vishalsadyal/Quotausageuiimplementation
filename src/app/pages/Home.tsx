@@ -56,10 +56,10 @@ export default function Home() {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.35 }}
       transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-      className={`glass backdrop-blur-md rounded-3xl shadow-2xl p-6 border border-white/50 ${className}`}
+      className={`glass backdrop-blur-md rounded-3xl shadow-2xl p-4 sm:p-6 border border-white/50 ${className}`}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-sm">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" className="w-full h-full">
               <rect width="24" height="24" rx="6" fill="url(#ext-grad)"></rect>
@@ -92,7 +92,7 @@ export default function Home() {
         </span>
       </div>
 
-      <div className="mt-5 grid grid-cols-3 gap-3">
+      <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
         <div className="rounded-2xl bg-white/75 border border-white/60 px-3 py-3">
           <div className="text-[11px] text-gray-600 font-semibold">Status</div>
           <div className="mt-1 flex items-center gap-2">
@@ -562,7 +562,7 @@ export default function Home() {
       {/* Value Proposition */}
       <section className="py-24 bg-gradient-to-br from-purple-50 to-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid lg:grid-cols-2 gap-16 items-center">
+          <div className="grid lg:grid-cols-2 gap-16 items-center [&>*]:min-w-0">
             <div>
               <div className="inline-block px-4 py-2 bg-purple-100 rounded-full text-purple-700 font-semibold text-sm mb-6">
                 Why Choose Us

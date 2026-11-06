@@ -130,6 +130,15 @@ export default function CookieConsentBanner({
     prefs,
   ]);
 
+  // While the banner is open, hide the floating chat button so it can't cover
+  // the banner's buttons on small phone screens.
+  const bannerOpen = enabled && !prefs;
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.body.classList.toggle("cp-consent-open", bannerOpen);
+    return () => document.body.classList.remove("cp-consent-open");
+  }, [bannerOpen]);
+
   if (!enabled) return null;
   if (prefs) return null;
 
@@ -198,7 +207,7 @@ export default function CookieConsentBanner({
         aria-modal="true"
         aria-live="polite"
         aria-label="Cookie consent"
-        className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl"
+        className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl"
       >
         {!showSettings ? (
           <>

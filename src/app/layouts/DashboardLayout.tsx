@@ -495,7 +495,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
               {/* Mobile Sidebar Toggle & Logo */}
-              <div className="flex items-center gap-3 lg:hidden">
+              <div className="flex min-w-0 items-center gap-1 sm:gap-3 lg:hidden">
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
@@ -504,13 +504,13 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                 >
                   <Menu className="w-5 h-5" />
                 </button>
-                <Link to="/" className="flex items-center gap-2">
+                <Link to="/" className="flex shrink-0 items-center gap-2">
                   <img
                     src="/logos/android-chrome-192x192.png"
                     alt="AutoApply CV"
                     className="w-7 h-7 rounded-xl"
                   />
-                  <span className="font-bold text-sm text-gradient">AutoApply CV</span>
+                  <span className="hidden sm:inline font-bold text-sm text-gradient whitespace-nowrap">AutoApply CV</span>
                 </Link>
               </div>
 
@@ -594,7 +594,8 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                   <button
                     type="button"
                     onClick={() => setProfileOpen(!profileOpen)}
-                    className="flex items-center gap-2 p-1 pl-1.5 rounded-xl hover:bg-gray-100 border border-transparent hover:border-gray-200 transition-all"
+                    aria-label="Account menu"
+                    className="flex shrink-0 items-center gap-2 p-1 sm:pl-1.5 rounded-xl hover:bg-gray-100 border border-transparent hover:border-gray-200 transition-all"
                   >
                     <img
                       src={user?.avatar || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400'}
@@ -609,7 +610,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                         {user?.plan || 'free'} plan
                       </div>
                     </div>
-                    <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`hidden sm:block w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`} />
                   </button>
 
                   {/* Profile Menu Dropdown */}

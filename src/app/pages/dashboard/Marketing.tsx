@@ -708,7 +708,7 @@ export default function Marketing() {
                               </button>
                             </div>
                           </div>
-                          <div className="grid grid-cols-6 gap-3 pt-4 border-t border-gray-100">
+                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 pt-4 border-t border-gray-100">
                             <div className="text-center">
                               <div className="text-2xl font-bold text-gray-900">{campaign.stats.sent}</div>
                               <div className="text-xs text-gray-500">Sent</div>

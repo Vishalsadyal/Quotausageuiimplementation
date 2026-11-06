@@ -3216,7 +3216,7 @@ export default function Jobs() {
           </div>
 
           {/* Actions */}
-          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+          <div className="ml-auto flex flex-wrap items-center gap-1.5 min-w-0 sm:shrink-0">
             {!isCurrentProviderInstalled && extensionMissingReason() === "unresponsive" ? (
               <button
                 type="button"
