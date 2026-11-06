@@ -10,25 +10,27 @@ export async function GET() {
 
     const userId = authResult.auth.user.id;
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        name: true,
-        email: true,
-        phone: true,
-        currentCity: true,
-        addressLine: true,
-        linkedinUrl: true,
-        portfolioUrl: true,
-        resumeFileName: true,
-      },
-    });
+    // Independent reads: run together instead of one after the other (one round trip, not two).
+    const [user, resume] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          email: true,
+          phone: true,
+          currentCity: true,
+          addressLine: true,
+          linkedinUrl: true,
+          portfolioUrl: true,
+          resumeFileName: true,
+        },
+      }),
+      prisma.userResume.findUnique({
+        where: { userId },
+        select: { parsedData: true },
+      }),
+    ]);
     if (!user) return fail("User not found", 404, "USER_NOT_FOUND");
-
-    const resume = await prisma.userResume.findUnique({
-      where: { userId },
-      select: { parsedData: true },
-    });
 
     const parsedData = (resume?.parsedData as Record<string, unknown>) || null;
 

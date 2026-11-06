@@ -1,3 +1,4 @@
+import { groqChat, hasGroqKey, LONG_OUTPUT_MODELS } from "src/lib/groq";
 // "Skip posts that mention": AI-suggested words and phrases for the WhatsApp, Email and LinkedIn comment tools.
 // A post with any of these words is skipped. Kept free of database imports so it can be tested on its own.
 
@@ -60,8 +61,7 @@ export async function suggestSkipKeywords(opts: {
   existing: string[];
   fetchImpl?: typeof fetch;
 }): Promise<string[]> {
-  if (!opts.apiKey) throw new SkipKeywordsError("AI is not set up on this server yet.", 500);
-  const doFetch = opts.fetchImpl ?? fetch;
+  if (!opts.apiKey && !hasGroqKey()) throw new SkipKeywordsError("AI is not set up on this server yet.", 500);
 
   const systemPrompt = `You help a job seeker automate outreach on LinkedIn. ${TOOL_DESC[opts.tool]} They must SKIP posts that are not a real hiring post for them.
 Suggest words or short phrases (1 to 5 words, lowercase) that, when they appear in a post, mean the post should be skipped. Cover:
@@ -76,21 +76,17 @@ Already on their skip list (do not repeat): ${opts.existing.length ? opts.existi
 Give the JSON now.`;
 
   const ask = async (): Promise<string[]> => {
-    const res = await doFetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.3,
-        max_tokens: 2000,
-        reasoning_effort: "low",
-        response_format: { type: "json_object" },
-      }),
-    });
+    const res = await groqChat({
+      model: "openai/gpt-oss-120b",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.3,
+      max_tokens: 2000,
+      reasoning_effort: "low",
+      response_format: { type: "json_object" },
+    }, { apiKey: opts.apiKey || undefined, fetchImpl: opts.fetchImpl, models: LONG_OUTPUT_MODELS });
     if (!res.ok) throw new SkipKeywordsError("The AI service did not answer. Please try again in a moment.", 502);
     const data = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: string } }> } | null;
     let parsed: { keywords?: unknown } = {};

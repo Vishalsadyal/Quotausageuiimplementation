@@ -1,3 +1,4 @@
+import { groqChat, hasGroqKey } from "src/lib/groq";
 import { NextRequest, NextResponse } from "next/server";
 import { STATIC_BLOG_POSTS } from "src/content/blogPosts";
 import { ASSISTANT_SITE_KNOWLEDGE } from "src/content/assistantKnowledge";
@@ -149,8 +150,7 @@ export async function POST(req: NextRequest) {
     const latestUser = [...messages].reverse().find((m) => m.role === "user")?.content || "";
     const actions = suggestActions(latestUser);
 
-    const apiKey = getEnv("GROQ_API_KEY");
-    if (!apiKey) {
+    if (!hasGroqKey()) {
       return NextResponse.json({
         success: true,
         reply: offlineReply(latestUser),
@@ -163,19 +163,12 @@ export async function POST(req: NextRequest) {
 
     const model = getEnv("CHAT_GROQ_MODEL") || "openai/gpt-oss-20b";
 
-    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "system", content: buildAssistantInstructions() }, ...messages],
-        temperature: 0.3,
-        max_tokens: 600,
-        include_reasoning: false,
-      }),
+    const upstream = await groqChat({
+      model,
+      messages: [{ role: "system", content: buildAssistantInstructions() }, ...messages],
+      temperature: 0.3,
+      max_tokens: 600,
+      include_reasoning: false,
     });
 
     const json = (await upstream.json().catch(() => null)) as {

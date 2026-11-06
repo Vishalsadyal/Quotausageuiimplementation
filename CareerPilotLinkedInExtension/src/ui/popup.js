@@ -50,6 +50,27 @@ function setupTabs() {
   });
 }
 
+// ── Jobs tab: LinkedIn / Naukri / Indeed / Upwork picker ──
+// Naukri, Indeed and Upwork run from their own panel on the job site, so their panes only explain the
+// steps and open the site. The last picked site is remembered for next time.
+const SITE_KEY = "cpPopupSite";
+function showSite(site) {
+  const chips = document.querySelectorAll(".site-chip");
+  if (![...chips].some((c) => c.dataset.site === site)) site = "linkedin";
+  chips.forEach((c) => c.classList.toggle("active", c.dataset.site === site));
+  document.querySelectorAll(".site-pane").forEach((p) => p.classList.toggle("active", p.dataset.sitePane === site));
+  try { localStorage.setItem(SITE_KEY, site); } catch { /* storage blocked */ }
+}
+
+function setupSites() {
+  document.querySelectorAll(".site-chip").forEach((chip) => {
+    chip.addEventListener("click", () => showSite(chip.dataset.site));
+  });
+  let saved = "linkedin";
+  try { saved = localStorage.getItem(SITE_KEY) || "linkedin"; } catch { /* storage blocked */ }
+  showSite(saved);
+}
+
 // ── Module 1: LinkedIn Auto Apply ──
 async function updateLinkedInState() {
   const res = await sendMessage({ type: "CP_GET_BOOTSTRAP" });
@@ -86,17 +107,6 @@ async function updateLinkedInState() {
     nowDetail.textContent = "Open LinkedIn Jobs to start autonomous job application.";
   }
 
-  // Mode Switch
-  const toggle = document.getElementById("liveModeToggle");
-  const modeBadge = document.getElementById("modeBadge");
-  if (toggle && modeBadge) {
-    const isLive = Boolean(settings.autoSubmit && !settings.dryRun);
-    toggle.checked = isLive;
-    modeBadge.textContent = isLive ? "Live Submit" : "Dry Run";
-    modeBadge.style.background = isLive ? "#d1fae5" : "#fef3c7";
-    modeBadge.style.color = isLive ? "#065f46" : "#92400e";
-  }
-
   // Quota
   // Only write a number the extension really has. Its short-term quota cache is empty right after it restarts,
   // and showing 0 then made the count flash 0 until the next refresh.
@@ -107,7 +117,7 @@ async function updateLinkedInState() {
     document.getElementById("popupHiresCount").textContent = unlimited ? "Unlimited" : spendable;
     document.getElementById("popupQuotaDetail").textContent = unlimited
       ? `${PLAN_NAMES[plan] || "Paid"} plan \u2022 no daily limit`
-      : `Daily Free: ${dailyCap.used || 0}/${dailyCap.cap || 3} \u2022 Spendable: ${spendable}`;
+      : `${PLAN_NAMES[plan] || "Free"} plan \u2022 ${dailyCap.used || 0}/${dailyCap.cap || 3} free today`;
     const topup = document.getElementById("popupTopupLink");
     if (topup) {
       topup.href = `${portalBaseUrl}/dashboard/billing`;
@@ -119,7 +129,6 @@ async function updateLinkedInState() {
   // Signed in when the website answered the quota check (it needs the login), even if the profile
   // name hasn't synced to the extension yet. The name comes from the synced profile when there is one.
   const accountCard = document.getElementById("accountCard");
-  const accountBadge = document.getElementById("accountBadge");
   const accountText = document.getElementById("accountText");
   const accountAction = document.getElementById("accountAction");
   const accountActionText = document.getElementById("accountActionText");
@@ -127,22 +136,16 @@ async function updateLinkedInState() {
   const isConnected = Boolean(plan) || Boolean(who);
   if (isConnected) {
     accountCard.className = "account-card connected";
-    accountBadge.className = "account-badge connected";
-    accountBadge.textContent = "Connected";
-    accountText.textContent = who
-      ? `Signed in as ${who}${plan ? ` \u2022 ${PLAN_NAMES[plan] || plan} plan` : ""}`
-      : `Signed in${plan ? ` \u2022 ${PLAN_NAMES[plan] || plan} plan` : ""}`;
-    if (accountActionText) accountActionText.textContent = "Open my dashboard";
+    accountText.textContent = who || "Signed in";
+    if (accountActionText) accountActionText.textContent = "Open dashboard";
     if (accountAction) accountAction.dataset.target = "dashboard";
   } else {
     accountCard.className = "account-card disconnected";
-    accountBadge.className = "account-badge disconnected";
-    accountBadge.textContent = "Disconnected";
-    accountText.textContent = "Sign in to connect your profile and sync your Hires.";
+    accountText.textContent = "Not signed in";
     if (accountActionText) accountActionText.textContent = "Sign in to AutoApply CV";
     if (accountAction) accountAction.dataset.target = "login";
     document.getElementById("popupHiresCount").textContent = "--";
-    document.getElementById("popupQuotaDetail").textContent = "Sign in to see your Hires.";
+    document.getElementById("popupQuotaDetail").textContent = "Sign in to sync your profile and Hires.";
   }
 }
 
@@ -166,15 +169,6 @@ function setupLinkedInControls() {
 
   document.getElementById("stop")?.addEventListener("click", async () => {
     await sendMessage({ type: "CP_STOP" });
-    await updateLinkedInState();
-  });
-
-  document.getElementById("liveModeToggle")?.addEventListener("change", async (e) => {
-    const isLive = e.target.checked;
-    await sendMessage({
-      type: "CP_SAVE_SETTINGS",
-      settings: { autoSubmit: isLive, dryRun: !isLive }
-    });
     await updateLinkedInState();
   });
 
@@ -328,24 +322,21 @@ function showHires(balance) {
   const n = Number(balance.spendable || 0);
   // Paid plans come as 1000000 spendable Hires, which means no limit.
   const unlimited = Boolean(balance.unlimited) || n >= 1000000;
-  const text = unlimited ? "Unlimited" : `${n} ${n === 1 ? "Hire" : "Hires"}`;
-  // The LinkedIn tab's counter fills from the same stored balance, so it shows the real number as soon as
-  // the popup opens instead of waiting for the extension to answer.
+  // The shared Hires chip fills from the stored balance, so it shows the real number as soon as the popup
+  // opens instead of waiting for the extension to answer, and flashes when a send spends one.
   const counter = document.getElementById("popupHiresCount");
   if (counter) counter.textContent = unlimited ? "Unlimited" : String(n);
-  document.querySelectorAll("[data-hires-line]").forEach((line) => {
-    const before = line.dataset.last === undefined || line.dataset.last === "" ? null : Number(line.dataset.last);
-    line.hidden = false;
-    line.querySelector("[data-hires-text]").textContent = text;
-    line.classList.toggle("is-low", !unlimited && n > 0 && n <= 3);
-    line.classList.toggle("is-empty", !unlimited && n <= 0);
-    if (!unlimited && before !== null && n < before) {
-      line.classList.remove("is-drop");
-      void line.offsetWidth; // restart the animation
-      line.classList.add("is-drop");
-    }
-    line.dataset.last = unlimited ? "" : String(n);
-  });
+  const chip = document.getElementById("hiresChip");
+  if (!chip) return;
+  const before = chip.dataset.last === undefined || chip.dataset.last === "" ? null : Number(chip.dataset.last);
+  chip.classList.toggle("is-low", !unlimited && n > 0 && n <= 3);
+  chip.classList.toggle("is-empty", !unlimited && n <= 0);
+  if (!unlimited && before !== null && n < before) {
+    chip.classList.remove("is-drop");
+    void chip.offsetWidth; // restart the animation
+    chip.classList.add("is-drop");
+  }
+  chip.dataset.last = unlimited ? "" : String(n);
 }
 
 function setupHires() {
@@ -357,14 +348,30 @@ function setupHires() {
   chrome.runtime.sendMessage({ type: "CP_OUTREACH_STATUS" }, () => void chrome.runtime.lastError);
 }
 
+// ── Job-site buttons open with the "Open AutoApply CV" bubble ──
+// The background opens the tab and remembers it, so the page points at the side panel button even after
+// LinkedIn's redirect drops the #autoapply-open=1 marker. Falls back to a normal link if that fails.
+function setupSiteLinks() {
+  document.querySelectorAll('a[href*="autoapply-open=1"]').forEach((link) => {
+    link.addEventListener("click", async (event) => {
+      event.preventDefault();
+      const res = await sendMessage({ type: "CP_OPEN_WITH_ATTENTION", url: link.href });
+      if (!res?.ok) chrome.tabs.create({ url: link.href });
+      window.close();
+    });
+  });
+}
+
 // ── Initialize Suite ──
 document.addEventListener("DOMContentLoaded", async () => {
   // The version in the footer comes from manifest.json, so it can't go out of date.
   const version = chrome.runtime?.getManifest?.()?.version;
   const foot = document.getElementById("footVersion");
-  if (foot && version) foot.textContent = `AutoApply CV Suite v${version}`;
+  if (foot && version) foot.textContent = `v${version}`;
 
   setupTabs();
+  setupSites();
+  setupSiteLinks();
   setupLinkedInControls();
   setupWhatsAppControls();
   setupCommenterControls();

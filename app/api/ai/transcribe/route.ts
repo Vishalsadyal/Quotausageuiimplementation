@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError } from "src/lib/api";
 import { interviewAiBlocked } from "src/lib/plan-access";
+import { groqChat, groqTranscribe, hasGroqKey } from "src/lib/groq";
 
 // Speech-to-text for the Call Copilot page (/dashboard/interview) in "Auto-detect" mode.
 // Whisper detects the spoken language itself, so English, Hindi, Hinglish and other
@@ -9,23 +10,21 @@ import { interviewAiBlocked } from "src/lib/plan-access";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MODEL = "whisper-large-v3-turbo";
-const ROMANIZE_MODEL = "llama-3.1-8b-instant";
+// llama-3.1-8b-instant (used before) is not on this Groq account, so romanizing always failed.
+const ROMANIZE_MODELS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"] as const;
 // Whisper copies the style of its prompt, so a Roman-script Hinglish sample keeps
 // spoken Hindi in English letters ("kya tune khana khaya") instead of Devanagari.
 const HINGLISH_PROMPT = "Haan, maine yeh project kiya tha. Kya tune khana khaya? Okay, let's discuss the next step.";
 const DEVANAGARI = /[ऀ-ॿ]/;
 
 // Fallback when Whisper still returns Devanagari: transliterate (not translate) to Roman Hinglish.
-async function romanize(text: string, apiKey: string) {
+async function romanize(text: string) {
   try {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        model: ROMANIZE_MODEL,
+    const res = await groqChat({
+        model: ROMANIZE_MODELS[0],
         temperature: 0,
         max_tokens: 400,
+        reasoning_effort: "low",
         messages: [
           {
             role: "system",
@@ -34,8 +33,7 @@ async function romanize(text: string, apiKey: string) {
           },
           { role: "user", content: text },
         ],
-      }),
-    });
+    }, { signal: AbortSignal.timeout(8000), models: ROMANIZE_MODELS });
     if (!res.ok) return text;
     const data = await res.json();
     return String(data?.choices?.[0]?.message?.content || "").trim() || text;
@@ -51,8 +49,7 @@ export async function POST(req: NextRequest) {
     const blocked = await interviewAiBlocked(authResult.auth.user);
     if (blocked) return blocked;
 
-    const apiKey = process.env.GROQ_API_KEY || "";
-    if (!apiKey) {
+    if (!hasGroqKey()) {
       return fail("GROQ_API_KEY is not configured", 500);
     }
 
@@ -81,12 +78,7 @@ export async function POST(req: NextRequest) {
     const roman = form.get("script") !== "native";
     if (roman) upstream.append("prompt", HINGLISH_PROMPT);
 
-    const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(20000),
-      body: upstream,
-    });
+    const groqRes = await groqTranscribe(upstream, { signal: AbortSignal.timeout(20000) });
 
     if (groqRes.status === 429) {
       return fail("AI rate limit hit — wait a few seconds", 429);
@@ -114,7 +106,7 @@ export async function POST(req: NextRequest) {
           .join(" ")
       : String(data?.text || "").trim();
     return ok("Transcribed", {
-      text: roman && DEVANAGARI.test(text) ? await romanize(text, apiKey) : text,
+      text: roman && DEVANAGARI.test(text) ? await romanize(text) : text,
       language: String(data?.language || ""),
     });
   } catch (error) {

@@ -16,6 +16,8 @@ async function prepareRun(settings) {
     await pauseRunForDailyEasyApplyLimit(settings, "LinkedIn daily submission limit reached before run preparation");
     return false;
   }
+  // The location ID goes into every search URL built below, so look it up first (cached after once).
+  await resolveSearchGeo(settings);
   if (isPostApplySearchPage()) {
     const cleanUrl = getResumableSearchUrl(settings);
     window.history.replaceState(null, "", cleanUrl);

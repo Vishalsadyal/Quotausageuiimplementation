@@ -1,4 +1,5 @@
 "use client";
+import { LoadingPanel } from "../../components/LoadingPanel";
 
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -1597,7 +1598,10 @@ export default function HROutreach() {
             </div>
 
             {/* ── Contact Cards ── */}
-            {contacts.length === 0 ? (
+            {/* Before the server answers, an empty list means "not loaded yet", not "no contacts". */}
+            {contacts.length === 0 && !contactsLoaded ? (
+              <LoadingPanel what="your HR contacts" detail="Getting the recruiters you saved." shape="rows" />
+            ) : contacts.length === 0 ? (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-16 bg-white/60 rounded-2xl border border-white/60">
                 <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-100 to-purple-100 flex items-center justify-center mx-auto mb-4">
                   <Users className="w-8 h-8 text-indigo-400" />

@@ -1,3 +1,5 @@
+import { groqChat, hasGroqKey, LONG_OUTPUT_MODELS } from "src/lib/groq";
+
 export type AiParsedResume = {
   name?: string;
   email?: string;
@@ -118,31 +120,22 @@ export async function parseResumeWithAi(
   resumeText: string,
   signal?: AbortSignal,
 ): Promise<AiParsedResume> {
-  const apiKey = process.env.GROQ_API_KEY || "";
-  if (!apiKey) {
+  if (!hasGroqKey()) {
     throw new Error("GROQ_API_KEY is not configured");
   }
 
   const truncated = resumeText.slice(0, 30000);
 
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "openai/gpt-oss-120b",
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `Extract data from this resume:\n\n${truncated}` },
-      ],
-      temperature: 0.1,
-      max_tokens: 8192,
-      response_format: { type: "json_object" },
-    }),
-    signal,
-  });
+  const res = await groqChat({
+    model: "openai/gpt-oss-120b",
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: `Extract data from this resume:\n\n${truncated}` },
+    ],
+    temperature: 0.1,
+    max_tokens: 8192,
+    response_format: { type: "json_object" },
+  }, { signal, models: LONG_OUTPUT_MODELS });
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");

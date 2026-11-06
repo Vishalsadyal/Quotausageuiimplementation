@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { groqChat, hasGroqKey } from "src/lib/groq";
 import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError } from "src/lib/api";
@@ -39,8 +40,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = requestSchema.parse(body);
-    const apiKey = process.env.GROQ_API_KEY || "";
-    if (!apiKey) {
+    if (!hasGroqKey()) {
       return fail("GROQ_API_KEY is not configured", 500);
     }
 
@@ -119,22 +119,15 @@ ${payload.avoid.length ? `Rejected answers (do not repeat): ${payload.avoid.map(
 
 Provide the best answer JSON:`;
 
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.1,
-        max_tokens: 500,
-        response_format: { type: "json_object" },
-      }),
+    const groqRes = await groqChat({
+      model: "openai/gpt-oss-120b",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.1,
+      max_tokens: 500,
+      response_format: { type: "json_object" },
     });
 
     if (!groqRes.ok) {

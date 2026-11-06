@@ -17,6 +17,7 @@ type SyncResult = {
   ok: boolean;
   error?: string;
   installed?: boolean;
+  confirmation?: ExtensionSyncConfirmation;
 };
 
 function normalizeLabel(value: string) {
@@ -140,6 +141,98 @@ function derivePhoneNumber(phone?: string) {
   return raw.replace(/[^\d]/g, "");
 }
 
+// ── Confirming what the extension actually stored ──
+// The extension answers a settings sync with the settings it saved (CP_SAVE_SETTINGS → { settings }), passed
+// back by its dashboard bridge as the ack's `data`. These fields decide where and what a run searches, so
+// they are compared with what was sent; any difference is reported instead of a plain "sent".
+export type ExtensionSyncConfirmation = {
+  confirmed: boolean;
+  summary: string[]; // what the extension now has, e.g. "Location: United kingdom (LinkedIn ID 101165590)"
+  mismatches: string[]; // e.g. "Work mode: sent Remote, extension has On-site"
+};
+
+const asList = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : String(v ?? "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean));
+const sameText = (a: unknown, b: unknown) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+const sameList = (a: unknown, b: unknown) => {
+  const x = asList(a).map((s) => s.toLowerCase()).sort();
+  const y = asList(b).map((s) => s.toLowerCase()).sort();
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+};
+
+export function confirmExtensionSync(sent: Record<string, unknown>, stored: Record<string, unknown> | null | undefined): ExtensionSyncConfirmation {
+  if (!stored || typeof stored !== "object") {
+    return { confirmed: false, summary: [], mismatches: ["The extension did not send back its settings (update the extension)."] };
+  }
+  const mismatches: string[] = [];
+  const show = (v: unknown) => (asList(v).join(", ") || "nothing");
+  const checks: Array<[label: string, key: string, kind: "text" | "list"]> = [
+    ["Location", "searchLocation", "text"],
+    ["Work mode", "onSite", "list"],
+    ["Job titles", "searchTerms", "list"],
+    ["Other locations", "filterLocations", "list"],
+    ["Date posted", "datePosted", "text"],
+    ["Sort", "sortBy", "text"],
+    ["Experience level", "experienceLevel", "list"],
+    ["Job type", "jobType", "list"],
+  ];
+  for (const [label, key, kind] of checks) {
+    if (!(key in sent)) continue; // not part of this sync
+    const same = kind === "list" ? sameList(sent[key], stored[key]) : sameText(sent[key], stored[key]);
+    if (!same) mismatches.push(`${label}: sent ${show(sent[key])}, extension has ${show(stored[key])}`);
+  }
+
+  const location = String(stored.searchLocation || "").trim();
+  const geoIds = (stored.searchGeoIds && typeof stored.searchGeoIds === "object" ? stored.searchGeoIds : {}) as Record<string, unknown>;
+  const geoId = location ? Object.entries(geoIds).find(([k]) => sameText(k, location))?.[1] : undefined;
+  const titles = asList(stored.searchTerms);
+  const summary = [
+    location ? `Location: ${location}${geoId ? ` (LinkedIn ID ${geoId})` : " (LinkedIn ID found when a run starts)"}` : "Location: LinkedIn's default",
+    `Work mode: ${show(stored.onSite) === "nothing" ? "any" : show(stored.onSite)}`,
+    `${titles.length} job title${titles.length === 1 ? "" : "s"}`,
+    stored.datePosted ? `Posted: ${stored.datePosted}` : "",
+    stored.sortBy ? `Sort: ${stored.sortBy}` : "",
+  ].filter(Boolean);
+  return { confirmed: mismatches.length === 0, summary, mismatches };
+}
+
+// Where LinkedIn searches, in order: the place the user picked, then (not for Remote) their current city,
+// then the country they picked, then their own country. Remote keeps a country ("remote jobs in India"
+// works; a city with Remote returns nothing). With none of these, LinkedIn's own default location stays.
+export function pickSearchLocation(opts: {
+  preferredSearchLocation?: string;
+  preferredLocations: string[];
+  remoteModeSelected: boolean;
+  currentCity?: string;
+  preferredCountries: string[];
+  country?: string;
+}): string {
+  return (
+    opts.preferredSearchLocation ||
+    opts.preferredLocations[0] ||
+    (!opts.remoteModeSelected ? opts.currentCity || "" : "") ||
+    opts.preferredCountries[0] ||
+    opts.country ||
+    ""
+  );
+}
+
+// { "united kingdom": "101165590", ... } from /api/user/location-ids. Empty on any failure or after 6s.
+export async function fetchLocationIds(names: Array<string | undefined>): Promise<Record<string, string>> {
+  const clean = [...new Set(names.map((n) => String(n || "").trim()).filter((n) => n && !/^remote$/i.test(n)))];
+  if (!clean.length) return {};
+  try {
+    const res = await fetch(`/api/user/location-ids?names=${encodeURIComponent(clean.join("|"))}`, {
+      credentials: "include",
+      signal: AbortSignal.timeout(6000),
+    });
+    const json = await res.json().catch(() => null);
+    const ids = (json?.data?.ids || {}) as Record<string, { id?: string }>;
+    return Object.fromEntries(Object.entries(ids).filter(([, v]) => v?.id).map(([k, v]) => [k, String(v.id)]));
+  } catch {
+    return {};
+  }
+}
+
 export async function syncProfileToExtension(
   user: SyncUser,
   screeningAnswers: Record<string, string>,
@@ -216,8 +309,14 @@ export async function syncProfileToExtension(
   const streetAddress = pickFirstNonEmpty(mergedAnswers, ["address_line"]) || user?.addressLine || "";
   const stateRegion = pickFirstNonEmpty(mergedAnswers, ["state_region"]);
   const country = pickFirstNonEmpty(mergedAnswers, ["country"]);
-  const resolvedSearchLocation =
-    preferredSearchLocation || preferredLocations[0] || (!remoteModeSelected ? currentCity || preferredCountries[0] : "");
+  const resolvedSearchLocation = pickSearchLocation({
+    preferredSearchLocation,
+    preferredLocations,
+    remoteModeSelected,
+    currentCity,
+    preferredCountries,
+    country,
+  });
   const filterLocations = sanitizeLocationFilterValues(
     remoteModeSelected ? preferredLocations : [...preferredLocations, ...preferredCountries],
   );
@@ -236,9 +335,14 @@ export async function syncProfileToExtension(
   // Unlimited (not cut at 25 like the other lists): the extension searches them 10 at a time.
   const upworkKeywords = String(pickFirstNonEmpty(mergedAnswers, ["upwork_keywords"]) || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
 
+  // LinkedIn location IDs for the places above, so the extension can set the location on LinkedIn's new
+  // job search (which only takes ?geoId=). Best effort: on failure the extension looks them up itself.
+  const searchGeoIds = await fetchLocationIds([resolvedSearchLocation, ...filterLocations]);
+
   const settingsPayload = {
     currentCity,
     searchLocation: resolvedSearchLocation,
+    searchGeoIds,
     searchTerms: preferredSearchTerms,
     oneWordKeywords,
     upworkKeywords,
@@ -278,7 +382,7 @@ export async function syncProfileToExtension(
     screeningAnswers: screeningAnswersForSync,
   };
 
-  const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+  const ack = await new Promise<{ ok: boolean; error?: string; stored?: Record<string, unknown> }>((resolve) => {
     const requestId = `cp_sync_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     let done = false;
     const timer = window.setTimeout(() => {
@@ -294,7 +398,7 @@ export async function syncProfileToExtension(
       done = true;
       window.clearTimeout(timer);
       window.removeEventListener("message", onMessage);
-      resolve({ ok: Boolean(data.ok), error: data.error || undefined });
+      resolve({ ok: Boolean(data.ok), error: data.error || undefined, stored: data.data?.settings });
     };
     window.addEventListener("message", onMessage);
     window.postMessage({ type: "CP_WEB_SYNC_SETTINGS", requestId, settings: settingsPayload }, window.location.origin);
@@ -304,5 +408,5 @@ export async function syncProfileToExtension(
     return { ok: false, installed: true, error: ack.error || "Failed to sync settings" };
   }
 
-  return { ok: true, installed: true };
+  return { ok: true, installed: true, confirmation: confirmExtensionSync(settingsPayload, ack.stored) };
 }

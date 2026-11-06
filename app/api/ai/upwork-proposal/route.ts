@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
+import { groqChat, hasGroqKey, LONG_OUTPUT_MODELS } from "src/lib/groq";
 import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
+import { latestAnswerRows } from "src/lib/latest-answers";
 import { UPWORK_REQUIRES_PRO_CONNECT } from "src/lib/upwork";
 import { upworkCopilotBlocked } from "src/lib/plan-access";
 
@@ -38,12 +40,7 @@ const NOT_PROFILE_KEYS = /^(cp_pref_(?!years_of_experience|desired_salary)|upwor
  * the latest answer per question, so the proposal uses their real numbers instead of guessing.
  */
 async function profileAnswers(userId: string) {
-  const logs = await prisma.auditLog.findMany({
-    where: { actorUserId: userId, action: "user.screening_answer_saved" },
-    select: { metadataJson: true },
-    orderBy: { createdAt: "desc" },
-    take: 400,
-  });
+  const logs = await latestAnswerRows(userId);
   const latest = new Map<string, string>();
   for (const log of logs) {
     const meta = (log.metadataJson || {}) as Record<string, unknown>;
@@ -84,8 +81,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const apiKey = process.env.GROQ_API_KEY || "";
-    if (!apiKey) return fail("GROQ_API_KEY is not configured", 500);
+    if (!hasGroqKey()) return fail("GROQ_API_KEY is not configured", 500);
 
     const resumeContent =
       user?.resume?.resumeText ||
@@ -130,20 +126,17 @@ ${job.description.slice(0, 8000)}`;
       ? `${jobPrompt}\n\nCurrent draft:\n${payload.rewrite.draft}\n\nRewrite it: ${payload.rewrite.ask}. Keep all the rules. Return the same JSON.`
       : `${jobPrompt}\n\nWrite the proposal JSON:`;
 
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.5,
-        max_tokens: 1500,
-        response_format: { type: "json_object" },
-      }),
-    });
+    // A full cover letter: no qwen (its 1000 output tokens per minute cut it off).
+    const groqRes = await groqChat({
+      model: "openai/gpt-oss-120b",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.5,
+      max_tokens: 1500,
+      response_format: { type: "json_object" },
+    }, { models: LONG_OUTPUT_MODELS });
     if (!groqRes.ok) {
       const errText = await groqRes.text().catch(() => "");
       return fail(`Groq AI request failed: ${errText}`, 502);

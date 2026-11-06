@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     const body = bodySchema.parse(await req.json().catch(() => ({})));
     const roles = await userRolePhrases(userId);
     const keywords = await suggestSkipKeywords({
-      apiKey: process.env.GROQ_API_KEY || "",
+      apiKey: "", // keys come from the rotation in src/lib/groq.ts
       tool: body.tool,
       roles,
       existing: body.existing,

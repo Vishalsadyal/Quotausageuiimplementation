@@ -89,8 +89,66 @@ function readField(el) {
   return String(el.value || "").trim();
 }
 
+// ── LinkedIn location ID for "Search location" ──
+// LinkedIn's new job search only takes the location as an ID (?geoId=101165590), so the ID is looked up
+// as the user types, shown under the box, and saved with the settings in searchGeoIds
+// ({ "united kingdom": "101165590" }). The run on LinkedIn reads it from there (15-search-url.js).
+let searchGeoIds = {};
+const geoKey = (name) => String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+let geoLookupTimer = 0;
+let geoLookupSeq = 0;
+
+function showGeoStatus(text, tone = "") {
+  const el = document.getElementById("geoStatus");
+  if (!el) return;
+  el.textContent = text;
+  el.className = `geo-status ${tone}`.trim();
+}
+
+async function refreshGeoStatus() {
+  const name = String(document.getElementById("searchLocationInput")?.value || "").trim();
+  if (!name) {
+    showGeoStatus("");
+    return;
+  }
+  if (/^remote$|work from home|wfh|anywhere/i.test(name)) {
+    showGeoStatus('"Remote" is not a place. Leave this empty and tick Remote under Work mode.', "warn");
+    return;
+  }
+  const known = searchGeoIds[geoKey(name)];
+  if (known) {
+    showGeoStatus(`LinkedIn location ID ${known} ✓`, "ok");
+    return;
+  }
+  const seq = ++geoLookupSeq;
+  showGeoStatus("Finding this place on LinkedIn…");
+  const res = await sendMessage({ type: "CP_LOOKUP_GEO", name });
+  if (seq !== geoLookupSeq) return; // the user typed again meanwhile
+  if (!res.ok) {
+    showGeoStatus("Couldn't reach LinkedIn to check this place. It will be looked up when a run starts.", "warn");
+    return;
+  }
+  if (!res.geo) {
+    showGeoStatus(`LinkedIn doesn't know "${name}". Check the spelling.`, "warn");
+    return;
+  }
+  searchGeoIds = { ...searchGeoIds, [geoKey(name)]: res.geo.id };
+  showGeoStatus(`LinkedIn location: ${res.geo.name} (ID ${res.geo.id}) ✓ Saved when you press Save.`, "ok");
+}
+
+function installGeoLookup() {
+  const input = document.getElementById("searchLocationInput");
+  if (!input) return;
+  input.addEventListener("input", () => {
+    clearTimeout(geoLookupTimer);
+    geoLookupTimer = setTimeout(() => void refreshGeoStatus(), 600);
+  });
+}
+
 function setForm(settings) {
   for (const el of settingElements()) writeField(el, settings[el.dataset.setting]);
+  searchGeoIds = settings.searchGeoIds && typeof settings.searchGeoIds === "object" ? { ...settings.searchGeoIds } : {};
+  void refreshGeoStatus();
 
   const chip = document.getElementById("account-chip");
   if (chip) {
@@ -108,6 +166,8 @@ function readForm() {
     enableBackendSync: false,
   };
   for (const el of settingElements()) settings[el.dataset.setting] = readField(el);
+  // Not a form field: the location IDs found for the places typed above (installGeoLookup).
+  settings.searchGeoIds = { ...searchGeoIds };
   return settings;
 }
 
@@ -192,4 +252,5 @@ function installTrackerToggle() {
 
 init().catch(() => setStatus("Failed to load settings", false));
 installAutoRefresh();
+installGeoLookup();
 installTrackerToggle();

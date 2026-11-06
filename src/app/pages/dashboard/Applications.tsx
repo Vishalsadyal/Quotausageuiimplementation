@@ -1,3 +1,4 @@
+import { LoadingPanel } from "../../components/LoadingPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
@@ -8,20 +9,15 @@ import {
   ExternalLink,
   Copy,
   Check,
-  LayoutGrid,
-  List,
-  Bot,
-  Sparkles,
   Zap,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { useExtensionPipelineStats } from "../../hooks/useExtensionPipelineStats";
 import { buildJobSourceUrl, cleanJobText, inferJobProvider, jobProviderLabel, parseExternalJobId } from "src/lib/job-source";
 import type { ExtensionProvider } from "src/lib/extension-providers";
-import MagicAiDecisionModal, { MagicAiJobContext } from "../../components/jobs/MagicAiDecisionModal";
 
 type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "dead_letter";
 type DisplayStatus = JobStatus | "skipped";
-type View = "kanban" | "list";
 
 type Job = {
   id: string;
@@ -42,59 +38,6 @@ type PreparedJob = Job & {
   displayStatus: DisplayStatus;
   createdLabel: string;
 };
-
-type ColumnDef = {
-  id: JobStatus;
-  title: string;
-  badgeClass: string;
-  borderClass: string;
-  panelClass: string;
-};
-
-const columns: ColumnDef[] = [
-  {
-    id: "queued",
-    title: "Queued",
-    badgeClass: "text-violet-700 bg-violet-100 border-violet-200",
-    borderClass: "border-violet-200",
-    panelClass: "bg-violet-50/60",
-  },
-  {
-    id: "running",
-    title: "Running",
-    badgeClass: "text-sky-700 bg-sky-100 border-sky-200",
-    borderClass: "border-sky-200",
-    panelClass: "bg-sky-50/60",
-  },
-  {
-    id: "succeeded",
-    title: "Submitted",
-    badgeClass: "text-emerald-700 bg-emerald-100 border-emerald-200",
-    borderClass: "border-emerald-200",
-    panelClass: "bg-emerald-50/60",
-  },
-  {
-    id: "cancelled",
-    title: "Skipped",
-    badgeClass: "text-amber-700 bg-amber-100 border-amber-200",
-    borderClass: "border-amber-200",
-    panelClass: "bg-amber-50/60",
-  },
-  {
-    id: "failed",
-    title: "Failed",
-    badgeClass: "text-rose-700 bg-rose-100 border-rose-200",
-    borderClass: "border-rose-200",
-    panelClass: "bg-rose-50/60",
-  },
-  {
-    id: "dead_letter",
-    title: "Dead Letter",
-    badgeClass: "text-red-700 bg-red-100 border-red-200",
-    borderClass: "border-red-200",
-    panelClass: "bg-red-50/60",
-  },
-];
 
 const STATUS_BADGES: Record<DisplayStatus, string> = {
   queued: "text-violet-700 bg-violet-100 border-violet-200",
@@ -223,41 +166,40 @@ function JobActions({
   );
 }
 
+// Page buttons: first, last, and two around the current one; 0 marks a gap ("…").
+function pageNumbers(current: number, last: number): number[] {
+  const wanted = new Set([1, last, current - 1, current, current + 1].filter((n) => n >= 1 && n <= last));
+  const sorted = [...wanted].sort((a, b) => a - b);
+  const out: number[] = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push(0);
+    out.push(n);
+  });
+  return out;
+}
+
 export default function Applications() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [view, setView] = useState<View>("kanban");
   const [loading, setLoading] = useState(true);
+  // First successful load done: until then a loading panel shows instead of empty columns and zeros.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [copiedJobId, setCopiedJobId] = useState("");
-  const extensionStats = useExtensionPipelineStats();
-  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
-  const [modalJob, setModalJob] = useState<MagicAiJobContext | null>(null);
-
-  const openAiIntervention = (job?: PreparedJob | null) => {
-    if (job) {
-      setModalJob({
-        id: job.id,
-        title: job.title,
-        company: job.company,
-        location: "Remote / Hybrid",
-        reason: job.reason || (job.displayStatus === "skipped" ? "Criteria Mismatch" : "Missing required skill tags"),
-        status: job.status,
-        matchScore: job.status === "succeeded" ? 98 : job.status === "cancelled" ? 68 : 78,
-      });
-    } else {
-      setModalJob({
-        title: "Senior Fullstack Engineer",
-        company: "AutoApply Network",
-        location: "Remote",
-        reason: "TypeScript, GraphQL & Cloud Infrastructure",
-        matchScore: 82,
-      });
-    }
-    setIsAiModalOpen(true);
-  };
+  // Pagination: the server sends one page; the counters come from its statusCounts (all jobs).
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  // The search box, sent to the server 400ms after typing stops (it searches every job, not one page).
+  const [serverQuery, setServerQuery] = useState("");
 
   const loadInFlightRef = useRef(false);
+
+  // Latest page/size/search, so the extension-import refresh reloads what is on screen.
+  const queryRef = useRef({ page, pageSize, serverQuery });
+  queryRef.current = { page, pageSize, serverQuery };
 
   const load = async () => {
     if (loadInFlightRef.current) return;
@@ -265,10 +207,17 @@ export default function Applications() {
     try {
       setLoading(true);
       setError("");
-      const res = await fetch("/api/auto-apply/jobs");
+      const { page: p, pageSize: size, serverQuery: q } = queryRef.current;
+      const params = new URLSearchParams({ page: String(p), limit: String(size) });
+      if (q) params.set("q", q);
+      const res = await fetch(`/api/auto-apply/jobs?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || "Failed to fetch applications");
       setJobs((data?.data?.jobs || []) as Job[]);
+      setTotal(Number(data?.data?.pagination?.total || 0));
+      setTotalPages(Math.max(1, Number(data?.data?.pagination?.totalPages || 1)));
+      setStatusCounts((data?.data?.statusCounts || {}) as Record<string, number>);
+      setLoaded(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to fetch applications");
     } finally {
@@ -277,8 +226,23 @@ export default function Applications() {
     }
   };
 
+  // Reload when the page, page size or search changes.
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageSize, serverQuery]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = searchQuery.trim();
+      if (next === serverQuery) return;
+      setServerQuery(next);
+      setPage(1);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, serverQuery]);
+
+  useEffect(() => {
     const onImported = () => {
       if (document.visibilityState === "visible") {
         void load();
@@ -310,42 +274,21 @@ export default function Applications() {
     });
   }, [jobs]);
 
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return prepared;
-    return prepared.filter((job) => {
-      return (
-        job.id.toLowerCase().includes(q) ||
-        job.title.toLowerCase().includes(q) ||
-        job.company.toLowerCase().includes(q) ||
-        job.reason.toLowerCase().includes(q) ||
-        statusLabel(job.displayStatus).toLowerCase().includes(q) ||
-        job.externalJobId.toLowerCase().includes(q)
-      );
-    });
-  }, [prepared, searchQuery]);
+  // The search already ran on the server, so the page is exactly what to show.
+  const filtered = prepared;
 
-  const grouped = useMemo(() => {
-    const map: Record<JobStatus, PreparedJob[]> = {
-      queued: [],
-      running: [],
-      succeeded: [],
-      failed: [],
-      cancelled: [],
-      dead_letter: [],
-    };
-    for (const job of filtered) map[job.status].push(job);
-    return map;
-  }, [filtered]);
-
+  // Counters over ALL the user's jobs (statusCounts from the server), not just this page.
   const summary = useMemo(() => {
+    const n = (key: string) => Number(statusCounts[key] || 0);
     return {
-      total: prepared.length,
-      submitted: prepared.filter((job) => job.status === "succeeded").length,
-      failed: prepared.filter((job) => job.status === "failed" || job.status === "dead_letter").length,
-      skipped: prepared.filter((job) => job.status === "cancelled").length,
+      total: Object.values(statusCounts).reduce((sum, v) => sum + Number(v || 0), 0),
+      submitted: n("succeeded"),
+      failed: n("failed") + n("dead_letter"),
+      skipped: n("cancelled"),
     };
-  }, [prepared]);
+  }, [statusCounts]);
+  const firstShown = total ? (page - 1) * pageSize + 1 : 0;
+  const lastShown = Math.min(total, page * pageSize);
 
   const copyJobId = async (externalJobId: string) => {
     if (!externalJobId) return;
@@ -368,24 +311,8 @@ export default function Applications() {
         <div data-guide="applications-header">
           <h1 className="text-lg font-bold text-gray-900 leading-tight">Applications</h1>
           <p className="text-xs text-gray-500 mt-0.5">Real application pipeline from your auto-apply jobs.</p>
-          {extensionStats.loaded ? (
-            <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] text-gray-600">
-              <span className="font-semibold text-gray-700">Extension live:</span>
-              <span>Applied {extensionStats.applied}</span>
-              <span>Skipped {extensionStats.skipped}</span>
-              <span>Failed {extensionStats.failed}</span>
-            </div>
-          ) : null}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openAiIntervention(null)}
-            className="px-3.5 py-1.5 bg-gradient-to-r from-cyan-600 via-indigo-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white rounded-lg text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Bot className="w-3.5 h-3.5 text-cyan-200" />
-            <span>✨ AI Agent Fleet</span>
-          </button>
           <button
             onClick={() => void load()}
             className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
@@ -413,31 +340,15 @@ export default function Applications() {
               className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-purple-400 focus:ring-2 focus:ring-purple-100 outline-none"
             />
           </div>
-          <div className="inline-flex rounded-lg bg-gray-100 p-0.5">
-            <button
-              onClick={() => setView("kanban")}
-              className={`px-3 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                view === "kanban" ? "bg-white text-gray-900 shadow-2xs" : "text-gray-600 hover:text-gray-800"
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Kanban
-            </button>
-            <button
-              onClick={() => setView("list")}
-              className={`px-3 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                view === "list" ? "bg-white text-gray-900 shadow-2xs" : "text-gray-600 hover:text-gray-800"
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              List
-            </button>
-          </div>
         </div>
       </motion.div>
 
+      {!loaded ? (
+        <LoadingPanel what="your applications" detail="Getting every job the extension applied to or skipped." error={error} onRetry={() => void load()} shape="rows" />
+      ) : (
+      <>
       {error ? <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">{error}</div> : null}
-      {loading ? <div className="text-xs text-gray-400 py-2">Loading applications...</div> : null}
+      {loading ? <div className="text-xs text-gray-400 py-2">Refreshing…</div> : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="rounded-xl border border-gray-200/80 bg-white p-3 shadow-xs">
@@ -458,75 +369,8 @@ export default function Applications() {
         </div>
       </div>
 
-      {!loading && view === "kanban" ? (
-        <div className="overflow-x-auto pb-1">
-          <div className="grid grid-flow-col auto-cols-[minmax(280px,1fr)] gap-4 min-w-max">
-            {columns.map((column) => (
-              <section key={column.id} className={`rounded-2xl border ${column.borderClass} ${column.panelClass} p-3`}>
-                <header className="mb-3 flex items-center justify-between">
-                  <h3 className="font-semibold text-gray-900">{column.title}</h3>
-                  <span className={`px-2 py-1 text-xs rounded-full border font-semibold ${column.badgeClass}`}>
-                    {grouped[column.id].length}
-                  </span>
-                </header>
-
-                <div className="space-y-3">
-                  {grouped[column.id].map((job) => (
-                    <article key={job.id} className={`rounded-xl border ${column.borderClass} bg-white p-3 shadow-sm`}>
-                      <h4 className="font-semibold text-gray-900 leading-snug">{job.title}</h4>
-                      <div className="text-sm text-gray-600 mt-1">{job.company}</div>
-                      {job.reason ? (
-                        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-800">
-                          <span className="font-semibold">Reason:</span> {job.reason}
-                        </div>
-                      ) : null}
-                      <div className="mt-3 flex flex-wrap gap-2 text-xs text-gray-500">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5" />
-                          {job.createdLabel}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
-                            STATUS_BADGES[job.displayStatus]
-                          }`}
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          {statusLabel(job.displayStatus)}
-                        </span>
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openAiIntervention(job)}
-                          className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-50 to-indigo-50 hover:from-purple-100 hover:to-indigo-100 text-purple-800 border border-purple-200 text-xs font-bold flex items-center gap-1 shadow-2xs cursor-pointer transition-all"
-                        >
-                          <Sparkles className="w-3 h-3 text-yellow-600" />
-                          AI Decision
-                        </button>
-                        <JobActions
-                          sourceUrl={job.sourceUrl}
-                          sourceLabel={job.sourceLabel}
-                          externalJobId={job.externalJobId}
-                          copiedJobId={copiedJobId}
-                          onCopy={copyJobId}
-                          compact
-                        />
-                      </div>
-                    </article>
-                  ))}
-                  {grouped[column.id].length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-gray-300 bg-white/70 px-3 py-4 text-sm text-gray-500">
-                      No jobs in this stage.
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {!loading && view === "list" ? (
+      {/* List view only (the Kanban board was removed). Stays on screen during a refresh. */}
+      {(
         <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
           <div className="md:hidden divide-y divide-gray-100">
             {filtered.map((job) => (
@@ -551,14 +395,6 @@ export default function Applications() {
                 ) : null}
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() => openAiIntervention(job)}
-                    className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 text-xs font-bold flex items-center gap-1"
-                  >
-                    <Sparkles className="w-3 h-3 text-yellow-600" />
-                    AI Decision
-                  </button>
                   <JobActions
                     sourceUrl={job.sourceUrl}
                     sourceLabel={job.sourceLabel}
@@ -599,14 +435,6 @@ export default function Applications() {
                     <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{job.externalJobId || "-"}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openAiIntervention(job)}
-                          className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-50 to-indigo-50 hover:from-purple-100 hover:to-indigo-100 text-purple-800 border border-purple-200 text-xs font-bold flex items-center gap-1 shadow-2xs cursor-pointer transition-all shrink-0"
-                        >
-                          <Sparkles className="w-3 h-3 text-yellow-600" />
-                          AI Decision
-                        </button>
                         <JobActions
                           sourceUrl={job.sourceUrl}
                           sourceLabel={job.sourceLabel}
@@ -623,44 +451,73 @@ export default function Applications() {
             </table>
           </div>
           {filtered.length === 0 ? (
-            <div className="px-4 py-8 text-sm text-gray-500">No applications found for the current search.</div>
+            <div className="px-4 py-8 text-sm text-gray-500">
+              {serverQuery ? "No applications match your search." : "No applications yet."}
+            </div>
+          ) : null}
+          {total > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 text-xs text-gray-600">
+              <div className="flex items-center gap-2">
+                <span>
+                  Showing <span className="font-semibold text-gray-900">{firstShown}–{lastShown}</span> of{" "}
+                  <span className="font-semibold text-gray-900">{total}</span>
+                </span>
+                <label className="inline-flex items-center gap-1.5">
+                  <span className="text-gray-400">·</span> Per page
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    className="rounded-md border border-gray-200 bg-white px-1.5 py-1 text-xs outline-none focus:border-purple-400"
+                  >
+                    {[10, 25, 50, 100].map((size) => (
+                      <option key={size} value={size}>{size}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1 || loading}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1 font-semibold hover:bg-gray-50 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                </button>
+                {pageNumbers(page, totalPages).map((n, i) =>
+                  n === 0 ? (
+                    <span key={`gap-${i}`} className="px-1 text-gray-400">…</span>
+                  ) : (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setPage(n)}
+                      disabled={loading}
+                      className={`min-w-[28px] rounded-md px-2 py-1 font-semibold ${n === page ? "bg-purple-600 text-white" : "border border-gray-200 hover:bg-gray-50"}`}
+                    >
+                      {n}
+                    </button>
+                  ),
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page >= totalPages || loading}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1 font-semibold hover:bg-gray-50 disabled:opacity-40"
+                >
+                  Next <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           ) : null}
         </div>
-      ) : null}
+      )}
+      </>
+      )}
 
-      {/* Magic AI Agent Intervention Decision Modal */}
-      <MagicAiDecisionModal
-        isOpen={isAiModalOpen}
-        onClose={() => setIsAiModalOpen(false)}
-        targetJob={modalJob}
-        pipelineStats={{
-          total: jobs.length,
-          submitted: jobs.filter((j) => j.status === "succeeded").length,
-          queued: jobs.filter((j) => j.status === "queued" || j.status === "running").length,
-          skipped: jobs.filter((j) => j.status === "cancelled").length,
-          failed: jobs.filter((j) => j.status === "failed" || j.status === "dead_letter").length,
-        }}
-        onAutoOptimize={async () => {
-          await load();
-        }}
-        onLaunchAutoApply={async () => {
-          await load();
-        }}
-        onReQueueJob={async () => {
-          await load();
-        }}
-        onSkipJob={async (jobId) => {
-          if (jobId) {
-            try {
-              await fetch(`/api/auto-apply/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
-              await load();
-            } catch (err) {
-              console.error("Cancel failed", err);
-            }
-          }
-        }}
-        linkedInConnected={true}
-      />
     </div>
   );
 }

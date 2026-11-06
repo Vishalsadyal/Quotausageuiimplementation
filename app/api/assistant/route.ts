@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { groqChat, hasGroqKey } from "src/lib/groq";
 import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError } from "src/lib/api";
@@ -70,8 +71,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const apiKey = process.env.GROQ_API_KEY || "";
-    if (!apiKey) return fail("GROQ_API_KEY is not configured", 500);
+    if (!hasGroqKey()) return fail("GROQ_API_KEY is not configured", 500);
 
     const systemPrompt = `You are the AutoApply CV dashboard assistant. You help the signed-in user with anything on the AutoApply CV website: setup, the Chrome extension, auto-apply runs, applications, resume, billing, plans and troubleshooting, plus general job-search advice.
 
@@ -90,17 +90,13 @@ ${ASSISTANT_SITE_KNOWLEDGE}
 === USER ACCOUNT (live data) ===
 ${context.text}`;
 
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages: [{ role: "system", content: systemPrompt }, ...payload.messages.slice(-20)],
-        temperature: 0.3,
-        max_tokens: 1200,
-        stream: true,
-        include_reasoning: false,
-      }),
+    const groqRes = await groqChat({
+      model: GROQ_MODEL,
+      messages: [{ role: "system", content: systemPrompt }, ...payload.messages.slice(-20)],
+      temperature: 0.3,
+      max_tokens: 1200,
+      stream: true,
+      include_reasoning: false,
     });
 
     if (!groqRes.ok || !groqRes.body) {

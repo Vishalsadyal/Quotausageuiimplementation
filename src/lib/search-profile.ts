@@ -1,4 +1,5 @@
 import { prisma } from "src/lib/prisma";
+import { groqChat, hasGroqKey, LONG_OUTPUT_MODELS } from "src/lib/groq";
 import { writeAuditLog } from "src/lib/audit";
 import { invalidateUserAnswersCache } from "src/lib/screening-cache";
 
@@ -88,8 +89,7 @@ async function keysTheUserChose(userId: string): Promise<Set<string>> {
  * written (e.g. just the skills), so a suggestion doesn't overwrite titles or skip words the user chose.
  */
 export async function generateSearchProfileForUser(userId: string, opts?: { saveOnly?: string[] }) {
-  const apiKey = process.env.GROQ_API_KEY || "";
-  if (!apiKey) {
+  if (!hasGroqKey()) {
     throw new SearchProfileError("GROQ_API_KEY is not configured", 500);
   }
 
@@ -159,24 +159,17 @@ Generate the keyword profile JSON for this applicant:`;
 
   // The model sometimes spends its whole token budget reasoning and returns nothing usable, so retry once.
   const requestKeywordProfile = async (): Promise<Record<string, unknown>> => {
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.2,
-        max_tokens: 8000,
-        reasoning_effort: "low",
-        response_format: { type: "json_object" },
-      }),
-    });
+    const groqRes = await groqChat({
+      model: "openai/gpt-oss-120b",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.2,
+      max_tokens: 8000,
+      reasoning_effort: "low",
+      response_format: { type: "json_object" },
+    }, { models: LONG_OUTPUT_MODELS });
 
     if (!groqRes.ok) {
       const errText = await groqRes.text().catch(() => "");

@@ -178,7 +178,7 @@ document.querySelectorAll("[data-open]").forEach((btn) =>
 
 // The toolbar icon opens this side panel now, so the old popup (login, Hires, links) opens from here.
 document.getElementById("cp-sp-account").addEventListener("click", () => {
-  chrome.windows.create({ url: chrome.runtime.getURL("src/ui/popup.html"), type: "popup", width: 400, height: 640 });
+  chrome.windows.create({ url: chrome.runtime.getURL("src/ui/popup.html"), type: "popup", width: 420, height: 640 });
 });
 
 document.getElementById("cp-sp-in-page").addEventListener("click", async () => {

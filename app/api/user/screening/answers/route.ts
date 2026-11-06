@@ -6,6 +6,7 @@ import { ok, fail, handleApiError, parsePagination } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
 import { writeAuditLog } from "src/lib/audit";
 import { forcedScreeningAnswerType } from "src/lib/screening-groups";
+import { latestAnswerRows } from "src/lib/latest-answers";
 import {
   AnswerType,
   SourceType,
@@ -64,7 +65,7 @@ export async function GET(req: Request) {
     const authResult = await requireAuth();
     if ("error" in authResult) return authResult.error;
     const userId = authResult.auth.user.id;
-    const { page, limit, skip } = parsePagination(req, { defaultLimit: 50, maxLimit: 200 });
+    const { page, limit, skip } = parsePagination(req, { defaultLimit: 1000, maxLimit: 1000 });
     const url = new URL(req.url);
     const scanLimitRaw = Number(url.searchParams.get("scanLimit") || 300);
     const scanLimit = Number.isFinite(scanLimitRaw)
@@ -77,18 +78,8 @@ export async function GET(req: Request) {
     if (cached && Date.now() - cached.cachedAtMs < CACHE_TTL_MS) {
       allAnswers = cached.answers;
     } else {
-      const logs = await prisma.auditLog.findMany({
-        where: {
-          actorUserId: userId,
-          action: "user.screening_answer_saved",
-        },
-        select: {
-          metadataJson: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: "desc" },
-        take: scanLimit,
-      });
+      // Only the newest row per question, all questions (no scan cut-off: older answers used to vanish).
+      const logs = await latestAnswerRows(userId);
 
       const latestByKey = new Map<
         string,

@@ -1,8 +1,9 @@
 import { BarChart3, RefreshCw, TrendingUp, TrendingDown } from "lucide-react";
 import { useDashboardSummary } from "../../hooks/useDashboardSummary";
+import { LoadingPanel } from "../../components/LoadingPanel";
 
 export default function Analytics() {
-  const { summary, loading, error, refresh } = useDashboardSummary();
+  const { summary, loading, loaded, error, refresh } = useDashboardSummary();
   const maxDay = Math.max(1, ...summary.activityByDay.map((row) => row.value));
   const byStatus = [
     { label: "Submitted", value: summary.applications.submitted, color: "bg-green-500" },
@@ -28,7 +29,11 @@ export default function Analytics() {
         </button>
       </div>
 
-      {loading ? <div className="text-xs text-gray-400 py-2">Loading analytics...</div> : null}
+      {!loaded ? (
+        <LoadingPanel what="your analytics" detail="Counting your applications and jobs." error={error} onRetry={() => void refresh()} shape="cards" />
+      ) : (
+      <>
+      {loading ? <div className="text-xs text-gray-400 py-2">Refreshing…</div> : null}
       {error ? <div className="text-xs text-rose-600 py-2">{error}</div> : null}
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -104,6 +109,8 @@ export default function Analytics() {
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

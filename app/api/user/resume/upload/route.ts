@@ -6,6 +6,7 @@ import { parseResumeWithAi } from "src/lib/resume-ai-parser";
 import { mergeResumeFields, saveResumeForUser } from "src/lib/resume-store";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
 import { generateSearchProfileForUser } from "src/lib/search-profile";
+import { prisma } from "src/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,13 +41,25 @@ export async function POST(req: NextRequest) {
     }
 
     let aiParsed = null;
+    let warning = "";
     try {
       aiParsed = await parseResumeWithAi(parsed.text);
-    } catch {
-      // AI parsing is non-critical; fall back to regex extraction
+    } catch (error) {
+      // The file is still saved. Without the AI read only contact details come out of it, so the skills,
+      // experience and education already on the account are kept rather than wiped.
+      console.error("Resume AI parse failed:", error instanceof Error ? error.message : error);
+      warning = "Your resume was saved, but our AI reader is busy right now, so skills and experience were not refreshed. Please upload it again in a few minutes.";
     }
 
-    const mergedExtracted = mergeResumeFields(parsed, aiParsed);
+    let mergedExtracted = mergeResumeFields(parsed, aiParsed);
+    if (!aiParsed) {
+      const existing = await prisma.userResume.findUnique({
+        where: { userId: authResult.auth.user.id },
+        select: { parsedData: true },
+      });
+      const previous = (existing?.parsedData && typeof existing.parsedData === "object" ? existing.parsedData : {}) as Record<string, unknown>;
+      mergedExtracted = { ...previous, ...mergedExtracted } as typeof mergedExtracted;
+    }
     await saveResumeForUser(authResult.auth.user.id, file, parsed, mergedExtracted);
 
     // Auto-generate full 5-tier keyword profile (titles, 1-word, 2-word, core skills, danger/exclude keywords)
@@ -61,13 +74,15 @@ export async function POST(req: NextRequest) {
       if (searchProfile.allKeywords?.length) {
         mergedExtracted.skills = searchProfile.allKeywords;
       }
-    } catch {
+    } catch (error) {
       // Non-critical; fallback to basic extracted fields
+      console.error("Keyword profile after resume upload failed:", error instanceof Error ? error.message : error);
     }
 
-    return ok("Resume parsed and full keyword profile generated with Groq AI", {
+    return ok(warning || "Resume parsed and full keyword profile generated with Groq AI", {
       fileName: file.name,
       extracted: mergedExtracted,
+      ...(warning ? { warning } : {}),
     });
   } catch (error) {
     return handleApiError(error, "Failed to upload resume");

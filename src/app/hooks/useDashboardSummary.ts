@@ -99,6 +99,9 @@ const EMPTY_SUMMARY: DashboardSummary = {
 export function useDashboardSummary() {
   const [summary, setSummary] = useState<DashboardSummary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
+  // True once real numbers have arrived: pages show a loading panel until then instead of zeros. Stays true
+  // through later refreshes, so a refresh doesn't blank the page.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const mountedRef = useRef(false);
   const inFlightRef = useRef(false);
@@ -121,6 +124,7 @@ export function useDashboardSummary() {
       }
       if (!mountedRef.current) return;
       setSummary((data?.data || EMPTY_SUMMARY) as DashboardSummary);
+      setLoaded(true);
       setError("");
     } catch (err) {
       if (!mountedRef.current) return;
@@ -169,6 +173,7 @@ export function useDashboardSummary() {
   return {
     summary,
     loading,
+    loaded,
     error,
     refresh: () => loadRef.current(),
   };

@@ -112,6 +112,72 @@ function getEffectiveSearchLocation(settings, locationOverride = "") {
   return explicitSearchLocation;
 }
 
+// ── Search location as a LinkedIn location ID (geoId) ──
+// LinkedIn's new job search (/jobs/search-results/) has no location text box, only a "Location India"
+// button, and it ignores ?location=<name>. It does honour ?geoId=<id> (checked 2026-11-05: geoId=101165590
+// shows United Kingdom). The ID comes, in order, from: settings.searchGeoIds (sent by the dashboard sync
+// or saved on the Options page), this tab's cache, or a lookup by the background script (CP_LOOKUP_GEO,
+// LinkedIn's public location autocomplete). Typing into the old location box stays as the fallback for
+// the classic page.
+const GEO_CACHE_KEY = "cpGeoCache";
+const GEO_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+let resolvedSearchGeo = null; // { query: normalized name, id, name }
+
+async function lookupGeoId(name) {
+  const res = await sendMessage({ type: "CP_LOOKUP_GEO", name });
+  if (!res?.ok) throw new Error(res?.error || "location lookup unavailable");
+  return res.geo || null;
+}
+
+/** Looks up (or reads from cache) the geoId for the location the run should search. Never throws. */
+async function resolveSearchGeo(settings) {
+  const wanted = getEffectiveSearchLocation(settings);
+  const key = normalizeLabel(wanted);
+  if (!key) { resolvedSearchGeo = null; return null; }
+  if (resolvedSearchGeo?.query === key) return resolvedSearchGeo;
+  // 1. IDs the dashboard looked up and sent with the settings sync (settings.searchGeoIds).
+  const synced = Object.entries(settings?.searchGeoIds || {}).find(([name]) => normalizeLabel(name) === key);
+  if (synced && /^\d+$/.test(String(synced[1]))) {
+    resolvedSearchGeo = { query: key, id: String(synced[1]), name: wanted };
+    return resolvedSearchGeo;
+  }
+  // 2. The extension's own cache, 3. its own lookup.
+  try {
+    const stored = (await chrome.storage.local.get(GEO_CACHE_KEY))?.[GEO_CACHE_KEY] || {};
+    const cached = stored[key];
+    if (cached?.id && Date.now() - Number(cached.at || 0) < GEO_CACHE_TTL_MS) {
+      resolvedSearchGeo = { query: key, id: cached.id, name: cached.name };
+      return resolvedSearchGeo;
+    }
+    const hit = await lookupGeoId(wanted);
+    if (!hit) {
+      resolvedSearchGeo = null;
+      await logLine(`LinkedIn doesn't recognise the location "${wanted}". Check the spelling in your preferences.`, "warn");
+      return null;
+    }
+    stored[key] = { id: hit.id, name: hit.name, at: Date.now() };
+    await chrome.storage.local.set({ [GEO_CACHE_KEY]: stored });
+    resolvedSearchGeo = { query: key, id: hit.id, name: hit.name };
+    captureDebugEvent("search", "SEARCH_GEO_RESOLVED", { wanted, ...hit });
+    return resolvedSearchGeo;
+  } catch (error) {
+    // Lookup unavailable: fall back to typing the location (classic page) as before.
+    captureDebugEvent("search", "SEARCH_GEO_LOOKUP_FAILED", { wanted, error: String(error?.message || error) });
+    resolvedSearchGeo = null;
+    return null;
+  }
+}
+
+/** Puts the resolved geoId in a search URL when it belongs to the location the run wants. */
+function applyResolvedSearchGeo(url, settings) {
+  const key = normalizeLabel(getEffectiveSearchLocation(settings));
+  if (!key || !resolvedSearchGeo?.id || resolvedSearchGeo.query !== key) return false;
+  clearSearchLocationQueryParams(url);
+  url.searchParams.delete("location");
+  url.searchParams.set("geoId", resolvedSearchGeo.id);
+  return true;
+}
+
 function buildSearchLocationDecisionMeta(settings, locationOverride = "", resolvedLocation = "") {
   const override = String(locationOverride || "").trim();
   const explicitSearchLocation = String(settings?.searchLocation || "").trim();
@@ -179,6 +245,7 @@ function getActiveRunSearchUrl(settings) {
   if (sortParam) url.searchParams.set("sortBy", sortParam);
   if (workplaceParam) url.searchParams.set("f_WT", workplaceParam);
   if (distanceParam) url.searchParams.set("distance", distanceParam);
+  applyResolvedSearchGeo(url, settings);
   return url.toString();
 }
 
@@ -354,6 +421,8 @@ function buildCanonicalSearchUrl(settings, options = {}) {
   if (shouldClearStaleLocationQueryParams(settings, url)) {
     clearSearchLocationQueryParams(url);
   }
+  // After the stale-location cleanup, so the user's location replaces whatever LinkedIn defaulted to.
+  applyResolvedSearchGeo(url, settings);
 
   if (!preserveStart || !/^\d+$/.test(currentStart) || Number(currentStart) <= 0) {
     url.searchParams.delete("start");
@@ -397,6 +466,8 @@ function getResumableSearchUrl(settings, options = {}) {
   } catch {
     // fall back to the active run search URL
   }
+  // The page's own location (copied above) must not win over the user's resolved location.
+  applyResolvedSearchGeo(resumeUrl, settings);
   clearTransientSearchQueryParams(resumeUrl);
   writeStoredSearchResultsUrl(resumeUrl.toString());
   return resumeUrl.toString();

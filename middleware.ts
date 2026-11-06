@@ -6,6 +6,9 @@ import { posthogCspOrigins } from "./src/lib/posthog-config";
 const EXTENSION_WRITE_PATHS = new Set([
   "/api/ai/call-copilot",
   "/api/ai/answer", // screening-question answers while applying
+  // Answers typed in the LinkedIn panel. Was missing: every save got a 404 and the extension's
+  // retry queue re-sent it every 2 minutes (~2/3 of all API traffic, answers never saved).
+  "/api/user/screening/answers",
   "/api/ai/upwork-proposal", // Upwork cover letter + fit (src/upwork)
   "/api/user/outreach/charge", // 1 Hire per WhatsApp / email / comment
   "/api/user/hr-contacts/wa-status", // "on WhatsApp" result of a real send

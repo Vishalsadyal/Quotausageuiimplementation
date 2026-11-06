@@ -93,14 +93,36 @@ export async function POST(req: NextRequest) {
   }
 }
 
+// GET /api/auto-apply/jobs?page=1&limit=25&q=react
+// One page of the user's jobs, newest first, plus totals per status over ALL their jobs (the Applications
+// page's counters). `q` searches every job (title, company, job id... anywhere in the job's details), not
+// just the page on screen.
 export async function GET(req: Request) {
   try {
     const authResult = await requireAuth();
     if ("error" in authResult) return authResult.error;
-    const { page, limit, skip } = parsePagination(req, { defaultLimit: 25, maxLimit: 100 });
-    const [jobs, total] = await Promise.all([
+    const userId = authResult.auth.user.id;
+    // 10 rows a request by default: the Applications page shows 10 per page unless the user picks more.
+    const { page, limit, skip } = parsePagination(req, { defaultLimit: 10, maxLimit: 100 });
+    const q = String(new URL(req.url).searchParams.get("q") || "").trim().slice(0, 120);
+
+    // Search: case-insensitive match on the job id, its status or anything in its details.
+    let searchIds: string[] | null = null;
+    if (q) {
+      // Escape LIKE wildcards so "100%" or "c_sharp" match literally.
+      const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "AutoApplyJob"
+        WHERE "userId" = ${userId}
+          AND (id ILIKE ${like} OR status::text ILIKE ${like} OR "criteriaJson"::text ILIKE ${like})
+      `;
+      searchIds = rows.map((r) => r.id);
+    }
+    const where = { userId, ...(searchIds ? { id: { in: searchIds } } : {}) };
+
+    const [jobs, total, byStatus] = await Promise.all([
       prisma.autoApplyJob.findMany({
-        where: { userId: authResult.auth.user.id },
+        where,
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
@@ -111,17 +133,18 @@ export async function GET(req: Request) {
           },
         },
       }),
-      prisma.autoApplyJob.count({
-        where: { userId: authResult.auth.user.id },
-      }),
+      prisma.autoApplyJob.count({ where }),
+      prisma.autoApplyJob.groupBy({ by: ["status"], where: { userId }, _count: { _all: true } }),
     ]);
+    const statusCounts = Object.fromEntries(byStatus.map((row) => [row.status, row._count._all])) as Record<string, number>;
     return ok("Jobs fetched", {
       jobs,
+      statusCounts,
       pagination: {
         page,
         limit,
         total,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     });
   } catch (error) {

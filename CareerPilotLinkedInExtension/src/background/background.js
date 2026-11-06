@@ -11,14 +11,13 @@ const PORTAL_SYNC_COOLDOWN_KEY = "cpPortalSyncCooldown";
 const PORTAL_ORIGIN_STATE_KEY = "cpPortalOriginState";
 const PORTAL_ORIGIN_FAILURE_THRESHOLD = 3;
 const PORTAL_DEFAULT_ORIGIN = "https://www.autoapplycv.in";
+// No bare "https://autoapplycv.in": it only 308-redirects to www, so every failed call cost two requests.
 const PORTAL_REMOTE_ORIGIN_PRIORITY = [
   PORTAL_DEFAULT_ORIGIN,
-  "https://autoapplycv.in",
   "https://autoapplycv.vercel.app",
 ];
 const PORTAL_FALLBACK_ORIGINS = [
   PORTAL_DEFAULT_ORIGIN,
-  "https://autoapplycv.in",
   "https://autoapplycv.vercel.app",
   "http://localhost:3001",
   "http://localhost:3000",
@@ -1950,7 +1949,15 @@ async function getAppliedJobIdsFromHistory(limit = 5000) {
   return Array.from(set).slice(-Math.max(1, Number(limit || 5000)));
 }
 
+// Applied job IDs are also kept locally, so the portal copy can be a few minutes old. Without this cache
+// (and the signed-out pause) this was ~2 calls a minute per user, many of them 401s.
+const APPLIED_IDS_CACHE_MS = 3 * 60 * 1000;
+const APPLIED_IDS_SIGNED_OUT_PAUSE_MS = 5 * 60 * 1000;
+let appliedIdsCache = { ts: 0, ids: [] };
+const appliedIdsSignedOutUntil = new Map();
+
 async function getAppliedJobIdsFromPortal(limit = 400) {
+  if (appliedIdsCache.ids.length && Date.now() - appliedIdsCache.ts < APPLIED_IDS_CACHE_MS) return appliedIdsCache.ids;
   const set = new Set();
   const preferred = getPortalOrigin();
   const candidates = preferred
@@ -1959,13 +1966,18 @@ async function getAppliedJobIdsFromPortal(limit = 400) {
   const fetchLimit = Math.max(25, Math.min(1000, Number(limit || 400)));
 
   for (const origin of candidates) {
+    if (Number(appliedIdsSignedOutUntil.get(origin) || 0) > Date.now()) continue;
     try {
       const res = await fetch(`${origin}/api/auto-apply/jobs?limit=${fetchLimit}&page=1`, {
         method: "GET",
         cache: "no-store",
         credentials: "include",
       });
-      if (res.status === 401 || res.status === 403) continue;
+      if (res.status === 401 || res.status === 403) {
+        appliedIdsSignedOutUntil.set(origin, Date.now() + APPLIED_IDS_SIGNED_OUT_PAUSE_MS);
+        continue;
+      }
+      appliedIdsSignedOutUntil.delete(origin);
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) continue;
 
@@ -1983,7 +1995,10 @@ async function getAppliedJobIdsFromPortal(limit = 400) {
         if (id) set.add(id);
       }
 
-      if (set.size) return Array.from(set);
+      if (set.size) {
+        appliedIdsCache = { ts: Date.now(), ids: Array.from(set) };
+        return appliedIdsCache.ids;
+      }
     } catch {
       // try next origin
     }
@@ -2899,6 +2914,74 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // panel; everywhere else (the AutoApply CV website, any other site) it opens the popup. The side panel is
 // set per tab, so it closes when the user moves to another site. Without a side panel (older Chrome /
 // Edge) the popup is used everywhere.
+// ── "Open AutoApply CV" bubble on job sites opened from AutoApply CV ──
+// LinkedIn redirects its job search (/jobs/search -> /jobs/search-results) and drops the #autoapply-open=1
+// marker on the way, so the page can't rely on its address. Instead the tab is remembered here (session
+// storage, survives this worker restarting) and the page's bridge asks on load (CP_SIDEBAR_ATTENTION_CHECK).
+const ATTENTION_KEY = "cpAttentionTabs";
+const ATTENTION_TTL_MS = 3 * 60 * 1000;
+let attentionRequestedAt = 0; // a dashboard click asked; the next new tab within a few seconds is the one
+let lastCreatedTab = { id: null, at: 0 }; // ...or the tab was created just before the request arrived
+
+async function readAttentionTabs() {
+  try {
+    return (await chrome.storage.session.get(ATTENTION_KEY))?.[ATTENTION_KEY] || {};
+  } catch {
+    return {};
+  }
+}
+
+async function markAttentionTab(tabId) {
+  if (tabId == null) return;
+  const tabs = await readAttentionTabs();
+  const now = Date.now();
+  for (const [id, until] of Object.entries(tabs)) if (until < now) delete tabs[id];
+  tabs[tabId] = now + ATTENTION_TTL_MS;
+  await chrome.storage.session.set({ [ATTENTION_KEY]: tabs }).catch(() => {});
+}
+
+async function clearAttentionTab(tabId) {
+  const tabs = await readAttentionTabs();
+  if (!(tabId in tabs)) return;
+  delete tabs[tabId];
+  await chrome.storage.session.set({ [ATTENTION_KEY]: tabs }).catch(() => {});
+}
+
+chrome.tabs.onCreated.addListener((tab) => {
+  lastCreatedTab = { id: tab.id, at: Date.now() };
+  if (Date.now() - attentionRequestedAt < 10_000) {
+    attentionRequestedAt = 0;
+    void markAttentionTab(tab.id);
+  }
+});
+chrome.tabs.onRemoved.addListener((tabId) => void clearAttentionTab(tabId));
+
+// ── LinkedIn location IDs ──
+// LinkedIn's public (logged-out) job search location autocomplete: name -> geoId, no login needed.
+// Spellings it doesn't match are mapped first. Keep in sync with src/lib/linkedin-geo.ts on the website.
+const GEO_NAME_ALIASES = {
+  banglore: "Bengaluru", bangalore: "Bengaluru", bengalore: "Bengaluru",
+  gurgaon: "Gurugram", bombay: "Mumbai", madras: "Chennai", calcutta: "Kolkata", poona: "Pune",
+  cochin: "Kochi", trivandrum: "Thiruvananthapuram", vizag: "Visakhapatnam", baroda: "Vadodara",
+  mysore: "Mysuru", "delhi ncr": "Delhi", ncr: "Delhi", uk: "United Kingdom", "u.k.": "United Kingdom",
+  england: "United Kingdom", usa: "United States", us: "United States", "u.s.": "United States",
+  uae: "United Arab Emirates",
+};
+
+/** { id, name } for a place, or null when LinkedIn doesn't know it. Throws on network errors. */
+async function lookupLinkedInGeo(rawName) {
+  const name = String(rawName || "").trim().slice(0, 80);
+  if (!name) return null;
+  const query = GEO_NAME_ALIASES[name.toLowerCase().replace(/\s+/g, " ")] || name;
+  const url = `https://www.linkedin.com/jobs-guest/api/typeaheadHits?query=${encodeURIComponent(query)}` +
+    "&typeaheadType=GEO&geoTypes=POPULATED_PLACE,ADMIN_DIVISION_2,MARKET_AREA,COUNTRY_REGION";
+  const res = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`LinkedIn location lookup failed (HTTP ${res.status})`);
+  const hits = await res.json();
+  const first = Array.isArray(hits) ? hits.find((h) => /^\d+$/.test(String(h?.id || ""))) : null;
+  return first ? { id: String(first.id), name: String(first.displayName || query) } : null;
+}
+
 const POPUP_PATH = "src/ui/popup.html";
 const SIDE_PANEL_PATH = "src/sidepanel/sidepanel.html";
 const JOB_SITE_RE = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com\/jobs|naukri\.com|indeed\.com|upwork\.com)(\/|$|\?|#)/i;
@@ -3642,6 +3725,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           hasJobsTab
         }
       });
+      return;
+    }
+
+    // A job-site link was clicked on the dashboard: the tab it opens (new, or this one) gets the bubble.
+    if (message.type === "CP_SIDEBAR_ATTENTION_REQUEST") {
+      if (Date.now() - lastCreatedTab.at < 3000) {
+        await markAttentionTab(lastCreatedTab.id); // the new tab opened before this message arrived
+      } else {
+        attentionRequestedAt = Date.now(); // onCreated marks the next new tab
+      }
+      await markAttentionTab(sender.tab?.id); // in case the link opens in this same tab
+      sendResponse({ ok: true });
+      return;
+    }
+
+    // The popup's "Open LinkedIn / Naukri / Indeed / Upwork jobs": open the tab here and mark it.
+    if (message.type === "CP_OPEN_WITH_ATTENTION") {
+      const url = String(message.url || "");
+      if (!/^https:\/\/([a-z0-9-]+\.)*(linkedin\.com|naukri\.com|indeed\.com|upwork\.com)\//i.test(url)) {
+        sendResponse({ ok: false, error: "Not a job site" });
+        return;
+      }
+      const tab = await chrome.tabs.create({ url, active: true }).catch(() => null);
+      if (tab?.id != null) await markAttentionTab(tab.id);
+      sendResponse({ ok: Boolean(tab?.id) });
+      return;
+    }
+
+    // The job-site page asks on load: was this tab opened from AutoApply CV?
+    if (message.type === "CP_SIDEBAR_ATTENTION_CHECK") {
+      const tabs = await readAttentionTabs();
+      const until = Number(tabs[sender.tab?.id] || 0);
+      sendResponse({ attention: until > Date.now() });
+      return;
+    }
+
+    // The user clicked the bubble / opened the side panel: stop showing it in this tab.
+    if (message.type === "CP_SIDEBAR_ATTENTION_DONE") {
+      await clearAttentionTab(sender.tab?.id);
+      sendResponse({ ok: true });
+      return;
+    }
+
+    // LinkedIn location ID (geoId) for a place name; used by the LinkedIn run (15-search-url.js) and the
+    // Options page. LinkedIn's new job search only takes the location as ?geoId=.
+    if (message.type === "CP_LOOKUP_GEO") {
+      try {
+        sendResponse({ ok: true, geo: await lookupLinkedInGeo(message.name) });
+      } catch (error) {
+        sendResponse({ ok: false, error: String(error?.message || error) });
+      }
       return;
     }
 

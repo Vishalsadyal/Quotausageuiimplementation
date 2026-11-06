@@ -2,6 +2,8 @@ import { useExtensionStore } from "../../hooks/useExtensionStore";
 import { ExtensionBrowserNote } from "../../components/ExtensionBrowserNote";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
+import { LoadingPanel } from "../../components/LoadingPanel";
 import {
   Search,
   MapPin,
@@ -65,7 +67,13 @@ import {
 } from "src/lib/screening-groups";
 import { collectExtensionBridgeSnapshot, extensionMissingReason } from "src/lib/extension-bridge-client";
 import { ModuleHowItWorks } from "src/app/components/jobs/ModuleHowItWorks";
-import { syncProfileToExtension as syncProfileToExtensionBase } from "src/lib/sync-profile";
+import {
+  syncProfileToExtension as syncProfileToExtensionBase,
+  confirmExtensionSync,
+  fetchLocationIds,
+  pickSearchLocation,
+  type ExtensionSyncConfirmation,
+} from "src/lib/sync-profile";
 import {
   DASHBOARD_TOUR_EVENT_NAME,
   DASHBOARD_TOUR_JOBS_EXTENSION,
@@ -350,6 +358,8 @@ const PREFERENCE_DEFAULTS: Record<string, string> = {
   cp_pref_sort_by: "No change",
   cp_pref_easy_apply_only: "Yes",
 };
+// The answers API pages its results; this asks for all of them (the API allows up to 1000).
+const SCREENING_ANSWERS_PAGE_ALL = 1000;
 // Saved in place of an empty experience list: a saved answer can't be empty, and this clears the old filter.
 const NO_EXPERIENCE_FILTER = "Any";
 const PREFERENCE_FORM_FIELDS: Array<{ key: string; label: string; type: ScreeningAnswerType }> = [
@@ -890,6 +900,12 @@ export default function Jobs() {
   const [openPrefFilter, setOpenPrefFilter] = useState<string | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsSavedAt, setPrefsSavedAt] = useState("");
+  // Text typed in the Job titles / Locations add boxes but not added yet; Save adds it (see savePreferences).
+  const pendingChipTextRef = useRef<{ titles?: string; locations?: string }>({});
+  const [pendingClearSignal, setPendingClearSignal] = useState(0);
+  // What the extension confirmed it stored after the last sync (field by field, see confirmExtensionSync).
+  const [syncConfirmation, setSyncConfirmation] = useState<ExtensionSyncConfirmation | null>(null);
+  const lastSyncConfirmationRef = useRef<ExtensionSyncConfirmation | null>(null);
   const [prefsSynced, setPrefsSynced] = useState(true);
   const [prefsError, setPrefsError] = useState("");
   const [prefTitlesExpanded, setPrefTitlesExpanded] = useState(false);
@@ -907,6 +923,9 @@ export default function Jobs() {
   const lastGoodExtensionAtRef = useRef(0);
   // The 20s poll keeps the first render's closures, so it reads these through refs.
   const siteAnswersLoadedRef = useRef(false);
+  // Drives the loading state of Preferences and Keywords: their values come from these saved answers.
+  const [siteAnswersLoaded, setSiteAnswersLoaded] = useState(false);
+  const [siteAnswersLoadError, setSiteAnswersLoadError] = useState("");
   const userEmailRef = useRef("");
   userEmailRef.current = String(user?.email || "").trim().toLowerCase();
   const reportedIssueRef = useRef<Record<string, string>>({});
@@ -1556,9 +1575,14 @@ export default function Jobs() {
 
   const loadSiteScreeningAnswers = async () => {
     try {
-      const res = await fetch("/api/user/screening/answers", { credentials: "include" });
+      // Every answer: without a limit the API returned only the first 50, so older preferences (a saved
+      // location, the date filter...) never reached this page and their defaults were shown instead.
+      const res = await fetch(`/api/user/screening/answers?limit=${SCREENING_ANSWERS_PAGE_ALL}`, { credentials: "include" });
       const data = await res.json();
-      if (!res.ok || !data?.success) return;
+      if (!res.ok || !data?.success) {
+        setSiteAnswersLoadError(data?.message || "Could not load your saved preferences.");
+        return;
+      }
       const answers = Array.isArray(data?.data?.answers) ? (data.data.answers as ScreeningAnswerApiItem[]) : [];
       const answerMap: Record<string, string> = {};
       const labelMap: Record<string, string> = {};
@@ -1577,6 +1601,8 @@ export default function Jobs() {
         syncedAnswerRef.current[questionKey] = answer;
       }
       siteAnswersLoadedRef.current = true;
+      setSiteAnswersLoaded(true);
+      setSiteAnswersLoadError("");
       setSiteScreeningAnswers(answerMap);
       setSiteQuestionLabels(labelMap);
       setSiteAnswerTypes(typeMap);
@@ -1614,7 +1640,8 @@ export default function Jobs() {
         })
         .catch(() => { });
     } catch {
-      // Best effort.
+      // Network or server error: say so instead of quietly showing defaults.
+      setSiteAnswersLoadError("Could not load your saved preferences. Check your connection and reload.");
     }
   };
 
@@ -1819,7 +1846,9 @@ export default function Jobs() {
 
   // Sends the profile, answers and search filters to the extension. Resolves true only when the
   // extension confirmed it received them.
-  const syncProfileToExtension = async (): Promise<boolean> => {
+  // overrides: values decided at Save time (text typed but not added yet, the shown default date) that are
+  // not in answerDrafts yet, because state updates land after this call.
+  const syncProfileToExtension = async (overrides: Record<string, string> = {}): Promise<boolean> => {
     if (typeof window === "undefined") return false;
     if (!extensionStatus.installed) {
       setError("Extension not detected. Install/reload extension first.");
@@ -1835,7 +1864,8 @@ export default function Jobs() {
         ...(extensionIsOtherAccount ? {} : extensionStatus.screeningAnswers || {}),
         ...siteScreeningAnswers,
       };
-      for (const [rawKey, rawValue] of Object.entries(answerDrafts)) {
+      const draftsNow: Record<string, string> = { ...answerDrafts, ...overrides };
+      for (const [rawKey, rawValue] of Object.entries(draftsNow)) {
         const answer = String(rawValue || "").trim();
         if (!answer) continue;
         mergedAnswers[rawKey] = answer;
@@ -1915,10 +1945,15 @@ export default function Jobs() {
       const streetAddress = pickFirstNonEmpty(mergedAnswers, ["address_line"]) || user?.addressLine || "";
       const stateRegion = pickFirstNonEmpty(mergedAnswers, ["state_region"]);
       const country = pickFirstNonEmpty(mergedAnswers, ["country"]);
-      const resolvedSearchLocation =
-        preferredSearchLocation ||
-        preferredLocations[0] ||
-        (!remoteModeSelected ? currentCity || preferredCountries[0] : "");
+      // Same rules as the shared sync (src/lib/sync-profile.ts): picked place, city (not Remote), country.
+      const resolvedSearchLocation = pickSearchLocation({
+        preferredSearchLocation,
+        preferredLocations,
+        remoteModeSelected,
+        currentCity,
+        preferredCountries,
+        country,
+      });
       const filterLocations = sanitizeLocationFilterValues(
         remoteModeSelected ? preferredLocations : [...preferredLocations, ...preferredCountries],
       );
@@ -1939,8 +1974,8 @@ export default function Jobs() {
 
       // Search filters from the Preferences page. A value cleared in the form is sent empty so it
       // clears in the extension too; filters never touched are left as the extension has them.
-      const draftHas = (key: string) => Object.prototype.hasOwnProperty.call(answerDrafts, key);
-      const prefValue = (key: string) => (draftHas(key) ? String(answerDrafts[key] ?? "").trim() : pickFirstNonEmpty(mergedAnswers, [key]));
+      const draftHas = (key: string) => Object.prototype.hasOwnProperty.call(draftsNow, key);
+      const prefValue = (key: string) => (draftHas(key) ? String(draftsNow[key] ?? "").trim() : pickFirstNonEmpty(mergedAnswers, [key]));
       const prefIsSet = (key: string) => draftHas(key) || Boolean(pickFirstNonEmpty(mergedAnswers, [key]));
       const filterPayload: Record<string, unknown> = {};
       if (prefIsSet("cp_pref_date_posted")) filterPayload.datePosted = prefValue("cp_pref_date_posted");
@@ -1960,9 +1995,13 @@ export default function Jobs() {
       // Always on (not user-changeable), even if an older saved answer says "No".
       filterPayload.easyApplyOnly = true;
 
+      // LinkedIn location IDs: LinkedIn's new job search only takes the location as ?geoId=.
+      const searchGeoIds = await fetchLocationIds([resolvedSearchLocation, ...filterLocations]);
+
       const settingsPayload = {
         currentCity,
         searchLocation: resolvedSearchLocation,
+        searchGeoIds,
         searchTerms: preferredSearchTerms,
         oneWordKeywords,
         upworkKeywords,
@@ -2003,7 +2042,7 @@ export default function Jobs() {
         ...filterPayload,
       };
 
-      const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      const ack = await new Promise<{ ok: boolean; error?: string; stored?: Record<string, unknown> }>((resolve) => {
         const requestId = `cp_sync_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         let done = false;
         const timer = window.setTimeout(() => {
@@ -2019,7 +2058,8 @@ export default function Jobs() {
           done = true;
           window.clearTimeout(timer);
           window.removeEventListener("message", onMessage);
-          resolve({ ok: Boolean(data.ok), error: data.error || undefined });
+          // The extension sends back the settings it saved, so the page can confirm them field by field.
+          resolve({ ok: Boolean(data.ok), error: data.error || undefined, stored: data.data?.settings });
         };
         window.addEventListener("message", onMessage);
         window.postMessage(
@@ -2036,6 +2076,9 @@ export default function Jobs() {
         throw new Error(ack.error || "Failed to sync settings");
       }
 
+      const confirmation = confirmExtensionSync(settingsPayload, ack.stored);
+      lastSyncConfirmationRef.current = confirmation;
+      setSyncConfirmation(confirmation);
       await checkExtensionStatus();
       return true;
     } catch (e) {
@@ -2092,22 +2135,68 @@ export default function Jobs() {
       setPrefsError("Change or remove the red locations first. Remote and hybrid belong in the Work mode filter.");
       return;
     }
+    if (!siteAnswersLoaded) {
+      setPrefsError("Your saved preferences are still loading. Try again in a moment.");
+      return;
+    }
+    // Text left in an add box counts as added: "india" typed without pressing Add used to be lost.
+    const overrides: Record<string, string> = {};
+    const splitItems = (raw?: string) => String(raw || "").split(/[,\n;|]+/).map((part) => part.trim()).filter(Boolean);
+    const pendingLocations = splitItems(pendingChipTextRef.current.locations);
+    const badPending = pendingLocations.find((place) => locationEntryProblem(place));
+    if (badPending) {
+      setPrefsError(`"${badPending}": ${locationEntryProblem(badPending)}`);
+      return;
+    }
+    if (pendingLocations.length) {
+      overrides.cp_pref_search_locations = stringifyPreferenceList(mergeUniqueItems(prefList("cp_pref_search_locations"), pendingLocations.join(", ")));
+    }
+    const pendingTitles = splitItems(pendingChipTextRef.current.titles);
+    if (pendingTitles.length) {
+      overrides.cp_pref_search_terms = overrides.preferred_job_titles = stringifyPreferenceList(mergeUniqueItems(prefTitles, pendingTitles.join(", ")));
+    }
+    // What a pill shows is what the extension gets: the shown default date ("Past week") is sent too.
+    if (!String(answerDrafts.cp_pref_date_posted ?? siteScreeningAnswers.cp_pref_date_posted ?? "").trim()) {
+      overrides.cp_pref_date_posted = PREFERENCE_DEFAULTS.cp_pref_date_posted;
+    }
+    const draftsNow: Record<string, string> = { ...answerDrafts, ...overrides };
+
     setSavingPrefs(true);
     setPrefsError("");
+    setSyncConfirmation(null);
+    lastSyncConfirmationRef.current = null;
+    const toastId = toast.loading("Saving your preferences…", { description: "Then sending them to the extension and checking what it stored." });
     try {
       for (const field of PREFERENCE_FORM_FIELDS) {
-        // Untouched filters that still have their default are skipped: the extension already uses it.
-        let value = String(answerDrafts[field.key] ?? siteScreeningAnswers[field.key] ?? "").trim();
+        let value = String(draftsNow[field.key] ?? siteScreeningAnswers[field.key] ?? "").trim();
         if (!value && field.key === "cp_pref_experience_levels" && siteScreeningAnswers[field.key]) value = NO_EXPERIENCE_FILTER;
         if (!value) continue;
         await saveAnswerToSite(field.key, field.label, value, field.type, "manual");
       }
+      if (Object.keys(overrides).length) {
+        setAnswerDrafts(draftsNow);
+        pendingChipTextRef.current = {};
+        setPendingClearSignal((n) => n + 1);
+      }
       // Saved on the account either way; only say "sent" when the extension confirmed it.
-      const sentToExtension = await syncProfileToExtension();
+      const sentToExtension = await syncProfileToExtension(overrides);
       setPrefsSynced(sentToExtension);
       setPrefsSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+      const confirmation = lastSyncConfirmationRef.current;
+      if (!sentToExtension) {
+        toast.warning("Saved on your account", { id: toastId, description: "The extension did not confirm it got them. Check it is installed and reloaded, then save again." });
+      } else if (confirmation && !confirmation.confirmed) {
+        toast.warning("Saved, but the extension stored something different", { id: toastId, description: confirmation.mismatches.join(" · "), duration: 12000 });
+      } else {
+        toast.success("Preferences saved and confirmed by the extension", {
+          id: toastId,
+          description: confirmation ? confirmation.summary.join(" · ") : undefined,
+          duration: 8000,
+        });
+      }
     } catch (e) {
       setPrefsError(e instanceof Error ? e.message : "Could not save preferences");
+      toast.error("Preferences not saved", { id: toastId, description: e instanceof Error ? e.message : "Please try again." });
     } finally {
       setSavingPrefs(false);
     }
@@ -2564,7 +2653,9 @@ export default function Jobs() {
 
   const openLinkedInJobsTab = () => {
     if (typeof window === "undefined") return;
-    const opened = window.open("https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800", "_blank", "noopener,noreferrer");
+    // The extension (dashboard-bridge.js) marks the tab this opens, so LinkedIn shows the "Open AutoApply CV" bubble.
+    window.postMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, window.location.origin);
+    const opened = window.open("https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800#autoapply-open=1", "_blank", "noopener,noreferrer");
     if (opened) {
       opened.opener = null;
     }
@@ -3502,7 +3593,10 @@ export default function Jobs() {
         )}
 
       {/* TAB 2: Keywords Dictionary (Applier Filter & Search Engine) */}
-      {activeJobsTab === "dictionary" && (
+      {activeJobsTab === "dictionary" && !siteAnswersLoaded ? (
+        <SavedAnswersLoading what="keywords" error={siteAnswersLoadError} onRetry={() => void loadSiteScreeningAnswers()} />
+      ) : null}
+      {activeJobsTab === "dictionary" && siteAnswersLoaded && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {/* Toast Notification */}
           {dictionaryToast && (
@@ -4015,7 +4109,10 @@ export default function Jobs() {
       )}
 
       {/* TAB 3: AI Screening Copilot */}
-      {activeJobsTab === "screening" && (
+      {activeJobsTab === "screening" && !siteAnswersLoaded ? (
+        <SavedAnswersLoading what="answers" error={siteAnswersLoadError} onRetry={() => void loadSiteScreeningAnswers()} />
+      ) : null}
+      {activeJobsTab === "screening" && siteAnswersLoaded && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {/* Action Needed (Pending Fields) */}
           {pendingQuestionsList.length > 0 ? (
@@ -4312,7 +4409,10 @@ export default function Jobs() {
 
       {/* TAB 4: Preferences & Targets */}
       {/* TAB 5: Preferences — the search filters, laid out like LinkedIn's own filter bar */}
-      {activeJobsTab === "settings" && (
+      {activeJobsTab === "settings" && !siteAnswersLoaded ? (
+        <SavedAnswersLoading what="preferences" error={siteAnswersLoadError} onRetry={() => void loadSiteScreeningAnswers()} />
+      ) : null}
+      {activeJobsTab === "settings" && siteAnswersLoaded && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {!extensionStatus.installed ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
@@ -4511,6 +4611,8 @@ export default function Jobs() {
                 limit={prefTitlesExpanded ? prefTitles.length : 12}
                 onShowMore={() => setPrefTitlesExpanded((value) => !value)}
                 expanded={prefTitlesExpanded}
+                onPendingChange={(text) => { pendingChipTextRef.current.titles = text; }}
+                clearSignal={pendingClearSignal}
               />
               <PrefChipRow
                 title="Locations"
@@ -4518,7 +4620,14 @@ export default function Jobs() {
                 onChange={setPrefLocations}
                 addPlaceholder="Add a location, e.g. Mohali, and press Enter"
                 validate={locationEntryProblem}
+                onPendingChange={(text) => { pendingChipTextRef.current.locations = text; }}
+                clearSignal={pendingClearSignal}
               />
+              {prefList("cp_pref_search_locations").length > 1 ? (
+                <p className="text-[11px] text-gray-500">
+                  LinkedIn searches the first one, <span className="font-semibold text-gray-700">{prefList("cp_pref_search_locations")[0]}</span>. Remove it to search the next.
+                </p>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -4529,9 +4638,25 @@ export default function Jobs() {
                 disabled={savingPrefs || badLocations.length > 0 || !extensionStatus.installed}
                 className="px-4 py-2 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold disabled:opacity-60 transition-colors"
               >
-                {savingPrefs ? "Saving..." : "Save preferences"}
+                {savingPrefs ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Saving and checking…
+                  </span>
+                ) : (
+                  "Save preferences"
+                )}
               </button>
-              {prefsSavedAt && prefsSynced ? (
+              {prefsSavedAt && prefsSynced && syncConfirmation?.confirmed ? (
+                <span className="text-xs text-emerald-700 font-medium">
+                  ✓ Saved at {prefsSavedAt}. The extension confirmed it has: {syncConfirmation.summary.join(" · ")}
+                </span>
+              ) : null}
+              {prefsSavedAt && prefsSynced && syncConfirmation && !syncConfirmation.confirmed ? (
+                <span className="text-xs text-amber-700 font-medium">
+                  Saved at {prefsSavedAt}, but the extension stored something different: {syncConfirmation.mismatches.join("; ")}. Reload the extension and save again.
+                </span>
+              ) : null}
+              {prefsSavedAt && prefsSynced && !syncConfirmation ? (
                 <span className="text-xs text-emerald-600 font-medium">Saved at {prefsSavedAt} and sent to the extension</span>
               ) : null}
               {prefsSavedAt && !prefsSynced ? (
@@ -4644,13 +4769,27 @@ function PrefAddInput({
   placeholder,
   onAdd,
   validate,
+  onPendingChange,
+  clearSignal = 0,
 }: {
   placeholder: string;
   onAdd: (raw: string) => void;
   validate?: (item: string) => string;
+  // Typed but not added yet: the page's Save adds it, so text left in the box is not lost.
+  onPendingChange?: (text: string) => void;
+  clearSignal?: number;
 }) {
-  const [text, setText] = useState("");
+  const [text, setTextState] = useState("");
   const [problem, setProblem] = useState("");
+  const setText = (value: string) => {
+    setTextState(value);
+    onPendingChange?.(value);
+  };
+  // The page added the typed text itself (on Save): empty the box.
+  useEffect(() => {
+    if (clearSignal) setText("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearSignal]);
   const submit = () => {
     const items = text.split(/[,\n;|]+/).map((part) => part.trim()).filter(Boolean);
     if (!items.length) return;
@@ -4689,6 +4828,19 @@ function PrefAddInput({
 
 // A labelled row of tags (job titles, locations) you can edit in place: type to add, click a tag to
 // rename it, or remove it with its x.
+// Preferences, Keywords and Answers come from the saved answers; nothing shows until all have loaded.
+function SavedAnswersLoading({ what, error, onRetry }: { what: string; error: string; onRetry: () => void }) {
+  return (
+    <LoadingPanel
+      what={`your saved ${what}`}
+      detail="Getting every saved answer from your account so the values below are the real ones."
+      error={error}
+      onRetry={onRetry}
+      shape={what === "answers" ? "rows" : "chips"}
+    />
+  );
+}
+
 function PrefChipRow({
   title,
   values,
@@ -4698,6 +4850,8 @@ function PrefChipRow({
   limit,
   expanded = false,
   onShowMore,
+  onPendingChange,
+  clearSignal,
 }: {
   title: string;
   values: string[];
@@ -4707,6 +4861,8 @@ function PrefChipRow({
   limit?: number;
   expanded?: boolean;
   onShowMore?: () => void;
+  onPendingChange?: (text: string) => void;
+  clearSignal?: number;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -4793,7 +4949,7 @@ function PrefChipRow({
         </div>
       ) : null}
       <div className="mt-2 max-w-md">
-        <PrefAddInput placeholder={addPlaceholder} validate={validate} onAdd={(raw) => onChange(mergeUniqueItems(values, raw))} />
+        <PrefAddInput placeholder={addPlaceholder} validate={validate} onAdd={(raw) => onChange(mergeUniqueItems(values, raw))} onPendingChange={onPendingChange} clearSignal={clearSignal} />
         {renameProblem ? <p className="mt-1 text-[11px] font-medium text-red-600">{renameProblem}</p> : null}
       </div>
     </div>

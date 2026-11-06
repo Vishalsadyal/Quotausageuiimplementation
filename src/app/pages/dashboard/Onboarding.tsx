@@ -1163,7 +1163,9 @@ export default function Onboarding() {
 
   const openLinkedInJobsTab = () => {
     if (typeof window === "undefined") return;
-    const opened = window.open("https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800", "_blank", "noopener,noreferrer");
+    // The extension (dashboard-bridge.js) marks the tab this opens, so LinkedIn shows the "Open AutoApply CV" bubble.
+    window.postMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, window.location.origin);
+    const opened = window.open("https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800#autoapply-open=1", "_blank", "noopener,noreferrer");
     if (opened) {
       opened.opener = null;
     }

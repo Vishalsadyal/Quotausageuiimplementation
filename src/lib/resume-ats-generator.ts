@@ -1,3 +1,4 @@
+import { groqChat, hasGroqKey, LONG_OUTPUT_MODELS } from "src/lib/groq";
 const SYSTEM_PROMPT = `You are an ATS resume expert. Generate a clean, ATS-friendly HTML resume.
 Use the exact CSS and HTML structure below — only change the content.
 
@@ -42,8 +43,7 @@ export async function generateAtsResume(
   parsedData: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY || "";
-  if (!apiKey) {
+  if (!hasGroqKey()) {
     throw new Error("GROQ_API_KEY is not configured");
   }
 
@@ -52,23 +52,16 @@ ${JSON.stringify(parsedData, null, 2)}
 
 Return the HTML starting from <h1>. Use the exact CSS and structure specified.`;
 
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "openai/gpt-oss-120b",
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.2,
-      max_tokens: 4096,
-    }),
-    signal,
-  });
+  // A whole HTML resume: no qwen (its 1000 output tokens per minute cut it off).
+  const res = await groqChat({
+    model: "openai/gpt-oss-120b",
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: userPrompt },
+    ],
+    temperature: 0.2,
+    max_tokens: 4096,
+  }, { signal, models: LONG_OUTPUT_MODELS });
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");

@@ -10,6 +10,12 @@
  * Off when Chrome has no side panel (older Chrome / Edge) or the user chose "Show in the page"
  * (chrome.storage.local cpSidePanelMode = false).
  *
+ * Opened from AutoApply CV (a link with #autoapply-open=1, added by the popup and by the dashboard bridge to
+ * every job-site link): Chrome only opens its side panel after a click inside the extension, so the "Open
+ * AutoApply CV" button on the right edge pulses with a "Click here" bubble until the user clicks it (or opens
+ * the side panel some other way). Where there is no side panel (Edge, older Chrome, "Show in the page"), the
+ * sidebar opens in the page instead, once per page load.
+ *
  * Loads after the site's own scripts (manifest.json) and shares their scope (PANEL_ID, TOGGLE_ID).
  */
 (() => {
@@ -27,6 +33,50 @@
 
   let supported = false;
   let wanted = true;
+
+  // ---------------------------------------------------------------- opened from AutoApply CV
+  const OPEN_HERE_KEY = "cpOpenSidebarHere";
+  const OPEN_MARKER = /(^|[#&])autoapply-open=1(?=&|$)/;
+  function readOpenMarker() {
+    try {
+      if (!OPEN_MARKER.test(location.hash)) return;
+      sessionStorage.setItem(OPEN_HERE_KEY, "1");
+      // Keep the address clean; any other part of the hash (#autoapply-module=...) stays.
+      const rest = location.hash.replace(/^#/, "").split("&").filter((part) => part && part !== "autoapply-open=1").join("&");
+      history.replaceState(history.state, "", location.pathname + location.search + (rest ? `#${rest}` : ""));
+    } catch {
+      // sessionStorage or history blocked: the sidebar just follows the normal mode
+    }
+  }
+  readOpenMarker();
+  let showHere = (() => {
+    try {
+      return sessionStorage.getItem(OPEN_HERE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  })();
+  let openedHere = false; // forced open once per page load, so a user who closes it isn't fought
+  // Side panel mode + opened from AutoApply CV: the open button asks for a click (see renderOpenButton).
+  let attention = false;
+  function stopShowingHere() {
+    showHere = false;
+    try {
+      sessionStorage.removeItem(OPEN_HERE_KEY);
+    } catch {
+      // ignore
+    }
+    // Forget this tab in the background too, so a later reload doesn't point again.
+    void message({ type: "CP_SIDEBAR_ATTENTION_DONE" });
+  }
+  /** Opened from AutoApply CV: make sure the in-page sidebar is open (once per page load). */
+  function openSidebarHere() {
+    if (!showHere || openedHere || active()) return;
+    const el = panel();
+    if (!el) return; // the site has not built it yet; the 1s check tries again
+    keepPanelOpen();
+    if (!el.classList.contains("cp-sidebar-collapsed")) openedHere = true;
+  }
   // Every side panel connected to this tab (a reconnect can briefly overlap the old one).
   const ports = new Set();
   let observer = null;
@@ -36,7 +86,8 @@
   let replaying = false;
 
   const panel = () => document.getElementById(PANEL_ID);
-  const active = () => supported && wanted;
+  // Side panel mode, unless this tab was opened from AutoApply CV and shows the sidebar in the page.
+  const active = () => supported && wanted && !showHere;
 
   function message(msg) {
     return new Promise((resolve) => {
@@ -58,6 +109,7 @@
     document.documentElement.classList.toggle("cp-inpage-panel", !on);
     document.documentElement.classList.toggle("cp-remote-connected", on && ports.size > 0);
     if (on) keepPanelOpen();
+    else openSidebarHere();
     renderOpenButton();
     renderInPageSwitch();
   }
@@ -83,9 +135,14 @@
     const show = active() && !ports.size && Boolean(panel());
     if (!show) {
       btn?.remove();
+      renderAttentionHint(false);
       return;
     }
-    if (btn) return;
+    if (btn) {
+      btn.classList.toggle("cp-attention", attention);
+      renderAttentionHint(attention);
+      return;
+    }
     btn = document.createElement("button");
     btn.id = "cp-sidepanel-open";
     btn.type = "button";
@@ -100,15 +157,51 @@
       e.preventDefault();
       e.stopPropagation();
       void message({ type: "CP_OPEN_SIDE_PANEL" });
+      endAttention();
     });
+    btn.classList.toggle("cp-attention", attention);
     (document.body || document.documentElement).appendChild(btn);
+    renderAttentionHint(attention);
+  }
+
+  /** "Click here" bubble next to the pulsing open button. Clicking the bubble opens the panel too. */
+  function renderAttentionHint(show) {
+    let hint = document.getElementById("cp-sidepanel-hint");
+    if (!show) {
+      hint?.remove();
+      return;
+    }
+    if (hint) return;
+    hint = document.createElement("button");
+    hint.id = "cp-sidepanel-hint";
+    hint.type = "button";
+    const title = document.createElement("strong");
+    title.textContent = "Click here to open AutoApply CV";
+    const sub = document.createElement("span");
+    sub.textContent = "Your copilot opens in the side panel";
+    hint.append(title, sub);
+    hint.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void message({ type: "CP_OPEN_SIDE_PANEL" });
+      endAttention();
+    });
+    (document.body || document.documentElement).appendChild(hint);
+  }
+
+  function endAttention() {
+    if (!attention) return;
+    attention = false;
+    stopShowingHere();
+    document.getElementById("cp-sidepanel-open")?.classList.remove("cp-attention");
+    renderAttentionHint(false);
   }
 
   // In-page mode: a small button in the sidebar header switches to the side panel.
   function renderInPageSwitch() {
     const el = panel();
     const existing = document.getElementById("cp-to-sidepanel");
-    if (!supported || wanted || !el) {
+    if (!supported || (wanted && !showHere) || !el) {
       existing?.remove();
       return;
     }
@@ -123,6 +216,8 @@
       e.stopPropagation();
       void message({ type: "CP_OPEN_SIDE_PANEL" });
       void chrome.storage.local.set({ [MODE_KEY]: true });
+      stopShowingHere();
+      applyMode();
     });
     el.appendChild(btn);
   }
@@ -263,6 +358,9 @@
 
   chrome.runtime.onConnect.addListener((p) => {
     if (p.name !== "cp-sidepanel") return;
+    // The user opened the side panel: the sidebar moves there, out of the page.
+    if (showHere) stopShowingHere();
+    endAttention();
     ports.add(p);
     lastSent = "";
     p.onMessage.addListener((msg) => {
@@ -291,12 +389,25 @@
     supported = Boolean(res?.supported);
     const stored = await chrome.storage.local.get(MODE_KEY).catch(() => ({}));
     wanted = stored?.[MODE_KEY] !== false;
+    // Opened from AutoApply CV even if the address lost its marker (LinkedIn's redirect drops it): the
+    // background remembers the tab (CP_SIDEBAR_ATTENTION_REQUEST / CP_OPEN_WITH_ATTENTION).
+    if (!showHere) {
+      const check = await message({ type: "CP_SIDEBAR_ATTENTION_CHECK" });
+      if (check?.attention) showHere = true;
+    }
+    // Opened from AutoApply CV with the side panel available: point at the open button instead of
+    // putting the sidebar in the page. (The flag stays until the click, so a reload keeps pointing.)
+    if (showHere && supported && wanted) {
+      showHere = false;
+      attention = true;
+    }
     applyMode();
     watchPanel();
     // Sites add / remove their sidebar as the page changes (Naukri, Upwork).
     setInterval(() => {
       watchPanel();
       if (active()) keepPanelOpen();
+      else openSidebarHere();
       renderOpenButton();
       renderInPageSwitch();
     }, 1000);

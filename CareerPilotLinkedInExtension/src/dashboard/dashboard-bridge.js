@@ -548,3 +548,63 @@ window.addEventListener("message", async (event) => {
     });
   }
 });
+
+// ── Job-site links open with the AutoApply CV sidebar showing ──
+// Any dashboard link to LinkedIn Jobs, Naukri, Indeed or Upwork gets #autoapply-open=1 at click time, so the
+// sidebar opens on arrival (src/sidepanel/bridge.js reads the marker). Done here, at click time, so every
+// link on the website works without the website adding anything. Other parts of the hash are kept.
+// Not a single LinkedIn job (/jobs/view/...): viewing one applied job shouldn't pop the sidebar open.
+const SIDEBAR_SITE_RE = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com\/jobs(?!\/view)|naukri\.com|indeed\.com|upwork\.com)(\/|$|\?|#)/i;
+
+function withSidebarMarker(href) {
+  try {
+    const url = new URL(href, window.location.href);
+    if (!SIDEBAR_SITE_RE.test(url.href)) return null;
+    const parts = url.hash.replace(/^#/, "").split("&").filter(Boolean);
+    if (parts.includes("autoapply-open=1")) return null;
+    parts.push("autoapply-open=1");
+    url.hash = parts.join("&");
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function isSidebarSiteLink(link) {
+  try {
+    return SIDEBAR_SITE_RE.test(new URL(link.getAttribute("href") || "", window.location.href).href);
+  } catch {
+    return false;
+  }
+}
+
+// The background remembers the tab this click opens, so its page shows the "Open AutoApply CV" bubble even
+// after LinkedIn's redirect drops the #autoapply-open=1 marker (background.js CP_SIDEBAR_ATTENTION_*).
+function requestSidebarAttention() {
+  try {
+    chrome.runtime.sendMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, () => void chrome.runtime.lastError);
+  } catch {
+    // extension reloaded: the address marker still works
+  }
+}
+
+function markJobSiteLink(event) {
+  const link = event.target?.closest?.("a[href]");
+  if (!link) return;
+  const next = withSidebarMarker(link.getAttribute("href") || "");
+  if (next) link.setAttribute("href", next);
+  // Only a real click opens the link (mousedown alone can be a drag).
+  if (event.type !== "mousedown" && isSidebarSiteLink(link)) requestSidebarAttention();
+}
+
+// mousedown covers middle-click / Ctrl-click / "open in new tab"; click covers keyboard Enter.
+document.addEventListener("mousedown", markJobSiteLink, true);
+document.addEventListener("click", markJobSiteLink, true);
+document.addEventListener("auxclick", markJobSiteLink, true);
+
+// Website buttons that open a job site with window.open (not a link) ask through the page:
+// window.postMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, origin) just before opening.
+window.addEventListener("message", (event) => {
+  if (event.source !== window || event.data?.type !== "CP_SIDEBAR_ATTENTION_REQUEST") return;
+  requestSidebarAttention();
+});

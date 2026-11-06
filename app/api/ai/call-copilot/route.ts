@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError } from "src/lib/api";
 import { interviewAiBlocked } from "src/lib/plan-access";
+import { groqChat, hasGroqKey } from "src/lib/groq";
 
 // Call Copilot, used by the /dashboard/interview page (listens in the browser, no extension).
 // Stateless by design: the call setup and transcript arrive with each request,
@@ -246,8 +247,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = requestSchema.parse(body);
-    const apiKey = process.env.GROQ_API_KEY || "";
-    if (!apiKey) {
+    if (!hasGroqKey()) {
       return fail("GROQ_API_KEY is not configured", 500);
     }
 
@@ -255,25 +255,19 @@ export async function POST(req: NextRequest) {
     const isReasoningModel = model.startsWith("openai/");
     const { system, user } = buildPrompts(payload);
 
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(20000),
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        temperature: 0.4,
-        max_tokens: isReasoningModel ? 1200 : 400,
-        response_format: { type: "json_object" },
-        ...(isReasoningModel ? { reasoning_effort: "low" } : {}),
-      }),
-    });
+    // Live call: the chosen model on every key first, then the other gpt-oss model. No qwen: its
+    // 1000-token output limit per minute is too small for a coaching card every few seconds.
+    const groqRes = await groqChat({
+      model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      temperature: 0.4,
+      max_tokens: isReasoningModel ? 1200 : 400,
+      response_format: { type: "json_object" },
+      ...(isReasoningModel ? { reasoning_effort: "low" } : {}),
+    }, { signal: AbortSignal.timeout(20000), models: MODELS });
 
     if (groqRes.status === 429) {
       return fail("AI rate limit hit — wait a few seconds", 429);

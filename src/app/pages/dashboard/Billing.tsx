@@ -1,3 +1,4 @@
+import { LoadingPanel } from "../../components/LoadingPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { trackActionFailed, trackCheckoutAbandoned } from "src/lib/posthog-client";
 import { trackCheckout } from "src/lib/checkout-tracking";
@@ -1087,6 +1088,12 @@ export default function Billing() {
       {/* ======================================================== */}
       {/* 2. STATS OVERVIEW                                       */}
       {/* ======================================================== */}
+      {/* Until the wallet loads, a loading panel instead of "0 Hires" (a paid balance briefly showing 0). */}
+      {!wallet ? (
+        <div className="pt-2">
+          <LoadingPanel what="your wallet" detail="Getting your Hires balance and today's usage." error={error} onRetry={() => void loadWallet()} shape="cards" />
+        </div>
+      ) : (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
         <div className="bg-white rounded-xl p-3.5 border border-gray-200/80 shadow-xs">
           <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Wallet Balance</div>
@@ -1117,6 +1124,7 @@ export default function Billing() {
           <div className="text-[11px] text-gray-500 mt-0.5">Free balance: {wallet?.freeRemaining ?? 0}</div>
         </div>
       </div>
+      )}
 
       {/* ======================================================== */}
       {/* 3. CUSTOM HIRES TOP UP WALLET                            */}
@@ -1232,8 +1240,12 @@ export default function Billing() {
       {/* ======================================================== */}
       <div className="bg-white rounded-xl border border-gray-200/80 p-4 shadow-xs">
         <h2 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-3">Transaction History</h2>
-        {loading ? <div className="text-xs text-gray-500">Loading wallet...</div> : null}
-        {!loading && historyRows.length === 0 ? <div className="text-xs text-gray-500 py-4 text-center">No transactions yet.</div> : null}
+        {loading && !wallet ? (
+          <div className="space-y-1.5 animate-pulse" role="status" aria-label="Loading transactions">
+            {[0, 1, 2].map((i) => <div key={i} className="h-11 rounded-lg bg-gray-100" />)}
+          </div>
+        ) : null}
+        {!loading && wallet && historyRows.length === 0 ? <div className="text-xs text-gray-500 py-4 text-center">No transactions yet.</div> : null}
         <div className="space-y-1.5">
           {historyRows.map((row) => {
             if (row.kind === "purchase") return (

@@ -115,8 +115,9 @@
           <div class="grid two">
             <label class="field">
               <span>Search location</span>
-              <input data-setting="searchLocation" data-kind="text" type="text" placeholder="Mohali, India" />
+              <input id="searchLocationInput" data-setting="searchLocation" data-kind="text" type="text" placeholder="Mohali, India" />
               <small>A place, not "Remote". Use Work mode above for remote jobs.</small>
+              <small id="geoStatus" class="geo-status" aria-live="polite"></small>
             </label>
             <label class="field">
               <span>Salary filter</span>

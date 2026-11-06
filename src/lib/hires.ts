@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type User } from "@prisma/client";
 import { prisma } from "./prisma";
 import { isUnlimitedPlan, type UserPlanName } from "./plans";
 import { expirePlanIfDue } from "./plan-access";
@@ -29,8 +29,9 @@ export function hiresFromRupees(rupees: number) {
   return Math.floor(rupees);
 }
 
-export async function ensureHireWindow(userId: string) {
-  const found = await prisma.user.findUnique({ where: { id: userId } });
+// `loaded`: the user row when the caller already has it, saving a database round trip.
+export async function ensureHireWindow(userId: string, loaded?: User | null) {
+  const found = loaded && loaded.id === userId ? loaded : await prisma.user.findUnique({ where: { id: userId } });
   if (!found) throw new Error("User not found");
   // A timed plan that ran out goes back to the previous plan before anything is charged.
   const user = await expirePlanIfDue(found);

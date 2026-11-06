@@ -303,6 +303,7 @@ export default function Resume() {
       }
 
       const extracted = json?.data?.extracted || {};
+      if (json?.data?.warning) setError(json.data.warning);
 
       const skills = Array.isArray(extracted.skills)
         ? categorizeSkills(extracted.skills)

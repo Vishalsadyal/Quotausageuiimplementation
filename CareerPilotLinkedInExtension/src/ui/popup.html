@@ -3,247 +3,198 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>AutoApply CV Suite</title>
+    <title>AutoApply CV</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <div class="accent-bar"></div>
     <main class="wrap">
       <!-- Header -->
       <header class="head">
-        <div id="popupToggle" class="brand" role="button" tabindex="0" aria-label="AutoApply CV Suite">
-          <div class="brand-logo-wrap">
-            <img class="brand-logo" src="/icons/icon128.png" alt="AutoApply CV" />
-          </div>
+        <div class="brand">
+          <img class="brand-logo" src="/icons/icon128.png" alt="" />
           <div class="brand-text">
-            <div class="brand-title-row">
-              <h1>AutoApply CV</h1>
-              <span class="suite-pill">SUITE</span>
-            </div>
-            <p class="sub">All-in-One Copilot & Outreach</p>
+            <h1>AutoApply CV</h1>
+            <span id="footVersion" class="brand-version"></span>
           </div>
         </div>
         <div class="head-right">
           <span id="statusBadge" class="status-badge idle">Ready</span>
+          <button id="openOptionsPageBtn" class="icon-btn" title="Answer bank &amp; settings" aria-label="Answer bank and settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
       </header>
 
-      <!-- Navigation Bar (6 Core Modules) -->
-      <nav class="suite-nav" role="tablist">
-        <button class="nav-tab active" data-tab="tab-linkedin" title="LinkedIn Easy Apply">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
-          <span>LinkedIn</span>
-        </button>
-        <button class="nav-tab" data-tab="tab-whatsapp" title="WhatsApp Job Outreach">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-          <span>WhatsApp</span>
-        </button>
-        <button class="nav-tab" data-tab="tab-commenter" title="LinkedIn Auto Commenter">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span>Comment</span>
-        </button>
-        <button class="nav-tab" data-tab="tab-emailoutreach" title="Email Job Outreach Pro">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-          <span>Email Pro</span>
-        </button>
-        <button class="nav-tab" data-tab="tab-settings" title="Answer Bank & Settings">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Answers</span>
-        </button>
-      </nav>
-
-      <section id="popupContent" class="popup-content">
-        <!-- ═══════════════════════════════════════════════════════════ -->
-        <!-- TAB 1: LINKEDIN AUTO APPLY                                  -->
-        <!-- ═══════════════════════════════════════════════════════════ -->
-        <div id="tab-linkedin" class="tab-pane active">
-          <!-- Account Status Card -->
-          <section id="accountCard" class="account-card disconnected">
-            <div class="account-head">
-              <div class="account-title-wrap">
-                <span class="account-dot"></span>
-                <strong id="accountTitle">Account</strong>
-              </div>
-              <span id="accountBadge" class="account-badge disconnected">Disconnected</span>
-            </div>
-            <p id="accountText" class="account-text">Sign in to connect your profile and sync quota.</p>
-            <button id="accountAction" class="btn-account">
-              <span id="accountActionText">Sign in to AutoApply CV</span>
-            </button>
-          </section>
-
-          <!-- Quota Balance Card -->
-          <section id="quotaCard" class="quota-card">
-            <div class="quota-header">
-              <div class="quota-title-wrap">
-                <span class="quota-balance-title"><strong id="popupHiresCount">--</strong> Hires Available</span>
-                <span class="quota-sub-detail" id="popupQuotaDetail">Checking your Hires...</span>
-              </div>
-              <a id="popupTopupLink" href="https://autoapplycv.in/dashboard/billing" target="_blank" class="quota-topup-btn">Top Up</a>
-            </div>
-          </section>
-
-          <!-- Status & Controls -->
-          <section class="now-card">
-            <p id="nowTitle" class="now-title">Ready on LinkedIn</p>
-            <p id="nowDetail" class="now-detail">Open LinkedIn Jobs search page to start auto-applying.</p>
-          </section>
-
-          <div class="stats-row">
-            <div class="stat-pill applied">
-              <span class="stat-val" id="applied">0</span>
-              <span class="stat-lbl">Applied</span>
-            </div>
-            <div class="stat-pill skipped">
-              <span class="stat-val" id="skipped">0</span>
-              <span class="stat-lbl">Skipped</span>
-            </div>
-            <div class="stat-pill failed">
-              <span class="stat-val" id="failed">0</span>
-              <span class="stat-lbl">Cooldown</span>
-            </div>
+      <!-- Account + Hires (shared by every tab) -->
+      <section id="accountCard" class="account-card disconnected">
+        <div class="account-row">
+          <div class="account-info">
+            <p id="accountText" class="account-name">Not signed in</p>
+            <p id="popupQuotaDetail" class="account-detail">Checking your Hires...</p>
           </div>
-
-          <div class="mode-control">
-            <label class="mode-switch" for="liveModeToggle">
-              <input id="liveModeToggle" type="checkbox" />
-              <span class="mode-switch-ui"></span>
-              <span class="mode-switch-text">Live Auto Submit</span>
-            </label>
-            <span id="modeBadge" class="mode-badge">Dry Run</span>
-          </div>
-
-          <div class="actions primary">
-            <button id="start" class="btn-start">Start</button>
-            <button id="pause" class="btn-pause">Pause</button>
-            <button id="stop" class="btn-stop">Stop</button>
-          </div>
-
-          <div class="quick-links-row">
-            <a href="https://www.linkedin.com/jobs/" target="_blank" class="btn-link-action">Open LinkedIn Jobs</a>
-            <button id="popupClearLogs" class="btn-link-action muted">Clear Counters</button>
+          <div id="hiresChip" class="hires-chip" title="Hires left. Each application, message or comment costs 1.">
+            <strong id="popupHiresCount">--</strong>
+            <span>Hires</span>
           </div>
         </div>
-
-        <!-- ═══ WHATSAPP OUTREACH ═══ -->
-        <div id="tab-whatsapp" class="tab-pane">
-          <section class="now-card">
-            <p class="now-title">WhatsApp Outreach</p>
-            <p class="now-detail">Message recruiters who post a phone number in their hiring posts.</p>
-          </section>
-
-          <div class="stats-row">
-            <div class="stat-pill applied"><span class="stat-val" id="waTotalLeads">0</span><span class="stat-lbl">Leads Found</span></div>
-            <div class="stat-pill skipped"><span class="stat-val" id="waContactedCount">0</span><span class="stat-lbl">Messages Sent</span></div>
-          </div>
-
-          <p class="hires-line" data-hires-line hidden><strong data-hires-text>--</strong><span>left. Each message or comment costs 1.</span></p>
-
-          <section class="msg-card" id="waMessageCard">
-            <div class="msg-card-head">
-              <strong>Your WhatsApp message</strong>
-              <span id="waMessageState" class="msg-state">Checking...</span>
-            </div>
-            <p id="waMessagePreview" class="msg-preview"></p>
-            <a id="waEditLink" class="btn-link-action" href="#" target="_blank">Edit in dashboard</a>
-          </section>
-
-          <div class="actions primary">
-            <button id="waAutoSendAllBtn" class="btn-start">Start sending</button>
-          </div>
-          <div class="quick-links-row">
-            <a id="waOpenPosts" href="https://www.linkedin.com/search/results/content/?keywords=hiring%20whatsapp&sortBy=%5B%22date_posted%22%5D#autoapply-module=whatsapp" target="_blank" class="btn-link-action">Open hiring posts</a>
-          </div>
-        </div>
-
-        <!-- ═══ LINKEDIN COMMENTS ═══ -->
-        <div id="tab-commenter" class="tab-pane">
-          <section class="now-card">
-            <p class="now-title">LinkedIn Comments</p>
-            <p class="now-detail">Comment on recruiter hiring posts with your own message.</p>
-          </section>
-
-          <div class="stats-row">
-            <div class="stat-pill applied"><span class="stat-val" id="acSessionCount">0</span><span class="stat-lbl">This run</span></div>
-            <div class="stat-pill skipped"><span class="stat-val" id="acTotalCount">0</span><span class="stat-lbl">All time</span></div>
-          </div>
-
-          <p class="hires-line" data-hires-line hidden><strong data-hires-text>--</strong><span>left. Each message or comment costs 1.</span></p>
-
-          <section class="msg-card" id="acMessageCard">
-            <div class="msg-card-head">
-              <strong>Your comment</strong>
-              <span id="acMessageState" class="msg-state">Checking...</span>
-            </div>
-            <p id="acMessagePreview" class="msg-preview"></p>
-            <a id="acEditLink" class="btn-link-action" href="#" target="_blank">Edit in dashboard</a>
-          </section>
-
-          <div class="actions primary">
-            <button id="acStartBtn" class="btn-start">Start commenting</button>
-            <button id="acStopBtn" class="btn-stop">Stop</button>
-          </div>
-
-        </div>
-
-        <!-- ═══ EMAIL OUTREACH ═══ -->
-        <div id="tab-emailoutreach" class="tab-pane">
-          <section class="now-card">
-            <p class="now-title">Email Outreach</p>
-            <p class="now-detail">Email recruiters who post an address in their hiring posts.</p>
-          </section>
-
-          <div class="stats-row">
-            <div class="stat-pill applied"><span class="stat-val" id="emailTotalLeads">0</span><span class="stat-lbl">Leads Found</span></div>
-            <div class="stat-pill skipped"><span class="stat-val" id="emailContactedCount">0</span><span class="stat-lbl">Emails Sent</span></div>
-          </div>
-
-          <p class="hires-line" data-hires-line hidden><strong data-hires-text>--</strong><span>left. Each message or comment costs 1.</span></p>
-
-          <section class="msg-card" id="emailMessageCard">
-            <div class="msg-card-head">
-              <strong>Your email</strong>
-              <span id="emailMessageState" class="msg-state">Checking...</span>
-            </div>
-            <p id="emailMessagePreview" class="msg-preview"></p>
-            <a id="emailEditLink" class="btn-link-action" href="#" target="_blank">Edit in dashboard</a>
-          </section>
-
-          <div class="actions primary">
-            <button id="emailAutoSendAllBtn" class="btn-start">Start sending</button>
-          </div>
-          <div class="quick-links-row">
-            <a id="emailOpenPosts" href="https://www.linkedin.com/search/results/content/?keywords=hiring%20email&sortBy=%5B%22date_posted%22%5D#autoapply-module=email" target="_blank" class="btn-link-action">Open hiring posts</a>
-          </div>
-        </div>
-
-        <!-- ═══════════════════════════════════════════════════════════ -->
-        <!-- TAB 7: ANSWER BANK & SETTINGS                               -->
-        <!-- ═══════════════════════════════════════════════════════════ -->
-        <div id="tab-settings" class="tab-pane">
-          <section class="now-card">
-            <p class="now-title">Screening Answer Bank</p>
-            <p class="now-detail">Auto-fills job questions (years of experience, notice period, salary expectations, sponsorship).</p>
-          </section>
-
-          <div class="card-box">
-            <strong style="font-size:12px; color:#334155;">Synced with your dashboard</strong>
-            <p style="font-size:11px; color:#64748b; margin:4px 0;">
-              Answers saved here are used by LinkedIn Easy Apply and kept in sync with your AutoApply CV account.
-            </p>
-          </div>
-
-          <div class="actions primary" style="margin-top:10px;">
-            <button id="openOptionsPageBtn" class="btn-start" style="width:100%;">
-              Open Full Settings & Answer Bank
-            </button>
-          </div>
+        <div class="account-actions">
+          <button id="accountAction" class="btn-account"><span id="accountActionText">Sign in to AutoApply CV</span></button>
+          <a id="popupTopupLink" href="https://autoapplycv.in/dashboard/billing" target="_blank" class="btn-topup">Top Up</a>
         </div>
       </section>
 
-      <footer class="foot">
-        <span id="footVersion" class="foot-text">AutoApply CV Suite</span>
-      </footer>
+      <!-- Tabs -->
+      <nav class="tabs" role="tablist">
+        <button class="nav-tab active" data-tab="tab-linkedin">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+          <span>Jobs</span>
+        </button>
+        <button class="nav-tab" data-tab="tab-whatsapp">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>WhatsApp</span>
+        </button>
+        <button class="nav-tab" data-tab="tab-commenter">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Comments</span>
+        </button>
+        <button class="nav-tab" data-tab="tab-emailoutreach">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          <span>Email</span>
+        </button>
+      </nav>
+
+      <section id="popupContent">
+        <!-- Job sites: LinkedIn, Naukri, Indeed, Upwork -->
+        <div id="tab-linkedin" class="tab-pane active">
+          <div class="sites" role="tablist" aria-label="Job site">
+            <button class="site-chip active" data-site="linkedin"><img src="../assets/images/brand/linkedin.png" alt="" />LinkedIn</button>
+            <button class="site-chip" data-site="naukri"><img src="../assets/images/brand/naukri.png" alt="" />Naukri</button>
+            <button class="site-chip" data-site="indeed"><img src="../assets/images/brand/indeed.png" alt="" />Indeed</button>
+            <button class="site-chip" data-site="upwork"><img src="../assets/images/brand/upwork.png" alt="" />Upwork</button>
+          </div>
+
+          <div class="site-pane active" data-site-pane="linkedin">
+            <div class="pane-intro">
+              <p id="nowTitle" class="pane-title">Ready on LinkedIn</p>
+              <p id="nowDetail" class="pane-detail">Open LinkedIn Jobs to start auto-applying.</p>
+            </div>
+
+            <div class="stats">
+              <div class="stat"><span class="stat-val green" id="applied">0</span><span class="stat-lbl">Applied</span></div>
+              <div class="stat"><span class="stat-val" id="skipped">0</span><span class="stat-lbl">Skipped</span></div>
+              <div class="stat"><span class="stat-val amber" id="failed">0</span><span class="stat-lbl">Cooldown</span></div>
+            </div>
+
+            <div class="actions">
+              <button id="start" class="btn btn-primary">Start</button>
+              <button id="pause" class="btn btn-ghost">Pause</button>
+              <button id="stop" class="btn btn-danger">Stop</button>
+            </div>
+
+            <div class="links">
+              <a href="https://www.linkedin.com/jobs/#autoapply-open=1" target="_blank" class="link">Open LinkedIn Jobs &rarr;</a>
+              <button id="popupClearLogs" class="link muted">Reset counters</button>
+            </div>
+          </div>
+
+          <div class="site-pane" data-site-pane="naukri">
+            <div class="pane-intro">
+              <p class="pane-title">Naukri auto apply</p>
+              <p class="pane-detail">Applies to Naukri jobs for you and answers the recruiter chatbot questions from your answer bank.</p>
+            </div>
+            <ol class="steps">
+              <li>Open Naukri and sign in to your account.</li>
+              <li>Search for jobs. The AutoApply CV panel appears on the page.</li>
+              <li>Press <strong>Start</strong> in that panel.</li>
+            </ol>
+            <a class="btn btn-primary btn-block" href="https://www.naukri.com/mnjuser/recommendedjobs#autoapply-open=1" target="_blank">Open Naukri jobs</a>
+          </div>
+
+          <div class="site-pane" data-site-pane="indeed">
+            <div class="pane-intro">
+              <p class="pane-title">Indeed auto apply</p>
+              <p class="pane-detail">Fills Indeed Easy Apply forms in the same tab using your profile and answer bank.</p>
+            </div>
+            <ol class="steps">
+              <li>Open Indeed and sign in to your account.</li>
+              <li>Search for jobs. The AutoApply CV panel appears on the page.</li>
+              <li>Press <strong>Start</strong> in that panel.</li>
+            </ol>
+            <a class="btn btn-primary btn-block" href="https://in.indeed.com/jobs#autoapply-open=1" target="_blank">Open Indeed jobs</a>
+          </div>
+
+          <div class="site-pane" data-site-pane="upwork">
+            <div class="pane-intro">
+              <p class="pane-title">Upwork proposals <span class="plan-tag">Pro Connect</span></p>
+              <p class="pane-detail">Finds matching Upwork jobs and writes a cover letter for each one. You review and submit it yourself.</p>
+            </div>
+            <ol class="steps">
+              <li>Open Upwork and sign in to your freelancer account.</li>
+              <li>Go to Find Work. The AutoApply CV panel appears on the page.</li>
+              <li>Pick a job and let the panel draft your proposal.</li>
+            </ol>
+            <a class="btn btn-primary btn-block" href="https://www.upwork.com/nx/find-work/best-matches#autoapply-open=1" target="_blank">Open Upwork jobs</a>
+          </div>
+        </div>
+
+        <!-- WhatsApp outreach -->
+        <div id="tab-whatsapp" class="tab-pane">
+          <p class="pane-detail">Message recruiters who share a phone number in their hiring posts.</p>
+          <div class="stats two">
+            <div class="stat"><span class="stat-val" id="waTotalLeads">0</span><span class="stat-lbl">Leads found</span></div>
+            <div class="stat"><span class="stat-val green" id="waContactedCount">0</span><span class="stat-lbl">Sent</span></div>
+          </div>
+          <section class="msg-card">
+            <div class="msg-head"><strong>Your message</strong><span id="waMessageState" class="msg-state">Checking...</span></div>
+            <p id="waMessagePreview" class="msg-preview"></p>
+            <a id="waEditLink" class="link" href="#" target="_blank">Edit in dashboard</a>
+          </section>
+          <div class="actions">
+            <button id="waAutoSendAllBtn" class="btn btn-primary">Start sending</button>
+          </div>
+          <div class="links">
+            <a id="waOpenPosts" href="https://www.linkedin.com/search/results/content/?keywords=hiring%20whatsapp&sortBy=%5B%22date_posted%22%5D#autoapply-module=whatsapp" target="_blank" class="link">Open hiring posts &rarr;</a>
+          </div>
+        </div>
+
+        <!-- LinkedIn comments -->
+        <div id="tab-commenter" class="tab-pane">
+          <p class="pane-detail">Comment on recruiter hiring posts with your own message.</p>
+          <div class="stats two">
+            <div class="stat"><span class="stat-val green" id="acSessionCount">0</span><span class="stat-lbl">This run</span></div>
+            <div class="stat"><span class="stat-val" id="acTotalCount">0</span><span class="stat-lbl">All time</span></div>
+          </div>
+          <section class="msg-card">
+            <div class="msg-head"><strong>Your comment</strong><span id="acMessageState" class="msg-state">Checking...</span></div>
+            <p id="acMessagePreview" class="msg-preview"></p>
+            <a id="acEditLink" class="link" href="#" target="_blank">Edit in dashboard</a>
+          </section>
+          <div class="actions">
+            <button id="acStartBtn" class="btn btn-primary">Start commenting</button>
+            <button id="acStopBtn" class="btn btn-danger narrow">Stop</button>
+          </div>
+        </div>
+
+        <!-- Email outreach -->
+        <div id="tab-emailoutreach" class="tab-pane">
+          <p class="pane-detail">Email recruiters who share an address in their hiring posts.</p>
+          <div class="stats two">
+            <div class="stat"><span class="stat-val" id="emailTotalLeads">0</span><span class="stat-lbl">Leads found</span></div>
+            <div class="stat"><span class="stat-val green" id="emailContactedCount">0</span><span class="stat-lbl">Sent</span></div>
+          </div>
+          <section class="msg-card">
+            <div class="msg-head"><strong>Your email</strong><span id="emailMessageState" class="msg-state">Checking...</span></div>
+            <p id="emailMessagePreview" class="msg-preview"></p>
+            <a id="emailEditLink" class="link" href="#" target="_blank">Edit in dashboard</a>
+          </section>
+          <div class="actions">
+            <button id="emailAutoSendAllBtn" class="btn btn-primary">Start sending</button>
+          </div>
+          <div class="links">
+            <a id="emailOpenPosts" href="https://www.linkedin.com/search/results/content/?keywords=hiring%20email&sortBy=%5B%22date_posted%22%5D#autoapply-module=email" target="_blank" class="link">Open hiring posts &rarr;</a>
+          </div>
+        </div>
+      </section>
     </main>
     <script src="popup.js"></script>
   </body>
