@@ -1,4 +1,5 @@
 import { FEATURE_ARTICLES } from "./blogArticles/features";
+import { GUIDE_ARTICLES } from "./blogArticles/guides";
 import { PROCESS_ARTICLES } from "./blogArticles/process";
 import { PROFILE_ARTICLES } from "./blogArticles/profile";
 import { ROLES_ARTICLES } from "./blogArticles/roles";
@@ -233,7 +234,21 @@ const FEATURE_POSTS: Array<{ title: string; slug: string; excerpt: string; keywo
   },
 ];
 
+// Search-driven guides (6 Nov 2026): queries Search Console showed us ranking for without a matching page.
+const GUIDES_TODAY = -38; // 6 Nov 2026, relative to PUBLISH_ANCHOR
+
 export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
+  post({
+    daysAgo: GUIDES_TODAY,
+    title: "How to Automatically Update Your ATS from LinkedIn",
+    slug: "automatically-update-ats-from-linkedin",
+    excerpt:
+      "Sync LinkedIn with your ATS as a recruiter, or keep what LinkedIn sends to an employer's ATS up to date as a job seeker, and track applications automatically.",
+    coverImage: coverFor(1),
+    keywordsJson: ["automatically update ats from linkedin", "linkedin ats integration", "linkedin recruiter system connect"],
+    contentHtml: GUIDE_ARTICLES["automatically-update-ats-from-linkedin"],
+    updatedAt: "2026-11-06T12:00:00.000Z",
+  }),
   ...FEATURE_POSTS.map((meta, i) =>
     post({
       daysAgo: FEATURE_TODAY,

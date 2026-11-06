@@ -46,9 +46,11 @@ export function normalizeCanonicalBaseUrl(value?: string) {
 
 export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/": {
-    title: "AutoApply Free: AI Auto Apply for LinkedIn, Naukri & Indeed",
+    // GSC Oct 2026: position 6-7 for "autoapply", "auto apply", "auto cv", "auto apply bot" but ~1% CTR.
+    // Title now carries the brand ("AutoApply CV") and "bot"; platforms moved to the description.
+    title: "AutoApply Free: AI Auto Apply Bot for Jobs | AutoApply CV",
     description:
-      "AutoApply free to LinkedIn, Naukri and Indeed jobs with one AI Chrome extension. Saved answers, duplicate checks and live tracking for every application.",
+      "Free AI auto apply bot for LinkedIn Easy Apply, Naukri & Indeed. Add your resume once and the Chrome extension fills each application for you. Start free.",
     index: true,
     structuredData: [
       {
@@ -238,9 +240,10 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     ],
   },
   "/auto-apply-linkedin": {
-    title: "LinkedIn Auto Apply Bot (Free) | AutoApply CV",
+    // GSC Oct 2026: "linkedin apply bot" / "linked apply bot" rank ~7.5 here with almost no clicks.
+    title: "LinkedIn Apply Bot: Free Easy Apply Bot | AutoApply CV",
     description:
-      "Free LinkedIn auto apply bot and Easy Apply copilot. Automate applications safely with answer banks, smart resume matching and live tracking.",
+      "Free LinkedIn apply bot for Easy Apply jobs. Fills screening questions from your saved answers, skips jobs you don't fit and tracks every application.",
     index: true,
     structuredData: [
       {
@@ -298,9 +301,9 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     ],
   },
   "/auto-apply-jobs": {
-    title: "Auto Apply to Jobs Free with AI | AutoApply CV",
+    title: "Auto Apply Jobs Free: AI Auto Apply for Jobs | AutoApply CV",
     description:
-      "Free auto apply jobs tool for LinkedIn Easy Apply, Naukri and Indeed. Submit applications with your saved answers and track every one.",
+      "Auto apply to jobs free on LinkedIn Easy Apply, Naukri and Indeed. AI fills each form from your saved answers, skips bad fits and tracks every application.",
     index: true,
     structuredData: {
       "@context": "https://schema.org",
