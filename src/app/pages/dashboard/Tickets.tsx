@@ -123,11 +123,15 @@ export default function Tickets() {
               <li key={t.id} className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-0.5" aria-label={`${t.rating} out of 5 stars`}>
-                      {[1, 2, 3, 4, 5].map((i) => (
-                        <Star key={i} className={`w-4 h-4 ${i <= t.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-300'}`} />
-                      ))}
-                    </div>
+                    {t.rating === 0 ? (
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">💡 Feature idea</span>
+                    ) : (
+                      <div className="flex items-center gap-0.5" aria-label={`${t.rating} out of 5 stars`}>
+                        {[1, 2, 3, 4, 5].map((i) => (
+                          <Star key={i} className={`w-4 h-4 ${i <= t.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-300'}`} />
+                        ))}
+                      </div>
+                    )}
                     {awaitingReply(t) ? (
                       <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                         {t.isNew ? 'New reply' : 'Waiting for your reply'}

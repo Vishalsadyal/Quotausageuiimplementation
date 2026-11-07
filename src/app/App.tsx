@@ -98,6 +98,8 @@ const AdminBlogEditor = lazy(() => import('./pages/admin/BlogEditor'));
 const AdminAgency = lazy(() => import('./pages/admin/Agency'));
 const AdminRatings = lazy(() => import('./pages/admin/Ratings'));
 const AdminFollowUps = lazy(() => import('./pages/admin/FollowUps'));
+const AdminSuggestions = lazy(() => import('./pages/admin/Suggestions'));
+const AdminHrContacts = lazy(() => import('./pages/admin/HrContacts'));
 const AdminCheckouts = lazy(() => import('./pages/admin/Checkouts'));
 
 // SEO (lightweight - keep eager)
@@ -264,6 +266,8 @@ const routes = createRoutesFromElements(
       <Route path="agency" element={<Suspense fallback={<PageLoader />}><AdminAgency /></Suspense>} />
       <Route path="ratings" element={<Suspense fallback={<PageLoader />}><AdminRatings /></Suspense>} />
       <Route path="follow-ups" element={<Suspense fallback={<PageLoader />}><AdminFollowUps /></Suspense>} />
+      <Route path="suggestions" element={<Suspense fallback={<PageLoader />}><AdminSuggestions /></Suspense>} />
+      <Route path="hr-contacts" element={<Suspense fallback={<PageLoader />}><AdminHrContacts /></Suspense>} />
       <Route path="checkouts" element={<Suspense fallback={<PageLoader />}><AdminCheckouts /></Suspense>} />
       <Route path="screening-questions" element={<Suspense fallback={<PageLoader />}><AdminScreeningQuestions /></Suspense>} />
     </Route>

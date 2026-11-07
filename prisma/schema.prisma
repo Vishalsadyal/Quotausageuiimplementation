@@ -184,6 +184,7 @@ model User {
   referralRewards     ReferralReward[]
   agencyClient        AgencyClient?
   feedbacks           Feedback[]
+  featureSuggestions  FeatureSuggestion[]
   whatsAppFollowUps   WhatsAppFollowUp[]
   checkoutAttempts    CheckoutAttempt[]
 
@@ -728,7 +729,7 @@ model AgencyClient {
 model Feedback {
   id          String   @id @default(cuid())
   userId      String
-  rating      Int      // 1-5 stars
+  rating      Int      // 1-5 stars; 0 = a feature idea (trigger "suggestion"), not a rating
   tags        String[] @default([]) // options picked: what they love (4-5 stars) or what to improve (1-3)
   comment     String   @default("")
   allowPublic Boolean  @default(false) // ok to show the review on the website
@@ -746,6 +747,7 @@ model Feedback {
 
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages    TicketMessage[]
+  suggestion  FeatureSuggestion?
 
   @@index([createdAt])
   @@index([rating])
@@ -828,4 +830,30 @@ model TesterReport {
   @@index([userId, provider, createdAt])
   @@index([outcome, createdAt])
   @@index([createdAt])
+}
+
+// "Suggest a feature" (dashboard announcement bar). Admin > Suggestions marks each one: useful gives
+// FEATURE_REWARD_USEFUL_DAYS of Pro Connect, built gives FEATURE_REWARD_BUILT_DAYS (src/lib/suggestions.ts).
+model FeatureSuggestion {
+  id              String    @id @default(cuid())
+  userId          String
+  title           String
+  details         String    @default("")
+  page            String    @default("") // dashboard page the form was opened from
+  // The ticket opened with it (Feedback, trigger "suggestion"): the user and the team reply there.
+  feedbackId      String?   @unique
+  status          String    @default("new") // new | useful | built | ignored
+  rewardDays      Int       @default(0) // Pro Connect days given for this suggestion (total)
+  rewardStatus    String? // applied | not_needed | cooldown
+  rewardExpiresAt DateTime?
+  adminNote       String    @default("")
+  reviewedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feedback        Feedback? @relation(fields: [feedbackId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }

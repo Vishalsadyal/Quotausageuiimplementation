@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import {
+  Contact,
+  Lightbulb,
   LayoutDashboard,
   Users,
   BarChart3,
@@ -45,6 +47,8 @@ export default function AdminLayout() {
     { name: 'Users', href: '/admin/users', icon: Users },
     { name: 'Agency', href: '/admin/agency', icon: Handshake },
     { name: 'WhatsApp Follow-ups', href: '/admin/follow-ups', icon: MessageCircle },
+    { name: 'Suggestions', href: '/admin/suggestions', icon: Lightbulb },
+    { name: 'HR Contacts', href: '/admin/hr-contacts', icon: Contact },
     { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
     { name: 'Jobs', href: '/admin/jobs', icon: Briefcase },
     { name: 'Applications', href: '/admin/applications', icon: FileText },

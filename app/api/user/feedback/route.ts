@@ -31,7 +31,8 @@ export async function GET() {
 
     const [last, applications, tickets, openTickets, ticketRows] = await Promise.all([
       prisma.feedback.findFirst({
-        where: { userId },
+        // A feature idea (rating 0) isn't a rating: the rate-us popup can still ask them later.
+        where: { userId, rating: { gte: 1 } },
         orderBy: { createdAt: "desc" },
         select: { rating: true, createdAt: true },
       }),

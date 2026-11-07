@@ -40,6 +40,7 @@ import { APPLICATIONS_PATH, JOBS_SECTIONS, jobsSectionPath, type JobsProvider } 
 import { usePendingQuestions } from '../hooks/usePendingQuestions';
 import PendingQuestionsPrompt from '../components/PendingQuestionsPrompt';
 import FeedbackPrompt, { type TicketCounts } from '../components/FeedbackPrompt';
+import { SuggestFeatureBar } from '../components/SuggestFeature';
 import { toast } from 'sonner';
 import { GuideLauncher, GuideProvider } from '../components/guide/LiveGuide';
 
@@ -414,7 +415,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
             className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors"
           >
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-            <span>Rate us &amp; help us improve</span>
+            <span>Rate us &amp; suggest a feature</span>
           </button>
           <div className="p-3 bg-white border border-purple-100 rounded-xl shadow-2xs space-y-2.5">
             {/* Plan badge */}
@@ -509,6 +510,10 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
         )}
 
         {/* Sticky Top Header */}
+        {/* Free and Pro only: Pro Connect is the reward, so it means nothing to Pro Connect / Coach. */}
+        {user && onboardingComplete && (user.plan === 'free' || user.plan === 'pro') && (
+          <SuggestFeatureBar onOpen={() => setFeedbackSignal((n) => n + 1)} />
+        )}
         <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200/80 shadow-xs">
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
@@ -718,6 +723,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
           openSignal={feedbackSignal}
           autoPrompt={!user.impersonatedBy}
           onTickets={setTickets}
+          rewardIdeas={user.plan === 'free' || user.plan === 'pro'}
         />
       )}
       {user && <PendingQuestionsPrompt userId={String(user.id)} questions={pendingQuestions} openSignal={pendingPromptSignal} />}

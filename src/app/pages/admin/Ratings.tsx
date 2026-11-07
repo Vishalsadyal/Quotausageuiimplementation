@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Globe, Loader2, RefreshCw, Search, Star } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Globe, Loader2, RefreshCw, Search, Star } from "lucide-react";
 
 // Admin > Ratings: feedback from the dashboard "Rate us" popup (components/FeedbackPrompt.tsx).
-// Bad ratings and bug reports are tickets: reply and close them here; the user sees both in Settings > My Tickets.
+// Bad ratings, bug reports and feature ideas are tickets: reply and close them here; the user sees both in
+// Settings > My Tickets. Compact list: one row each, click a row to read and reply.
 
 type FeedbackItem = {
   id: string;
@@ -12,7 +13,7 @@ type FeedbackItem = {
   comment: string;
   allowPublic: boolean;
   page: string;
-  trigger: "manual" | "auto";
+  trigger: "manual" | "auto" | "suggestion";
   ticketStatus: "open" | "closed" | null;
   closedAt: string | null;
   lastMessageBy: "user" | "admin" | null;
@@ -28,13 +29,15 @@ type Summary = {
   topTags: Array<{ tag: string; count: number }>;
   openTickets: number;
   waitingTickets: number;
+  ideas?: number;
 };
+type Tab = "waiting" | "open" | "ideas" | "reviews" | "closed" | "all";
 
 // An open ticket where the user wrote last, or nobody from the team has answered yet.
 const isWaiting = (item: FeedbackItem) => item.ticketStatus === "open" && item.lastMessageBy !== "admin";
 type Pagination = { page: number; limit: number; total: number; totalPages: number };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 30;
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });
@@ -43,6 +46,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return body.data as T;
 }
 
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -64,7 +68,9 @@ export default function Ratings() {
   const [page, setPage] = useState(1);
   const [rating, setRating] = useState<number | null>(null);
   const [publicOnly, setPublicOnly] = useState(false);
-  const [ticket, setTicket] = useState<"" | "waiting" | "open" | "closed">("");
+  const [tab, setTab] = useState<Tab>("waiting");
+  const tabChosenRef = useRef(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [queryInput, setQueryInput] = useState("");
@@ -76,7 +82,8 @@ export default function Ratings() {
       const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
       if (rating) params.set("rating", String(rating));
       if (publicOnly) params.set("public", "1");
-      if (ticket) params.set("ticket", ticket);
+      if (tab === "waiting" || tab === "open" || tab === "closed") params.set("ticket", tab);
+      if (tab === "ideas" || tab === "reviews") params.set("kind", tab);
       if (query) params.set("q", query);
       const data = await api<{ items: FeedbackItem[]; summary: Summary; pagination: Pagination }>(`/api/admin/feedback?${params}`);
       setItems(data.items);
@@ -87,7 +94,7 @@ export default function Ratings() {
     } finally {
       setLoading(false);
     }
-  }, [page, rating, publicOnly, ticket, query]);
+  }, [page, rating, publicOnly, tab, query]);
 
   const setStatus = async (item: FeedbackItem, ticketStatus: "open" | "closed") => {
     setBusyId(item.id);
@@ -129,322 +136,314 @@ export default function Ratings() {
     if (andClose) await setStatus({ ...item, lastMessageBy: "admin" }, "closed");
   };
 
-  const ticketFilters: Array<{ value: "" | "waiting" | "open" | "closed"; label: string }> = [
-    { value: "", label: "All" },
-    { value: "waiting", label: summary ? `Needs reply (${summary.waitingTickets})` : "Needs reply" },
-    { value: "open", label: summary ? `Open tickets (${summary.openTickets})` : "Open tickets" },
-    { value: "closed", label: "Closed tickets" },
+  // One row of tabs instead of separate ticket / type filters.
+  const tabs: Array<{ id: Tab; label: string; count?: number }> = [
+    { id: "waiting", label: "Needs reply", count: summary?.waitingTickets },
+    { id: "open", label: "Open", count: summary?.openTickets },
+    { id: "ideas", label: "💡 Ideas", count: summary?.ideas },
+    { id: "reviews", label: "Reviews" },
+    { id: "closed", label: "Closed" },
+    { id: "all", label: "All" },
   ];
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // First load: open on "Needs reply" when something is waiting, else on all.
+  useEffect(() => {
+    if (summary && !tabChosenRef.current) {
+      tabChosenRef.current = true;
+      if (!summary.waitingTickets) setTab("all");
+    }
+  }, [summary]);
+
   // Any filter change starts again from page 1.
   const applyFilter = (fn: () => void) => {
     fn();
     setPage(1);
+    setExpanded(null);
   };
 
-  const maxCount = Math.max(1, ...(summary?.distribution.map((d) => d.count) ?? [1]));
   const from = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
   const to = Math.min(pagination.total, pagination.page * pagination.limit);
+  const totalRatings = summary?.distribution.reduce((n, d) => n + d.count, 0) || 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
-            <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
+    <div className="space-y-4">
+      {/* Header + summary strip */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-gray-200 bg-white px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100">
+            <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Ratings &amp; Reviews</h1>
-            <p className="text-sm text-gray-500">What users said in the dashboard "Rate us" popup.</p>
+            <h1 className="text-lg font-bold leading-tight text-gray-900">Ratings &amp; Tickets</h1>
+            <p className="text-xs text-gray-500">From the dashboard "Rate us" popup</p>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+          <span className="text-2xl font-bold text-gray-900">{summary ? summary.average.toFixed(1) : "–"}</span>
+          <div>
+            <Stars value={summary?.average ?? 0} size="w-3.5 h-3.5" />
+            <div className="text-[11px] text-gray-500">{summary?.total ?? 0} ratings</div>
+          </div>
+        </div>
+        {/* Star breakdown: one stacked bar, click a star to filter */}
+        <div className="flex items-center gap-1">
+          {(summary?.distribution ?? []).map((d) => (
+            <button
+              key={d.rating}
+              type="button"
+              title={`${d.count} × ${d.rating}★`}
+              onClick={() => applyFilter(() => setRating(rating === d.rating ? null : d.rating))}
+              className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${rating === d.rating ? "bg-purple-600 text-white" : d.rating >= 4 ? "bg-emerald-50 text-emerald-700" : d.rating === 3 ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"}`}
+            >
+              {d.rating}★ {d.count}
+              {totalRatings ? <span className="ml-0.5 font-normal opacity-70">({Math.round((d.count / totalRatings) * 100)}%)</span> : null}
+            </button>
+          ))}
+        </div>
+        {summary?.topTags.length ? (
+          <div className="hidden min-w-0 flex-1 flex-wrap gap-1 xl:flex">
+            {summary.topTags.slice(0, 5).map((t) => (
+              <span key={t.tag} className="rounded-full border border-purple-100 bg-purple-50 px-2 py-0.5 text-[11px] text-purple-700">
+                {t.tag} · {t.count}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <button
           type="button"
           onClick={() => void load()}
-          className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-white border border-gray-200 hover:bg-gray-50"
+          aria-label="Refresh"
+          className="ml-auto flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-50"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </button>
       </div>
 
-      {/* Summary */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Average rating</div>
-          <div className="mt-2 flex items-end gap-2">
-            <span className="text-4xl font-bold text-gray-900">{summary ? summary.average.toFixed(1) : "–"}</span>
-            <span className="pb-1 text-sm text-gray-500">/ 5</span>
-          </div>
-          <div className="mt-2">
-            <Stars value={summary?.average ?? 0} size="w-5 h-5" />
-          </div>
-          <div className="mt-2 text-sm text-gray-500">{summary?.total ?? 0} ratings in total</div>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Breakdown</div>
-          <div className="mt-3 space-y-1.5">
-            {(summary?.distribution ?? [5, 4, 3, 2, 1].map((r) => ({ rating: r, count: 0 }))).map((d) => (
-              <button
-                key={d.rating}
-                type="button"
-                onClick={() => applyFilter(() => setRating(rating === d.rating ? null : d.rating))}
-                className={`w-full flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-sm hover:bg-gray-50 ${rating === d.rating ? "bg-amber-50" : ""}`}
-              >
-                <span className="w-8 text-left font-medium text-gray-700">{d.rating}★</span>
-                <span className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                  <span
-                    className={`block h-full rounded-full ${d.rating >= 4 ? "bg-emerald-500" : d.rating === 3 ? "bg-amber-400" : "bg-rose-500"}`}
-                    style={{ width: `${(d.count / maxCount) * 100}%` }}
-                  />
-                </span>
-                <span className="w-10 text-right text-gray-500">{d.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Most picked options</div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {summary?.topTags.length ? (
-              summary.topTags.map((t) => (
-                <span key={t.tag} className="px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100">
-                  {t.tag} · {t.count}
-                </span>
-              ))
-            ) : (
-              <span className="text-sm text-gray-400">No options picked yet</span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Filters */}
+      {/* Tabs + search */}
       <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-gray-200 bg-white p-1">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => applyFilter(() => setTab(t.id))}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${tab === t.id ? "bg-purple-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}
+            >
+              {t.label}
+              {t.count ? (
+                <span className={`ml-1.5 rounded-full px-1.5 text-[10px] ${tab === t.id ? "bg-white/25" : t.id === "waiting" ? "bg-rose-600 text-white" : "bg-gray-100"}`}>{t.count}</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
         <form
-          className="relative flex-1 min-w-[220px] max-w-md"
+          className="relative min-w-[200px] flex-1 max-w-sm"
           onSubmit={(e) => {
             e.preventDefault();
             applyFilter(() => setQuery(queryInput.trim()));
           }}
         >
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
-            placeholder="Search name, email or review… (Enter)"
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-gray-200 bg-white outline-none focus:border-purple-300 focus:ring-4 focus:ring-purple-100"
+            placeholder="Search name, email or text (Enter)"
+            aria-label="Search"
+            className="w-full rounded-xl border border-gray-200 bg-white py-1.5 pl-9 pr-3 text-sm outline-none focus:border-purple-300 focus:ring-4 focus:ring-purple-100"
           />
         </form>
-        <div className="flex gap-1">
-          {[null, 5, 4, 3, 2, 1].map((r) => (
-            <button
-              key={r ?? "all"}
-              type="button"
-              onClick={() => applyFilter(() => setRating(r))}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
-                rating === r ? "bg-purple-600 border-purple-600 text-white" : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              {r ? `${r}★` : "All"}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-1">
-          {ticketFilters.map((f) => (
-            <button
-              key={f.value || "any"}
-              type="button"
-              onClick={() => applyFilter(() => setTicket(f.value))}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
-                ticket === f.value ? "bg-amber-500 border-amber-500 text-white" : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 cursor-pointer">
+        {rating ? (
+          <button type="button" onClick={() => applyFilter(() => setRating(null))} className="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-800">
+            {rating}★ only ✕
+          </button>
+        ) : null}
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-gray-600">
           <input type="checkbox" checked={publicOnly} onChange={(e) => applyFilter(() => setPublicOnly(e.target.checked))} className="accent-purple-600" />
-          OK to show on website
+          <Globe className="h-3.5 w-3.5" /> Public OK
         </label>
       </div>
 
-      {/* List */}
-      <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+      {/* Compact list: one row each, click to open */}
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
         {loading && items.length === 0 ? (
           <div className="flex justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+            <Loader2 className="h-6 w-6 animate-spin text-purple-500" />
           </div>
         ) : items.length === 0 ? (
-          <div className="py-16 text-center text-sm text-gray-500">No ratings match these filters.</div>
+          <div className="py-16 text-center text-sm text-gray-500">{tab === "waiting" ? "Nothing waiting for a reply 🎉" : "Nothing matches these filters."}</div>
         ) : (
           <ul className={`divide-y divide-gray-100 ${loading ? "opacity-60" : ""}`}>
-            {items.map((item) => (
-              <li key={item.id} className="p-4 sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Stars value={item.rating} />
-                      <span className="font-semibold text-gray-900">{item.user.name || "Unnamed"}</span>
-                      <span className="text-sm text-gray-500 truncate">{item.user.email}</span>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-gray-100 text-gray-600">{item.user.plan}</span>
-                      {item.ticketStatus === "open" && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
-                          <CircleDot className="w-3 h-3" /> Open ticket
-                        </span>
+            {items.map((item) => {
+              const open = expanded === item.id;
+              const lastMessage = item.messages[item.messages.length - 1];
+              const preview = (item.comment || item.tags.join(", ") || "No written review").replace(/\s+/g, " ");
+              return (
+                <li key={item.id} className={open ? "bg-purple-50/30" : ""}>
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(open ? null : item.id)}
+                    aria-expanded={open}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-gray-50"
+                  >
+                    <span className="w-[74px] shrink-0">
+                      {item.rating === 0 ? (
+                        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">💡 Idea</span>
+                      ) : (
+                        <Stars value={item.rating} size="w-3 h-3" />
                       )}
-                      {isWaiting(item) && (
-                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-rose-600 text-white">
+                    </span>
+                    <span className="w-44 shrink-0 min-w-0">
+                      <span className="block truncate text-sm font-semibold text-gray-900">{item.user.name || "Unnamed"}</span>
+                      <span className="block truncate text-[11px] text-gray-500">
+                        <span className="font-bold uppercase">{item.user.plan}</span> · {item.user.email}
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-sm ${item.comment ? "text-gray-700" : "italic text-gray-400"}`}>{preview}</span>
+                      {lastMessage ? (
+                        <span className="block truncate text-[11px] text-gray-400">
+                          {lastMessage.author === "admin" ? "You" : "User"}: {lastMessage.body.replace(/\s+/g, " ")}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="hidden shrink-0 sm:block">
+                      {isWaiting(item) ? (
+                        <span className="rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
                           {item.lastMessageBy === "user" ? "User replied" : "Needs reply"}
                         </span>
-                      )}
-                      {item.ticketStatus === "closed" && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3 h-3" /> Closed
-                        </span>
-                      )}
-                      {item.allowPublic && (
-                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <Globe className="w-3 h-3" /> Public OK
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-xs text-gray-400 text-right">
-                    <div>{formatDate(item.createdAt)}</div>
-                    <div>
-                      {item.trigger === "auto" ? "Auto popup" : "Rate us button"}
-                      {item.page ? ` · ${item.page}` : ""}
-                    </div>
-                  </div>
-                </div>
-                {item.tags.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {item.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className={`px-2 py-0.5 rounded-full text-xs font-medium border ${
-                          item.rating >= 4 ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-rose-50 text-rose-700 border-rose-100"
-                        }`}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {item.comment ? (
-                  <p className="mt-2 text-sm text-gray-700 whitespace-pre-line">{item.comment}</p>
-                ) : (
-                  <p className="mt-2 text-sm italic text-gray-400">No written review</p>
-                )}
-                {item.ticketStatus && (
-                  <div className="mt-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3">
-                    <div className="text-xs font-semibold text-gray-600">Conversation (the user sees it in Settings &gt; My Tickets)</div>
-                    {item.messages.length ? (
-                      <div className="mt-2 space-y-2">
-                        {item.messages.map((m) => (
-                          <div key={m.id} className={`flex ${m.author === "admin" ? "justify-end" : "justify-start"}`}>
-                            <div
-                              className={`max-w-[85%] rounded-2xl px-3 py-2 ${
-                                m.author === "admin" ? "bg-purple-600 text-white rounded-br-md" : "bg-white border border-gray-200 text-gray-900 rounded-bl-md"
-                              }`}
-                            >
-                              <div className={`text-[11px] font-semibold ${m.author === "admin" ? "text-purple-100" : "text-rose-700"}`}>
-                                {m.author === "admin" ? "Team" : item.user.name || "User"} · {formatDate(m.createdAt)}
-                              </div>
-                              <p className="mt-0.5 text-sm whitespace-pre-line break-words">{m.body}</p>
-                            </div>
-                          </div>
+                      ) : item.ticketStatus === "open" ? (
+                        <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">Open</span>
+                      ) : item.ticketStatus === "closed" ? (
+                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Closed</span>
+                      ) : item.allowPublic ? (
+                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Public OK</span>
+                      ) : null}
+                    </span>
+                    <span className="w-16 shrink-0 text-right text-[11px] text-gray-400">{shortDate(item.createdAt)}</span>
+                    <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition ${open ? "rotate-180" : ""}`} />
+                  </button>
+
+                  {open ? (
+                    <div className="px-4 pb-4 sm:pl-[106px]">
+                      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+                        <span>{formatDate(item.createdAt)}</span>
+                        <span>· {item.trigger === "auto" ? "Auto popup" : item.trigger === "suggestion" ? "Suggest a feature" : "Rate us button"}</span>
+                        {item.page ? <span>· {item.page}</span> : null}
+                        {item.tags.map((tag) => (
+                          <span key={tag} className={`rounded-full border px-1.5 py-0.5 ${item.rating >= 4 ? "border-emerald-100 bg-emerald-50 text-emerald-700" : item.rating === 0 ? "border-violet-100 bg-violet-50 text-violet-700" : "border-rose-100 bg-rose-50 text-rose-700"}`}>
+                            {tag}
+                          </span>
                         ))}
                       </div>
-                    ) : (
-                      <p className="mt-1 text-xs text-gray-400">No replies yet.</p>
-                    )}
-                    <textarea
-                      value={replyDrafts[item.id] || ""}
-                      onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                      rows={2}
-                      maxLength={4000}
-                      placeholder="Reply to the user… e.g. Thanks! We fixed the salary field, please try again."
-                      className="mt-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-purple-300 focus:ring-4 focus:ring-purple-100"
-                    />
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={busyId === item.id || !(replyDrafts[item.id] || "").trim()}
-                        onClick={() => void sendReply(item)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:opacity-40"
-                      >
-                        Send reply
-                      </button>
-                      {item.ticketStatus === "open" ? (
+                      {item.comment ? <p className="mb-3 whitespace-pre-line text-sm text-gray-800">{item.comment}</p> : null}
+
+                      {item.ticketStatus ? (
                         <>
-                          <button
-                            type="button"
-                            disabled={busyId === item.id || !(replyDrafts[item.id] || "").trim()}
-                            onClick={() => void sendReply(item, true)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40"
-                          >
-                            Send &amp; close
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === item.id}
-                            onClick={() => void setStatus(item, "closed")}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-40"
-                          >
-                            Close ticket
-                          </button>
+                          {item.messages.length ? (
+                            <div className="mb-2 space-y-1.5">
+                              {item.messages.map((m) => (
+                                <div key={m.id} className={`flex ${m.author === "admin" ? "justify-end" : "justify-start"}`}>
+                                  <div className={`max-w-[85%] rounded-xl px-3 py-1.5 ${m.author === "admin" ? "bg-purple-600 text-white" : "border border-gray-200 bg-white text-gray-900"}`}>
+                                    <div className={`text-[10px] font-semibold ${m.author === "admin" ? "text-purple-100" : "text-rose-700"}`}>
+                                      {m.author === "admin" ? "Team" : item.user.name || "User"} · {shortDate(m.createdAt)}
+                                    </div>
+                                    <p className="whitespace-pre-line break-words text-sm">{m.body}</p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="flex flex-wrap items-end gap-2">
+                            <textarea
+                              value={replyDrafts[item.id] || ""}
+                              onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                              rows={1}
+                              maxLength={4000}
+                              aria-label="Reply"
+                              placeholder="Reply… (they see it in My Tickets)"
+                              className="min-w-[220px] flex-1 resize-y rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-purple-300 focus:ring-4 focus:ring-purple-100"
+                            />
+                            <button
+                              type="button"
+                              disabled={busyId === item.id || !(replyDrafts[item.id] || "").trim()}
+                              onClick={() => void sendReply(item)}
+                              className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-purple-700 disabled:opacity-40"
+                            >
+                              Send
+                            </button>
+                            {item.ticketStatus === "open" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === item.id || !(replyDrafts[item.id] || "").trim()}
+                                  onClick={() => void sendReply(item, true)}
+                                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+                                >
+                                  Send &amp; close
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === item.id}
+                                  onClick={() => void setStatus(item, "closed")}
+                                  className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                                >
+                                  Close
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === item.id}
+                                onClick={() => void setStatus(item, "open")}
+                                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                              >
+                                Reopen
+                              </button>
+                            )}
+                          </div>
                         </>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() => void setStatus(item, "open")}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 disabled:opacity-40"
-                        >
-                          Reopen
-                        </button>
+                        <p className="text-xs text-gray-400">A good rating: no ticket.</p>
                       )}
                     </div>
-                  </div>
-                )}
-              </li>
-            ))}
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
 
         {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-3 text-sm">
-          <span className="text-gray-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-2 text-sm">
+          <span className="text-xs text-gray-500">
             {from}–{to} of {pagination.total}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
+              aria-label="Previous page"
               disabled={page <= 1 || loading}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40"
+              className="rounded-lg border border-gray-200 bg-white p-1.5 hover:bg-gray-50 disabled:opacity-40"
             >
-              <ChevronLeft className="w-4 h-4" /> Prev
+              <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-gray-600">
-              Page {pagination.page} of {pagination.totalPages}
+            <span className="text-xs text-gray-600">
+              {pagination.page} / {pagination.totalPages}
             </span>
             <button
               type="button"
+              aria-label="Next page"
               disabled={page >= pagination.totalPages || loading}
               onClick={() => setPage((p) => p + 1)}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40"
+              className="rounded-lg border border-gray-200 bg-white p-1.5 hover:bg-gray-50 disabled:opacity-40"
             >
-              Next <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>

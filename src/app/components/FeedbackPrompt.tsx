@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { CheckCircle2, ExternalLink, Loader2, Star, X } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Gift, Lightbulb, Loader2, Star, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useExtensionStore } from '../hooks/useExtensionStore';
 
-// "Rate us" popup: stars → pick what they love / what to improve → write a review.
+// "Rate us" popup: suggest a feature (skippable; opens a ticket, app/api/user/suggestions) → stars →
+// pick what they love / what to improve → write a review.
 // Opens from the sidebar button, and by itself once after the 10th application ("Later" waits 14 days).
 // 4-5 stars are then asked to also rate us on the Chrome Web Store (Edge Add-ons on Edge); 1-3 stars stay private.
 
@@ -15,7 +16,7 @@ const LOVE_TAGS = ['Auto Apply', 'Resume builder', 'HR Contacts', 'Cold emails',
 const IMPROVE_TAGS = ['Bugs / errors', 'Too slow', 'Job matches', 'Pricing', 'Missing feature', 'Confusing to use', 'Extension issues', 'Support'];
 const RATING_LABEL = ['', 'Very bad', 'Not good', 'Okay', 'Good', 'Excellent'];
 
-type Step = 'rating' | 'tags' | 'review' | 'done';
+type Step = 'idea' | 'rating' | 'tags' | 'review' | 'done';
 
 const snoozeKey = (userId: string) => `cp:feedback:snooze:${userId}`;
 
@@ -49,12 +50,17 @@ type Props = {
   autoPrompt?: boolean;
   /** The user's tickets (bad ratings and bug reports), for the My Tickets menu item. */
   onTickets?: (tickets: TicketCounts) => void;
+  /** Free and Pro: a useful idea earns Pro Connect days, so the idea screen says so. */
+  rewardIdeas?: boolean;
 };
 
-export default function FeedbackPrompt({ userId, page, extensionApplied, openSignal, autoPrompt = true, onTickets }: Props) {
+export default function FeedbackPrompt({ userId, page, extensionApplied, openSignal, autoPrompt = true, onTickets, rewardIdeas = false }: Props) {
   const [open, setOpen] = useState(false);
   const [trigger, setTrigger] = useState<'manual' | 'auto'>('manual');
-  const [step, setStep] = useState<Step>('rating');
+  const [step, setStep] = useState<Step>('idea');
+  const [ideaTitle, setIdeaTitle] = useState('');
+  const [ideaDetails, setIdeaDetails] = useState('');
+  const [ideaSent, setIdeaSent] = useState(false);
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
@@ -120,7 +126,10 @@ export default function FeedbackPrompt({ userId, page, extensionApplied, openSig
   }, [open, step]);
 
   function reset() {
-    setStep('rating');
+    setStep('idea');
+    setIdeaTitle('');
+    setIdeaDetails('');
+    setIdeaSent(false);
     setRating(0);
     setHover(0);
     setTags([]);
@@ -144,6 +153,30 @@ export default function FeedbackPrompt({ userId, page, extensionApplied, openSig
 
   function toggleTag(tag: string) {
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+  }
+
+  async function sendIdea() {
+    setSaving(true);
+    try {
+      const res = await fetch('/api/user/suggestions', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: ideaTitle.trim(), details: ideaDetails.trim(), page }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) throw new Error(body?.message || 'Could not send your idea');
+      // The idea is a ticket: the team replies in My Tickets.
+      ticketsRef.current = { ...ticketsRef.current, total: ticketsRef.current.total + 1, open: ticketsRef.current.open + 1 };
+      onTickets?.(ticketsRef.current);
+      setIdeaSent(true);
+      toast.success("Idea sent! We'll reply in My Tickets.");
+      setStep('rating');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not send your idea');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function submit() {
@@ -176,10 +209,10 @@ export default function FeedbackPrompt({ userId, page, extensionApplied, openSig
   const happy = rating >= 4;
   const shown = hover || rating;
   const tagOptions = happy ? LOVE_TAGS : IMPROVE_TAGS;
-  const stepIndex = step === 'rating' ? 0 : step === 'tags' ? 1 : 2;
+  const stepIndex = step === 'idea' ? 0 : step === 'rating' ? 1 : step === 'tags' ? 2 : 3;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3 sm:p-4">
+    <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center p-3 sm:p-4">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" onClick={close} aria-hidden="true" />
       <div
         role="dialog"
@@ -198,15 +231,78 @@ export default function FeedbackPrompt({ userId, page, extensionApplied, openSig
 
         {step !== 'done' && (
           <div className="flex gap-1.5 px-6 pt-5">
-            {[0, 1, 2].map((i) => (
+            {[0, 1, 2, 3].map((i) => (
               <span key={i} className={`h-1 flex-1 rounded-full ${i <= stepIndex ? 'gradient-primary' : 'bg-gray-100'}`} />
             ))}
           </div>
         )}
 
         <div className="px-6 pb-6 pt-4">
+          {step === 'idea' && (
+            <div>
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-100">
+                  <Lightbulb className="h-5 w-5 text-violet-600" />
+                </span>
+                <div>
+                  <h2 id="feedback-title" className="text-lg font-bold text-gray-900">Got an idea for us?</h2>
+                  <p className="text-sm text-gray-500">Tell us one feature that would help your job hunt.</p>
+                </div>
+              </div>
+              {rewardIdeas ? (
+                <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-2.5">
+                    <div className="font-bold text-violet-800">Useful idea</div>
+                    <div className="text-gray-600">7 days of Pro Connect free</div>
+                  </div>
+                  <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5">
+                    <div className="flex items-center gap-1 font-bold text-emerald-800">
+                      <Gift className="h-3.5 w-3.5" /> We build it
+                    </div>
+                    <div className="text-gray-600">1 month of Pro Connect free</div>
+                  </div>
+                </div>
+              ) : null}
+              <input
+                value={ideaTitle}
+                onChange={(e) => setIdeaTitle(e.target.value)}
+                maxLength={120}
+                aria-label="Your idea"
+                placeholder="e.g. Auto-apply only to jobs posted today"
+                className="mt-4 w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm outline-none placeholder:text-gray-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+              />
+              <textarea
+                value={ideaDetails}
+                onChange={(e) => setIdeaDetails(e.target.value)}
+                maxLength={1500}
+                rows={2}
+                aria-label="How would it help you"
+                placeholder="How would it help you? (optional)"
+                className="mt-2 w-full resize-none rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm outline-none placeholder:text-gray-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+              />
+              <div className="mt-4 flex items-center justify-between gap-2">
+                <button type="button" onClick={() => setStep('rating')} className="px-3 py-2 text-sm font-medium text-gray-500 hover:text-gray-800">
+                  Skip
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void sendIdea()}
+                  disabled={saving || ideaTitle.trim().length < 5}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-bold text-white gradient-primary shadow-xs hover:opacity-95 disabled:opacity-50"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  Send idea
+                </button>
+              </div>
+              {rewardIdeas ? <p className="mt-3 text-center text-[11px] text-gray-400">One reward per person every 3 months. We reply in My Tickets.</p> : null}
+            </div>
+          )}
+
           {step === 'rating' && (
             <div className="text-center">
+              {ideaSent ? (
+                <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">Thanks for your idea! One last thing:</p>
+              ) : null}
               <h2 id="feedback-title" className="text-lg font-bold text-gray-900">How is AutoApply CV for you?</h2>
               <p className="mt-1 text-sm text-gray-500">Your rating helps us make it better.</p>
               <div className="mt-5 flex justify-center gap-1.5" onMouseLeave={() => setHover(0)}>

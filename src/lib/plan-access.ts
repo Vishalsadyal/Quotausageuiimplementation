@@ -128,6 +128,29 @@ export async function grantRewardPlan(rewardId: string, now = new Date()) {
   return applied;
 }
 
+/**
+ * Give `plan` for `days` (e.g. a feature-suggestion reward). Same rules as a referral reward, but
+ * applied right away or not at all: "not_needed" when the user already has this plan or better
+ * permanently, or a higher timed plan.
+ */
+export async function grantPlanDays(userId: string, plan: UserPlan, days: number, now = new Date()) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true, planExpiresAt: true, planAfterExpiry: true } });
+  if (!user) throw new Error("User not found");
+  const currentRank = PLAN_RANK[user.plan];
+  const rank = PLAN_RANK[plan];
+  if (currentRank > rank || (currentRank === rank && !user.planExpiresAt)) {
+    return { status: "not_needed" as const, planExpiresAt: user.planExpiresAt };
+  }
+  // A lower paid plan that is still running (e.g. 30 days of Pro bought, 10 left): upgrade now and
+  // add the reward on top of its end date, so the user never loses days they paid for.
+  const paidTimeLeft = currentRank > 0 && currentRank < rank && user.planExpiresAt && user.planExpiresAt > now;
+  const period = paidTimeLeft
+    ? { planExpiresAt: new Date(user.planExpiresAt!.getTime() + days * DAY_MS), planAfterExpiry: user.planAfterExpiry }
+    : nextPeriod(user, plan, days, now);
+  await prisma.user.update({ where: { id: userId }, data: { ...planData(plan), ...period } });
+  return { status: "applied" as const, planExpiresAt: period.planExpiresAt };
+}
+
 /** Daily sweep so plans end even for users who don't open the app. */
 export async function expireDuePlans(now = new Date()) {
   const due = await prisma.user.findMany({
