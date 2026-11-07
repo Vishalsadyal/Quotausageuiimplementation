@@ -140,9 +140,16 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
   const hireBalance = user?.hireBalance ?? 0;
   // Signup bonus usable only for WhatsApp / email recruiter messages (shown next to the Hires).
   const outreachBonus = user?.outreachBonusHires ?? 0;
-  const freeLeft = user?.plan === 'free' ? Math.max(0, 3 - mergedDailyUsed) : 0;
+  const freeLeft = user?.plan === 'free' ? Math.max(0, dailyCap - mergedDailyUsed) : 0;
   const spendableNow = (user?.plan === 'pro' || user?.plan === 'connect') ? Number.MAX_SAFE_INTEGER : Math.max(0, hireBalance + freeLeft);
   const needsHires = spendableNow <= 0;
+  // Free users have no paid Hires, so "0 Hires" alone read as "you got nothing": show today's free applies too.
+  const isUnlimited = user?.plan === 'pro' || user?.plan === 'connect';
+  const creditLabel = isUnlimited
+    ? 'Unlimited'
+    : user?.plan === 'free'
+    ? `${dailyCap} free each day${hireBalance > 0 ? ` + ${hireBalance.toLocaleString()} Hires` : ''}`
+    : `${hireBalance.toLocaleString()} Hires`;
   const primaryTourId = onboardingComplete ? DASHBOARD_TOUR_JOBS_EXTENSION : DASHBOARD_TOUR_ONBOARDING_EXTENSION;
   const primaryTourRoute = onboardingComplete ? '/dashboard/jobs' : '/dashboard/onboarding';
 
@@ -410,13 +417,13 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
             <span>Rate us &amp; help us improve</span>
           </button>
           <div className="p-3 bg-white border border-purple-100 rounded-xl shadow-2xs space-y-2.5">
-            {/* Plan Badge & Balance */}
-            <div className="flex items-center justify-between">
+            {/* Plan badge */}
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Plan:</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Plan</span>
                 <span
                   className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md border tracking-wider ${
-                    (user?.plan === 'pro' || user?.plan === 'connect')
+                    isUnlimited
                       ? 'bg-purple-100 text-purple-800 border-purple-300'
                       : user?.plan === 'coach'
                       ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
@@ -426,21 +433,32 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                   {user?.plan || 'Free'}
                 </span>
               </div>
-              <span className="text-[11px] font-bold text-purple-700">
-                {(user?.plan === 'pro' || user?.plan === 'connect') ? 'Unlimited' : `${hireBalance.toLocaleString()} Hires`}
-              </span>
-              {outreachBonus > 0 && user?.plan !== 'pro' && user?.plan !== 'connect' && (
-                <span className="block text-[10px] font-semibold text-emerald-700">+ {outreachBonus} free recruiter messages</span>
-              )}
+              {!isUnlimited && hireBalance > 0 ? (
+                <span className="text-[11px] font-bold text-purple-700 whitespace-nowrap">{hireBalance.toLocaleString()} Hires</span>
+              ) : null}
             </div>
 
-            {/* Daily Usage */}
-            <div className="text-[10px] text-gray-500 flex justify-between items-center bg-gray-50/80 px-2 py-1 rounded-lg border border-gray-100">
-              <span>Today:</span>
-              <span className="font-semibold text-gray-800">
-                {(user?.plan === 'pro' || user?.plan === 'connect') ? `${mergedDailyUsed} (Unlimited)` : `${mergedDailyUsed} / ${dailyCap} free`}
-              </span>
-            </div>
+            {isUnlimited ? (
+              <div className="text-[10px] text-gray-500 flex justify-between items-center bg-gray-50/80 px-2 py-1 rounded-lg border border-gray-100">
+                <span>Applies today</span>
+                <span className="font-semibold text-gray-800">{mergedDailyUsed} · Unlimited</span>
+              </div>
+            ) : (
+              /* What a free user has right now: today's free applies and the signup recruiter messages. */
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-lg border border-purple-100 bg-purple-50/60 px-2 py-1.5">
+                  <div className="text-base font-extrabold leading-tight text-purple-700">
+                    {user?.plan === 'free' ? freeLeft : Math.max(0, dailyCap - mergedDailyUsed)}
+                    <span className="text-[10px] font-semibold text-purple-400">/{dailyCap}</span>
+                  </div>
+                  <div className="text-[10px] font-medium leading-tight text-gray-600">applies left today · {dailyCap} free each day</div>
+                </div>
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-2 py-1.5">
+                  <div className="text-base font-extrabold leading-tight text-emerald-700">{outreachBonus}</div>
+                  <div className="text-[10px] font-medium leading-tight text-gray-600">free recruiter messages</div>
+                </div>
+              </div>
+            )}
 
             {/* Upgrade or Manage Billing */}
             {user?.plan !== 'pro' && user?.plan !== 'coach' && user?.plan !== 'connect' ? (
@@ -538,10 +556,10 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                 >
                   <Zap className="w-3.5 h-3.5 text-purple-600 shrink-0" />
                   <span className="text-xs font-bold text-purple-700">
-                    {(user?.plan === 'pro' || user?.plan === 'connect') ? 'Unlimited' : `${hireBalance} Hires`}
+                    {creditLabel}
                   </span>
                   {outreachBonus > 0 && user?.plan !== 'pro' && user?.plan !== 'connect' && (
-                    <span title="Free WhatsApp / email messages to recruiters" className="hidden sm:inline text-[10px] font-bold text-emerald-700">+{outreachBonus} free msgs</span>
+                    <span title="Free WhatsApp / email messages to recruiters" className="text-[10px] font-bold text-emerald-700">+{outreachBonus} free msgs</span>
                   )}
                 </Link>
 

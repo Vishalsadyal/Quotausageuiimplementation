@@ -18,6 +18,8 @@ export async function GET() {
       dailyCap: summary.user.dailyHireCap,
       dailyRemaining: summary.dailyRemaining,
       spendable: summary.spendable,
+      // Signup bonus: free WhatsApp / email recruiter messages (not applies).
+      outreachBonus: summary.outreachBonus,
       dailyResetTime: summary.user.dailyHireResetTime.toISOString(),
     });
   } catch (error) {

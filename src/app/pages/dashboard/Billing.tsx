@@ -46,6 +46,7 @@ type WalletSummary = {
   dailyCap: number;
   dailyRemaining: number;
   spendable: number;
+  outreachBonus?: number;
   dailyResetTime: string;
 };
 
@@ -1102,6 +1103,9 @@ export default function Billing() {
             <span>{wallet?.hireBalance ?? 0}</span>
             <span className="text-xs font-normal text-gray-500">Hires</span>
           </div>
+          {(wallet?.outreachBonus ?? 0) > 0 && currentPlan !== "pro" && currentPlan !== "connect" ? (
+            <div className="text-[11px] font-semibold text-emerald-700">+ {wallet?.outreachBonus} free recruiter messages</div>
+          ) : null}
         </div>
         <div className="bg-white rounded-xl p-3.5 border border-gray-200/80 shadow-xs">
           <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Daily Applies Usage</div>

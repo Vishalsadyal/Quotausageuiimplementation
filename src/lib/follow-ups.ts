@@ -8,7 +8,7 @@ import { ONBOARDING_TOTAL_STEPS, onboardingStepLabel } from "src/lib/onboarding"
 // Each person's key says what the message is about; a new plan end date is a new key, so renewal
 // reminders come back every cycle while the others are sent once.
 
-export const FOLLOW_UP_REASONS = ["plan_ending", "plan_expired", "never_applied", "onboarding_stuck", "upgrade"] as const;
+export const FOLLOW_UP_REASONS = ["plan_ending", "plan_expired", "never_applied", "onboarding_stuck", "upgrade", "coach_upsell"] as const;
 export type FollowUpReason = (typeof FOLLOW_UP_REASONS)[number];
 
 export const FOLLOW_UP_LABELS: Record<FollowUpReason, { title: string; hint: string }> = {
@@ -17,6 +17,7 @@ export const FOLLOW_UP_LABELS: Record<FollowUpReason, { title: string; hint: str
   never_applied: { title: "Never applied", hint: "Finished onboarding 1-30 days ago, no applications yet" },
   onboarding_stuck: { title: "Onboarding left", hint: "Signed up or stopped in onboarding 2 h - 14 days ago" },
   upgrade: { title: "Ready to upgrade", hint: "Free users with 3+ applications" },
+  coach_upsell: { title: "Coach upsell", hint: "Pro / Pro Connect users with 10+ applications" },
 };
 
 export type FollowUpItem = {
@@ -132,6 +133,33 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
           ? `Hi ${firstName(u.name)}, you're on step ${step} of ${ONBOARDING_TOTAL_STEPS} of your AutoApply CV setup, only a couple of minutes left. Finish it and we'll start applying to jobs for you: ${site}/dashboard/onboarding`
           : `Hi ${firstName(u.name)}, thanks for signing up to AutoApply CV! Set up your profile in about 5 minutes and we'll start applying to jobs for you: ${site}/dashboard/onboarding`,
       };
+    });
+  }
+
+  if (reason === "coach_upsell") {
+    // Paid users already getting volume from auto-apply: offer 1-on-1 help to turn it into interviews.
+    const counts = await prisma.application.groupBy({
+      by: ["userId"],
+      where: { status: "submitted", user: { ...notAdmin, plan: { in: ["pro", "connect"] } } },
+      _count: { _all: true },
+      having: { userId: { _count: { gte: 10 } } },
+      orderBy: { _count: { userId: "desc" } },
+      take: 300,
+    });
+    const users = await prisma.user.findMany({ where: { id: { in: counts.map((c) => c.userId) } }, select: userSelect });
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return counts.flatMap((c) => {
+      const u = byId.get(c.userId);
+      if (!u) return [];
+      const n = c._count._all;
+      return [
+        {
+          user: u,
+          key: "coach_upsell",
+          detail: `${n} applications on ${PLAN_NAME[u.plan]}`,
+          message: `Hi ${firstName(u.name)}, you've applied to ${n} jobs with AutoApply CV ${PLAN_NAME[u.plan]} 🎉 Want more interview calls from those applications? Try Career Coach (₹1,849): a 1-on-1 review of your resume and LinkedIn, a mock interview prep session, and a dedicated job-hunt mentor, plus everything in Pro. Upgrade here: ${site}/dashboard/billing\n\nReply here if you'd like to talk to a coach first.`,
+        },
+      ];
     });
   }
 
