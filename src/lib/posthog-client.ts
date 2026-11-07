@@ -19,7 +19,8 @@ export type AppEvent =
   | "checkout_abandoned"
   | "auth_succeeded"
   | "onboarding_step_viewed"
-  | "onboarding_completed";
+  | "onboarding_completed"
+  | "onboarding_missing_fields_popup";
 
 export type AuthMethod = "password" | "otp" | "google" | "resume_upload";
 

@@ -9,6 +9,7 @@ import { extensionMissingReason } from "src/lib/extension-bridge-client";
 import { useExtensionStore } from "../../hooks/useExtensionStore";
 import { ExtensionBrowserNote } from "../../components/ExtensionBrowserNote";
 import { ChromeLogo } from "../../components/ChromeLogo";
+import { patchLocalOnboardingDraft } from "src/lib/onboarding-draft";
 import type { JobPreferences, MasterProfile, PendingQuestion, ScreeningAnswerType, ScreeningSource } from "./Onboarding";
 
 // One question per screen onboarding (25 screens in 8 sections). It edits the same profile / preferences
@@ -51,6 +52,10 @@ type Props = {
   onFinish: (plan?: PaidPlanChoice) => Promise<boolean>;
   /** New accounts must buy a plan: the last screen hides "Continue with Free". */
   requirePayment?: boolean;
+  /** Signed-in user, for this browser's copy of the onboarding draft. */
+  userId?: string;
+  /** Screen the user last saw (from the account or this browser): reopen there instead of screen 1. */
+  resumeStep?: number;
 };
 
 type PaidPlanChoice = "pro" | "connect" | "coach";
@@ -481,6 +486,8 @@ export default function OnboardingFlow(props: Props) {
     onReloadPage,
     onFinish,
     requirePayment = false,
+    userId = "",
+    resumeStep = 0,
   } = props;
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -488,7 +495,15 @@ export default function OnboardingFlow(props: Props) {
   const { logout } = useAuth();
   const urlStep = Number(searchParams.get("step"));
   // Coming from the home-page upload, the resume is already on file: open on what we read from it.
-  const [step, setStepState] = useState(() => (urlStep >= 1 && urlStep <= TOTAL_STEPS ? Math.floor(urlStep) : resumeFileName ? 2 : 1));
+  // URL first (a reload keeps ?step=), then where the user left off last time, then the start.
+  const [step, setStepState] = useState(() =>
+    urlStep >= 1 && urlStep <= TOTAL_STEPS ? Math.floor(urlStep)
+    : resumeStep >= 2 && resumeStep <= TOTAL_STEPS ? Math.floor(resumeStep)
+    : resumeFileName ? 2 : 1,
+  );
+  // Required answers still missing when the user hits Pay / Continue on the last screen: asked in a popup.
+  const [missingSteps, setMissingSteps] = useState<number[]>([]);
+  const popupFileRef = useRef<HTMLInputElement>(null);
   const [screeningIndex, setScreeningIndex] = useState(0);
   // 1 = moving forward, -1 = going back: the next screen slides in from that side.
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -680,7 +695,8 @@ export default function OnboardingFlow(props: Props) {
       total_steps: TOTAL_STEPS,
       direction: direction === 1 ? "forward" : "back",
     });
-    // Also saved on the account, so Admin > Users shows the step a user stopped at.
+    patchLocalOnboardingDraft(userId, { step });
+    // Also saved on the account, so Admin > Users shows the step a user stopped at (and to resume there).
     void fetch("/api/user/onboarding/step", {
       method: "POST",
       credentials: "include",
@@ -816,13 +832,18 @@ export default function OnboardingFlow(props: Props) {
     window.setTimeout(() => goTo(step + 1), 220);
   };
 
+  // The popup's button repeats whatever the user clicked: Pay, or Continue with Free.
+  const lastFinishFree = useRef(false);
   const finish = async (plan?: PaidPlanChoice) => {
-    const firstMissing = [1, 3, 4, 5, 6, 8, 9, 12].find((s) => stepIssue(s));
-    if (firstMissing) {
-      goTo(firstMissing);
-      setLocalError(stepIssue(firstMissing));
+    lastFinishFree.current = !plan;
+    const missing = [1, 3, 4, 5, 6, 8, 9, 12].filter((s) => stepIssue(s));
+    if (missing.length) {
+      // Ask for them here, in a popup, instead of sending the user back through the screens.
+      setMissingSteps((open) => (open.length ? Array.from(new Set([...open, ...missing])).sort((a, b) => a - b) : missing));
+      captureEvent("onboarding_missing_fields_popup", { steps: missing.join(","), plan: plan || "free" });
       return;
     }
+    setMissingSteps([]);
     setBusy(true);
     try {
       const ok = await onFinish(plan);
@@ -1573,6 +1594,161 @@ export default function OnboardingFlow(props: Props) {
           </div>
         </div>
       </div>
+
+      {missingSteps.length ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="missing-fields-title">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+            <div className="mb-1 flex items-start justify-between gap-3">
+              <h2 id="missing-fields-title" className="text-lg font-bold text-slate-900">A few details are missing</h2>
+              <button type="button" onClick={() => setMissingSteps([])} className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mb-4 text-sm text-slate-500">Fill these in and we&apos;ll continue with your plan right away.</p>
+            <div className="space-y-5">
+              {missingSteps.map((s) => {
+                const problem = stepIssue(s);
+                const heading = (label: string) => (
+                  <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                    {problem ? <AlertCircle className="h-4 w-4 text-amber-500" /> : <Check className="h-4 w-4 text-emerald-600" />}
+                    {label}
+                  </div>
+                );
+                let field: ReactNode = null;
+                if (s === 1) {
+                  field = (
+                    <>
+                      {heading("Your resume")}
+                      <input
+                        ref={popupFileRef}
+                        type="file"
+                        accept=".pdf,.docx,.txt"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (file) void onResumeUpload(file);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => popupFileRef.current?.click()}
+                        disabled={uploading}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-white px-4 py-4 text-sm font-semibold text-slate-900 hover:border-violet-500 hover:bg-violet-50 disabled:opacity-60"
+                      >
+                        {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4 text-violet-600" />}
+                        {uploading ? "Uploading…" : hasResume ? "Resume on file" : "Upload my resume"}
+                      </button>
+                    </>
+                  );
+                } else if (s === 3) {
+                  field = (
+                    <>
+                      {heading("Full name")}
+                      <TextField value={profile.fullName} onChange={(v) => setProfile((p) => ({ ...p, fullName: v }))} placeholder="e.g. Priya Sharma" />
+                    </>
+                  );
+                } else if (s === 4) {
+                  field = (
+                    <>
+                      {heading("Phone number")}
+                      <TextField type="tel" value={profile.phone} onChange={(v) => setProfile((p) => ({ ...p, phone: v }))} placeholder="+91 98765 43210" />
+                    </>
+                  );
+                } else if (s === 5) {
+                  field = (
+                    <>
+                      {heading("City")}
+                      <CityAutocomplete
+                        value={profile.city}
+                        onChange={(v) => setProfile((p) => ({ ...p, city: v }))}
+                        onPick={(place) => setProfile((p) => ({ ...p, city: place.city, state: place.state || p.state, country: place.country || p.country }))}
+                      />
+                    </>
+                  );
+                } else if (s === 6) {
+                  field = (
+                    <>
+                      {heading("Fix your links (or clear them)")}
+                      <div className="space-y-2">
+                        <TextField label="LinkedIn URL" value={profile.linkedinUrl} onChange={(v) => setProfile((p) => ({ ...p, linkedinUrl: v }))} placeholder="linkedin.com/in/your-name" error={isValidUrl(profile.linkedinUrl) ? "" : "Not a valid link"} />
+                        <TextField label="Portfolio / website" value={profile.portfolioUrl} onChange={(v) => setProfile((p) => ({ ...p, portfolioUrl: v }))} placeholder="yourportfolio.com" error={isValidUrl(profile.portfolioUrl) ? "" : "Not a valid link"} />
+                      </div>
+                    </>
+                  );
+                } else if (s === 8) {
+                  field = (
+                    <>
+                      {heading("Will you need visa sponsorship?")}
+                      <div className="grid grid-cols-2 gap-2">
+                        {["No", "Yes"].map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => setProfile((p) => ({ ...p, visaSponsorship: v }))}
+                            className={`rounded-2xl border-2 py-2.5 text-sm font-semibold ${profile.visaSponsorship === v ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-900 hover:border-violet-200"}`}
+                          >
+                            {v}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  );
+                } else if (s === 9) {
+                  field = (
+                    <>
+                      {heading("Years of experience")}
+                      <div className="grid grid-cols-5 gap-2">
+                        {EXPERIENCE_OPTIONS.map((o) => (
+                          <button
+                            key={o}
+                            type="button"
+                            onClick={() => {
+                              setProfile((p) => ({ ...p, yearsOfExperience: o }));
+                              setPreferences((p) => ({ ...p, yearsOfExperience: o }));
+                            }}
+                            className={`rounded-xl border-2 py-2 text-sm font-bold ${yearsValue === o ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-900 hover:border-violet-200"}`}
+                          >
+                            {o === "15" ? "15+" : o}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  );
+                } else if (s === 12) {
+                  field = (
+                    <>
+                      {heading("Job titles you're looking for")}
+                      <ChipInput
+                        values={preferences.searchTerms}
+                        onChange={(values) => {
+                          setPreferences((p) => ({ ...p, searchTerms: values }));
+                          setProfile((p) => ({ ...p, preferredJobTitles: values }));
+                        }}
+                        placeholder="Type a job title and press Enter"
+                      />
+                    </>
+                  );
+                }
+                return (
+                  <div key={s}>
+                    {field}
+                    {problem ? <p className="mt-1 text-xs font-medium text-amber-700">{problem}</p> : null}
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => void finish(lastFinishFree.current ? undefined : chosenPlan)}
+              disabled={busy || uploading || missingSteps.some((s) => stepIssue(s))}
+              className="mt-5 w-full rounded-full bg-violet-600 py-3.5 text-base font-semibold text-white shadow-md transition hover:bg-violet-700 disabled:bg-slate-300 disabled:text-slate-500"
+            >
+              {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : lastFinishFree.current ? "Save and continue" : continueLabel}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -32,6 +32,7 @@ import OnboardingFlow from "./OnboardingFlow";
 import { LoadingQuote } from "../../components/LoadingQuote";
 import { startPlanPurchase } from "src/lib/plan-checkout";
 import { mustPayToFinishOnboarding } from "src/lib/onboarding";
+import { clearLocalOnboardingDraft, patchLocalOnboardingDraft, readLocalOnboardingDraft } from "src/lib/onboarding-draft";
 
 type TabKey = "profile" | "preferences" | "screening";
 
@@ -77,6 +78,8 @@ type OnboardingProfileApi = {
     portfolioUrl?: string;
   };
   progress?: OnboardingProgressApi | null;
+  /** The flow screen (1-25) the user last saw. */
+  flowStep?: number | null;
 };
 
 type ExtensionStatus = {
@@ -843,6 +846,10 @@ export default function Onboarding() {
   const [message, setMessage] = useState("");
   const [draftStatus, setDraftStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [draftSavedAt, setDraftSavedAt] = useState("");
+  // Flow screen to reopen on (saved on the account and in this browser); 0 = start fresh.
+  const [resumeStep, setResumeStep] = useState(0);
+  // Set once onboarding is saved for good, so autosave doesn't write the cleared browser draft back.
+  const onboardingDoneRef = useRef(false);
   const [lastSyncAt, setLastSyncAt] = useState("");
   const [savingAnswerKey, setSavingAnswerKey] = useState("");
   const [checkingExtension, setCheckingExtension] = useState(false);
@@ -1415,6 +1422,58 @@ export default function Onboarding() {
         }
       }
 
+      // Answers not yet written as screening answers (they're saved at the very end) come back from
+      // this browser's copy first, then the account draft, so a reload never loses them.
+      const localDraft = readLocalOnboardingDraft(user?.id);
+      const lp = (localDraft?.profile || {}) as Partial<MasterProfile>;
+      const lpr = (localDraft?.preferences || {}) as Partial<JobPreferences>;
+      const sp = (savedProgress?.preferences || {}) as Record<string, unknown>;
+      const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+      const pick = (...vals: unknown[]) => vals.map(str).find(Boolean) || "";
+      const list = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : parseTags(str(v)));
+      const pickList = (...vals: unknown[]) => vals.map(list).find((l) => l.length) || [];
+      const hasAnswer = (...keys: string[]) => Boolean(readAnswer(...keys));
+
+      if (!nextProfile.fullName) nextProfile.fullName = pick(lp.fullName);
+      if (!nextProfile.phone) nextProfile.phone = pick(lp.phone);
+      if (!nextProfile.city) nextProfile.city = pick(lp.city);
+      if (!nextProfile.state) nextProfile.state = pick(lp.state);
+      if (!hasAnswer("country") && str(lp.country)) nextProfile.country = str(lp.country);
+      if (!nextProfile.linkedinUrl) nextProfile.linkedinUrl = pick(lp.linkedinUrl);
+      if (!nextProfile.portfolioUrl) nextProfile.portfolioUrl = pick(lp.portfolioUrl);
+      if (!nextProfile.workAuthorizationUS) nextProfile.workAuthorizationUS = pick(lp.workAuthorizationUS, sp.usCitizenship);
+      if (!hasAnswer("visa_sponsorship_required", LEGACY_PREFERENCE_KEYS.requireVisa)) {
+        nextProfile.visaSponsorship = pick(lp.visaSponsorship, sp.requireVisa, nextProfile.visaSponsorship);
+      }
+      if (!nextProfile.yearsOfExperience) nextProfile.yearsOfExperience = pick(lp.yearsOfExperience, lpr.yearsOfExperience, sp.yearsOfExperienceAnswer);
+      if (!nextPreferences.yearsOfExperience) nextPreferences.yearsOfExperience = pick(lpr.yearsOfExperience, nextProfile.yearsOfExperience);
+      if (!nextProfile.educationLevel) nextProfile.educationLevel = pick(lp.educationLevel, sp.educationLevel);
+      if (!hasAnswer("english_proficiency")) nextProfile.englishProficiency = pick(lp.englishProficiency, sp.englishProficiency, nextProfile.englishProficiency);
+      if (!nextPreferences.searchTerms.length) nextPreferences.searchTerms = pickList(lpr.searchTerms, lp.preferredJobTitles, sp.searchTerms);
+      if (!nextProfile.preferredJobTitles.length) nextProfile.preferredJobTitles = nextPreferences.searchTerms;
+      if (!nextPreferences.searchLocations.length) nextPreferences.searchLocations = stripNonLocations(pickList(lpr.searchLocations, sp.searchLocations, sp.searchLocation));
+      if (!hasAnswer("work_mode_preference", "cp_pref_work_mode")) {
+        const mode = pick(lpr.workMode, sp.workMode);
+        if (mode) {
+          nextPreferences.workMode = mode;
+          nextProfile.workModePreference = mode;
+        }
+      }
+      if (!parsedJobTypes.length) {
+        const types = pickList(lpr.jobTypes, sp.jobTypes);
+        if (types.length) nextPreferences.jobTypes = types;
+      }
+      if (!nextPreferences.salaryMin) nextPreferences.salaryMin = pick(lpr.salaryMin, sp.salaryMin);
+      if (!nextPreferences.salaryMax) nextPreferences.salaryMax = pick(lpr.salaryMax, sp.salaryMax, sp.desiredSalary);
+      if (!hasAnswer("cp_pref_preferred_countries")) {
+        const countries = pickList(lpr.preferredCountries, sp.preferredCountries);
+        if (countries.length) nextPreferences.preferredCountries = countries;
+      }
+      if (!nextPreferences.excludedCompanies.length) nextPreferences.excludedCompanies = pickList(lpr.excludedCompanies, sp.excludedCompanies);
+
+      const savedFlowStep = Number(profileApi?.flowStep) || Number(localDraft?.step) || 0;
+      setResumeStep(savedFlowStep >= 1 && savedFlowStep <= 25 ? Math.floor(savedFlowStep) : 0);
+
       setProfile(nextProfile);
       setPreferences(nextPreferences);
       setScreeningRows(customRows.sort((a, b) => a.questionLabel.localeCompare(b.questionLabel)));
@@ -1511,6 +1570,15 @@ export default function Onboarding() {
         usCitizenship: profile.workAuthorizationUS,
         desiredSalary: preferences.salaryMax,
         confidenceLevel: preferences.confidenceLevel,
+        searchLocations: stringifyTags(preferences.searchLocations),
+        workMode: preferences.workMode,
+        jobTypes: stringifyTags(preferences.jobTypes),
+        salaryMin: preferences.salaryMin,
+        salaryMax: preferences.salaryMax,
+        preferredCountries: stringifyTags(preferences.preferredCountries),
+        excludedCompanies: stringifyTags(preferences.excludedCompanies),
+        educationLevel: profile.educationLevel,
+        englishProficiency: profile.englishProficiency,
       },
       screeningRows: screeningRowsForDraft,
     };
@@ -1530,7 +1598,9 @@ export default function Onboarding() {
   };
 
   useEffect(() => {
-    if (!loadedRef.current || loading || saving) return;
+    if (!loadedRef.current || loading || saving || onboardingDoneRef.current) return;
+    // Instant copy in this browser (the account draft below is debounced and can fail offline).
+    patchLocalOnboardingDraft(user?.id, { profile: profile as unknown as Record<string, unknown>, preferences: preferences as unknown as Record<string, unknown> });
 
     if (autosaveTimerRef.current) {
       window.clearTimeout(autosaveTimerRef.current);
@@ -2677,6 +2747,8 @@ export default function Onboarding() {
           window.location.reload();
         }}
         requirePayment={paymentRequired}
+        userId={user?.id || ""}
+        resumeStep={resumeStep}
         onFinish={async (plan) => {
           if (!plan && paymentRequired) return false;
           // Pay first, right here: finishing onboarding first would redirect away from this screen.
@@ -2694,7 +2766,11 @@ export default function Onboarding() {
           }
           await saveDraft();
           const ok = await persistAll({ redirectToDashboard: false });
-          if (ok) navigate("/dashboard/jobs");
+          if (ok) {
+            onboardingDoneRef.current = true;
+            clearLocalOnboardingDraft(user?.id);
+            navigate("/dashboard/jobs");
+          }
           return ok;
         }}
       />

@@ -38,6 +38,8 @@ const onboardingDraftSchema = z.object({
       preferredCountries: z.string().max(800).optional(),
       excludedCompanies: z.string().max(1600).optional(),
       excludedKeywords: z.string().max(1600).optional(),
+      educationLevel: z.string().max(100).optional(),
+      englishProficiency: z.string().max(100).optional(),
     })
     .partial()
     .optional(),
@@ -93,7 +95,10 @@ export async function GET() {
       }
     : null;
 
-  return ok("Onboarding profile fetched", { user: toClientUser(user), progress });
+  // The one-question-per-screen flow (1-25) the user last saw, so a reload or a later visit resumes there.
+  const flowStep = typeof user.onboardingStep === "number" ? user.onboardingStep : null;
+
+  return ok("Onboarding profile fetched", { user: toClientUser(user), progress, flowStep });
 }
 
 export async function PATCH(req: NextRequest) {
