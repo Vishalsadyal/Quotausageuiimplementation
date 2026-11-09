@@ -7,7 +7,7 @@ import { getRazorpayClient } from "src/lib/billing";
 import { prisma } from "src/lib/prisma";
 import { getRazorpayKeyId } from "src/lib/payment-mode";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
-import { planAmountPaise } from "src/lib/plans";
+import { planAmountPaise, planYearlyPaise } from "src/lib/plans";
 import { DiscountValidationError, evaluateDiscountForOrder, planDiscountContext } from "src/lib/discounts";
 
 /**
@@ -44,7 +44,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const baseRupees = Math.round(planAmountPaise(body.plan) / 100);
+    const yearly = body.cycle === "yearly";
+    if (yearly && body.discountCode) return fail("Coupons work on monthly plans. The yearly price already has 2 months free.", 400, "COUPON_MONTHLY_ONLY");
+    const listPaise = yearly ? planYearlyPaise(body.plan) : planAmountPaise(body.plan);
+    const baseRupees = Math.round(listPaise / 100);
     const applied = body.discountCode
       ? await evaluateDiscountForOrder({
           codeInput: body.discountCode,
@@ -53,18 +56,19 @@ export async function POST(req: NextRequest) {
           baseRupees,
         })
       : null;
-    const amount = applied ? applied.finalRupees * 100 : planAmountPaise(body.plan);
+    const amount = applied ? applied.finalRupees * 100 : listPaise;
     const razorpay = await getRazorpayClient();
 
     const order = await razorpay.orders.create({
       amount,
       currency: "INR",
-      receipt: `cp_${body.plan}_${Date.now()}`,
+      receipt: `cp_${body.plan}${yearly ? "_y" : ""}_${Date.now()}`,
       notes: {
         userId: authResult.auth.user.id,
         userEmail: authResult.auth.user.email,
         plan: body.plan,
         mode: "one_time",
+        cycle: body.cycle,
         baseRupees: String(baseRupees),
         ...(applied
           ? {
@@ -82,6 +86,7 @@ export async function POST(req: NextRequest) {
       amount: order.amount,
       currency: order.currency,
       plan: body.plan,
+      cycle: body.cycle,
       baseRupees,
       finalRupees: Math.round(Number(order.amount) / 100),
       discountCode: applied?.code || null,

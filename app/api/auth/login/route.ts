@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "src/lib/prisma";
 import { fail, handleApiError } from "src/lib/api";
 import { createSessionAndTokens, setAuthCookies, toClientUser } from "src/lib/auth";
+import { ownsTeam } from "src/lib/team-core";
 import { loginSchema } from "src/lib/schemas";
 import { ensureHireWindow } from "src/lib/hires";
 import { writeAuditLog } from "src/lib/audit";
@@ -49,7 +50,8 @@ export async function POST(req: NextRequest) {
       targetId: quotaAwareUser.id,
     });
 
-    const clientUser = toClientUser(quotaAwareUser);
+    // Agency owners: the app opens their team dashboard (/team) instead of the candidate dashboard.
+    const clientUser = { ...toClientUser(quotaAwareUser), ownsTeam: quotaAwareUser.role === "user" ? await ownsTeam(quotaAwareUser.id) : false };
     return NextResponse.json({
       success: true,
       message: "Login successful",

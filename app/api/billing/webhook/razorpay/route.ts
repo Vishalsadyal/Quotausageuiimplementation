@@ -6,6 +6,8 @@ import { verifyRazorpayWebhook } from "src/lib/billing";
 import { recordSubscriptionCharge } from "src/lib/subscriptions";
 import { isPaidPlan } from "src/lib/plans";
 import { activateAgencyPayment } from "src/lib/agency";
+import { activateTeamPurchase, isTeamPlanKey, TEAM_PLANS, teamPlanPaise } from "src/lib/team-plans";
+import { autoRenewingOwners, recordAutoRenewEnded, recordAutoRenewStarted } from "src/lib/team-autorenew";
 
 function toPlan(value: string | undefined) {
   return isPaidPlan(value) ? value : "free";
@@ -53,7 +55,51 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Team plan bought on the website: the checkout page normally activates it (/api/billing/team-order/verify);
+    // this is the backup when the browser closed first. Needs the "order.paid" event on the Razorpay webhook.
+    const orderEntity = payload.payload?.order?.entity;
+    const orderPayment = payload.payload?.payment?.entity;
+    if (eventType === "order.paid" && orderEntity?.notes?.mode === "team" && isTeamPlanKey(orderEntity.notes.teamPlan) && orderEntity.notes.userId && orderPayment?.id) {
+      const teamPlan = orderEntity.notes.teamPlan;
+      const teamCycle = orderEntity.notes.cycle === "yearly" ? "yearly" : "monthly";
+      if (Number(orderPayment.amount) === teamPlanPaise(teamPlan, teamCycle)) {
+        await activateTeamPurchase({
+          userId: String(orderEntity.notes.userId),
+          plan: teamPlan,
+          paymentId: String(orderPayment.id),
+          orderId: String(orderEntity.id),
+          amountPaise: Number(orderPayment.amount),
+          agencyName: orderEntity.notes.agencyName ? String(orderEntity.notes.agencyName) : undefined,
+          source: "webhook",
+          cycle: teamCycle,
+        });
+      }
+    }
+
     const subscriptionEntity = payload.payload?.subscription?.entity;
+    // Agency team auto-renew (Team 50 / 150 monthly): each charge adds 30 days; cancel / halt / complete ends it.
+    if (subscriptionEntity?.notes?.mode === "team_sub") {
+      const subId = String(subscriptionEntity.id || "");
+      const owner = String(subscriptionEntity.notes.userId || "");
+      const teamPlan = subscriptionEntity.notes.teamPlan;
+      const pay = payload.payload?.payment?.entity;
+      if (eventType === "subscription.charged" && owner && pay?.id && isTeamPlanKey(teamPlan) && Number(pay.amount) === teamPlanPaise(teamPlan, "monthly")) {
+        await activateTeamPurchase({
+          userId: owner,
+          plan: teamPlan,
+          paymentId: String(pay.id),
+          orderId: subId,
+          amountPaise: Number(pay.amount),
+          agencyName: subscriptionEntity.notes.agencyName ? String(subscriptionEntity.notes.agencyName) : undefined,
+          source: "webhook",
+        });
+        if ((await autoRenewingOwners([owner])).get(owner)?.subscriptionId !== subId) await recordAutoRenewStarted(owner, subId, teamPlan);
+      } else if (owner && ["subscription.cancelled", "subscription.halted", "subscription.completed"].includes(eventType)) {
+        if ((await autoRenewingOwners([owner])).get(owner)?.subscriptionId === subId) await recordAutoRenewEnded(owner, subId, eventType.replace("subscription.", ""));
+      }
+      await prisma.paymentEvent.update({ where: { eventId }, data: { processedAt: new Date() } });
+      return ok("Webhook processed", { eventId, eventType });
+    }
     const providerSubscriptionId = subscriptionEntity?.id as string | undefined;
     const userId = subscriptionEntity?.notes?.userId as string | undefined;
     const plan = toPlan(subscriptionEntity?.notes?.plan as string | undefined);

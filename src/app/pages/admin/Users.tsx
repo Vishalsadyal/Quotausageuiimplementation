@@ -30,6 +30,9 @@ type AdminUser = {
   online: boolean;
   lastDevice: string | null;
   activeSessions: number;
+  applications?: { submitted: number; skipped: number; failed: number };
+  /** Candidate in an agency team (their Pro can come from that team). */
+  candidateOfTeam?: { id: string; name: string; free: boolean; status: string } | null;
 };
 
 type UsersSummary = { total: number; onlineNow: number; activeToday: number; onboardingDone: number; onboardingInProgress: number };
@@ -45,12 +48,35 @@ type UserSession = {
   viewedByAdmin: boolean;
 };
 
+// Team dashboard (/team) of an agency owner, from /api/admin/teams.
+type OwnerTeam = {
+  id: string;
+  name: string;
+  owner: { id: string };
+  candidateLimit: number;
+  candidates: number;
+  status: "active" | "paused";
+  active: boolean;
+  planExpiresAt: string | null;
+};
+
+// Team plans sold to agencies (candidates allowed and monthly price). Any other size can be typed in.
+const TEAM_PLANS = [
+  { key: "team50", label: "Team 50", candidates: 50, price: "₹5,000/month" },
+  { key: "team150", label: "Team 150", candidates: 150, price: "₹13,500/month" },
+  { key: "team300", label: "Team 300", candidates: 300, price: "₹24,000/month" },
+] as const;
+
+type TeamForm = { name: string; candidateLimit: string; days: string; status: "active" | "paused"; extendDays: number };
+const EMPTY_TEAM_FORM: TeamForm = { name: "", candidateLimit: "50", days: "30", status: "active", extendDays: 0 };
+
 type EditUserForm = {
   name: string;
   email: string;
   phone: string;
   // "tester" = a user with tester mode in the extension (saved as role user + isTester).
-  role: AdminUser["role"] | "tester";
+  // "agency" = a normal user who owns a team dashboard (Team table), for agencies with many candidates.
+  role: AdminUser["role"] | "tester" | "agency";
   plan: AdminUser["plan"];
   quotaTotal: string;
   quotaUsed: string;
@@ -154,6 +180,21 @@ export default function Users() {
     dailyHireCap: "3",
     dailyHireUsed: "0",
   });
+  const [teamsByOwner, setTeamsByOwner] = useState<Record<string, OwnerTeam>>({});
+  const [teamForm, setTeamForm] = useState<TeamForm>(EMPTY_TEAM_FORM);
+
+  const loadTeams = async () => {
+    try {
+      const res = await fetch("/api/admin/teams", { credentials: "include" });
+      const data = await res.json();
+      if (!res.ok || !data?.success) return;
+      const map: Record<string, OwnerTeam> = {};
+      for (const t of (data.data?.teams || []) as OwnerTeam[]) map[t.owner.id] = t;
+      setTeamsByOwner(map);
+    } catch {
+      // the Agency badge is extra; the user list still works without it
+    }
+  };
 
   const loadUsers = async () => {
     try {
@@ -170,6 +211,7 @@ export default function Users() {
       setSummary(data?.data?.summary || null);
       setTotalPages(Math.max(1, data?.data?.pagination?.totalPages || 1));
       setTotalMatching(data?.data?.pagination?.total || 0);
+      void loadTeams();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to fetch users");
     } finally {
@@ -251,11 +293,17 @@ export default function Users() {
 
   const openEditUser = (user: AdminUser) => {
     setEditingUser(user);
+    const team = teamsByOwner[user.id];
+    setTeamForm(
+      team
+        ? { name: team.name, candidateLimit: String(team.candidateLimit), days: "30", status: team.status, extendDays: 0 }
+        : { ...EMPTY_TEAM_FORM, name: String(user.name || "") },
+    );
     setEditForm({
       name: String(user.name || ""),
       email: String(user.email || ""),
       phone: String(user.phone || ""),
-      role: user.isTester && user.role !== "admin" ? "tester" : user.role,
+      role: user.isTester && user.role !== "admin" ? "tester" : team && user.role !== "admin" ? "agency" : user.role,
       plan: user.plan,
       quotaTotal: String(user.quotaTotal ?? 0),
       quotaUsed: String(user.quotaUsed ?? 0),
@@ -307,6 +355,27 @@ export default function Users() {
       setError("Daily used must be between 0 and daily cap");
       return;
     }
+    const existingTeam = teamsByOwner[editingUser.id];
+    const candidateLimit = Number(teamForm.candidateLimit);
+    const teamDays = Number(teamForm.days);
+    if (editForm.role === "agency") {
+      if (!teamForm.name.trim()) {
+        setError("Team / agency name is required");
+        return;
+      }
+      if (!Number.isInteger(candidateLimit) || candidateLimit < 1) {
+        setError("Candidates allowed must be 1 or more");
+        return;
+      }
+      if (existingTeam && candidateLimit < existingTeam.candidates) {
+        setError(`This team already has ${existingTeam.candidates} candidates, so the limit can't be lower`);
+        return;
+      }
+      if (!existingTeam && (!Number.isInteger(teamDays) || teamDays < 1)) {
+        setError("Plan length must be at least 1 day");
+        return;
+      }
+    }
 
     try {
       setSavingUserId(editingUser.id);
@@ -319,7 +388,8 @@ export default function Users() {
           name,
           email,
           phone: editForm.phone.trim() || undefined,
-          role: editForm.role,
+          // An agency owner is a normal user account; the team is saved below.
+          role: editForm.role === "agency" ? "user" : editForm.role,
           plan: editForm.plan,
           quotaTotal: Math.floor(quotaTotal),
           quotaUsed: Math.floor(quotaUsed),
@@ -330,6 +400,28 @@ export default function Users() {
       });
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || "Failed to update user");
+
+      // Agency team: create it or save its plan. Switching away from Agency pauses the team (nothing is deleted).
+      const teamCall = async (url: string, method: string, body: Record<string, unknown>) => {
+        const teamRes = await fetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const teamData = await teamRes.json().catch(() => null);
+        if (!teamRes.ok || !teamData?.success) throw new Error(`User saved, but the team was not: ${teamData?.message || "request failed"}`);
+      };
+      if (editForm.role === "agency") {
+        if (existingTeam) {
+          await teamCall(`/api/admin/teams/${existingTeam.id}`, "PATCH", {
+            name: teamForm.name.trim(),
+            candidateLimit,
+            status: teamForm.status,
+            ...(teamForm.extendDays > 0 ? { extendDays: teamForm.extendDays } : {}),
+          });
+        } else {
+          await teamCall("/api/admin/teams", "POST", { ownerEmail: email, name: teamForm.name.trim(), candidateLimit, days: teamDays });
+        }
+      } else if (existingTeam && existingTeam.status === "active") {
+        await teamCall(`/api/admin/teams/${existingTeam.id}`, "PATCH", { status: "paused" });
+      }
+      void loadTeams();
 
       const updated = data?.data?.user as AdminUser | undefined;
       if (updated) {
@@ -450,7 +542,7 @@ export default function Users() {
                 <th className="px-4 py-3 text-left font-semibold">Onboarding</th>
                 <th className="px-4 py-3 text-left font-semibold">Register method</th>
                 <th className="px-4 py-3 text-left font-semibold">Plan</th>
-                <th className="px-4 py-3 text-left font-semibold">Hires</th>
+                <th className="px-4 py-3 text-left font-semibold">Hires · Applications</th>
                 <th className="px-4 py-3 text-left font-semibold">Created</th>
                 <th className="px-4 py-3 text-left font-semibold">Actions</th>
               </tr>
@@ -477,6 +569,16 @@ export default function Users() {
                             {u.isTester && u.role !== "admin" ? (
                               <span className="rounded-md border border-amber-200 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
                                 Tester
+                              </span>
+                            ) : null}
+                            {teamsByOwner[u.id] ? (
+                              <span
+                                title={`${teamsByOwner[u.id].name}: ${teamsByOwner[u.id].candidates}/${teamsByOwner[u.id].candidateLimit} candidates`}
+                                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  teamsByOwner[u.id].active ? "border-emerald-200 bg-emerald-100 text-emerald-800" : "border-gray-200 bg-gray-100 text-gray-600"
+                                }`}
+                              >
+                                Agency
                               </span>
                             ) : null}
                           </div>
@@ -542,10 +644,31 @@ export default function Users() {
                       <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold uppercase ${planBadgeClass[u.plan]}`}>
                         {u.plan}
                       </span>
+                      {u.candidateOfTeam ? (
+                        <a
+                          href={`/admin/teams/${u.candidateOfTeam.id}`}
+                          title="Candidate managed by this agency team"
+                          className="mt-1 block max-w-[150px] truncate text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          {u.plan === 'pro' && !u.candidateOfTeam.free ? 'Team Pro' : 'Team'} · {u.candidateOfTeam.name}
+                        </a>
+                      ) : null}
+                      {teamsByOwner[u.id] ? (
+                        <a href={`/admin/teams/${teamsByOwner[u.id].id}`} className="mt-1 block max-w-[150px] truncate text-[11px] font-semibold text-emerald-700 hover:underline">
+                          Owns · {teamsByOwner[u.id].name}
+                        </a>
+                      ) : null}
                     </td>
                     <td className="px-4 py-4">
                       <div className="font-semibold text-gray-900">{u.hireBalance} available</div>
                       <div className="text-xs text-gray-500">spent {u.hireSpent} | purchased {u.hirePurchased}</div>
+                      {u.applications ? (
+                        <div className="mt-1 flex flex-wrap gap-1 text-[11px] font-semibold">
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700" title="Applied">✓ {u.applications.submitted}</span>
+                          <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600" title="Skipped">↷ {u.applications.skipped}</span>
+                          <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700" title="Failed">✕ {u.applications.failed}</span>
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-4">
                       <div className="font-medium text-gray-800">{new Date(u.createdAt).toLocaleDateString()}</div>
@@ -682,7 +805,7 @@ export default function Users() {
 
       {editingUser ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
-          <div className="w-full max-w-3xl rounded-2xl border border-gray-200 bg-white shadow-2xl">
+          <div className="w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
               <div>
                 <h2 className="text-xl font-bold text-gray-900">Edit User</h2>
@@ -737,6 +860,7 @@ export default function Users() {
                 >
                   <option value="user">User</option>
                   <option value="tester">Tester</option>
+                  <option value="agency">Agency (team owner)</option>
                   <option value="admin">Admin</option>
                 </select>
                 {editForm.role === "tester" ? (
@@ -744,22 +868,45 @@ export default function Users() {
                     Tester mode in the extension on LinkedIn, Naukri and Indeed: streak, step log and failure reports (Admin &gt; Test reports). Applies don't use Hires.
                   </div>
                 ) : null}
+                {editForm.role === "agency" ? (
+                  <div className="mt-1 text-xs text-gray-500">
+                    Opens the team dashboard at /team, where they add and manage many candidates. Set the team plan below.
+                  </div>
+                ) : null}
+                {editForm.role !== "agency" && teamsByOwner[editingUser.id]?.status === "active" ? (
+                  <div className="mt-1 text-xs text-amber-700">Saving pauses their team dashboard. Their candidates are kept.</div>
+                ) : null}
               </label>
 
               <label className="text-sm text-gray-700">
                 <div className="mb-1 font-semibold">Plan</div>
                 <select
-                  value={editForm.plan}
-                  onChange={(e) =>
-                    setEditForm((prev) => ({ ...prev, plan: e.target.value as AdminUser["plan"] }))
-                  }
+                  id="edit-user-plan"
+                  // "Agency team plan" switches the account to an agency owner (same as Role > Agency); the team
+                  // plan (Team 50 / 150 / 300) is chosen in the panel below. Their own plan is kept as it is.
+                  value={editForm.role === "agency" ? "agency" : editForm.plan}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setEditForm((prev) =>
+                      value === "agency"
+                        ? { ...prev, role: "agency" }
+                        : { ...prev, plan: value as AdminUser["plan"], role: prev.role === "agency" ? "user" : prev.role },
+                    );
+                  }}
                   className="w-full rounded-lg border border-gray-200 px-3 py-2 outline-none focus:border-indigo-400"
                 >
                   <option value="free">Free</option>
                   <option value="pro">Pro</option>
                   <option value="coach">Coach</option>
                   <option value="connect">Pro Connect</option>
+                  <option value="agency">Agency team plan (Team 50 / 150 / 300)</option>
                 </select>
+                {editForm.role === "agency" ? (
+                  <div className="mt-1 text-xs text-gray-500">
+                    Agency owner. Pick the team plan below. Their own plan stays{" "}
+                    {{ free: "Free", pro: "Pro", coach: "Coach", connect: "Pro Connect" }[editForm.plan]}.
+                  </div>
+                ) : null}
               </label>
 
               <label className="text-sm text-gray-700">
@@ -805,6 +952,100 @@ export default function Users() {
                   className="w-full rounded-lg border border-gray-200 px-3 py-2 outline-none focus:border-indigo-400"
                 />
               </label>
+
+              {editForm.role === "agency" ? (
+                <div className="md:col-span-2 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-gray-900">Agency team plan</div>
+                    {teamsByOwner[editingUser.id] ? (
+                      <div className="text-xs text-gray-600">
+                        {teamsByOwner[editingUser.id].candidates} candidates added · plan until{" "}
+                        {teamsByOwner[editingUser.id].planExpiresAt
+                          ? new Date(teamsByOwner[editingUser.id].planExpiresAt as string).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                          : "no end date"}
+                        {teamForm.extendDays > 0 ? ` (+${teamForm.extendDays} days on save)` : ""}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-gray-600">New team: created when you save</div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {TEAM_PLANS.map((plan) => (
+                      <button
+                        key={plan.key}
+                        type="button"
+                        onClick={() => setTeamForm((f) => ({ ...f, candidateLimit: String(plan.candidates) }))}
+                        className={`rounded-lg border px-3 py-2 text-left text-xs ${
+                          Number(teamForm.candidateLimit) === plan.candidates
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
+                        }`}
+                      >
+                        <div className="font-semibold">{plan.label}</div>
+                        <div className="opacity-80">{plan.price}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <label className="text-sm text-gray-700">
+                      <div className="mb-1 font-semibold">Team / agency name</div>
+                      <input
+                        id="edit-team-name"
+                        value={teamForm.name}
+                        onChange={(e) => setTeamForm((f) => ({ ...f, name: e.target.value }))}
+                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 outline-none focus:border-indigo-400"
+                      />
+                    </label>
+                    <label className="text-sm text-gray-700">
+                      <div className="mb-1 font-semibold">Candidates allowed</div>
+                      <input
+                        id="edit-team-limit"
+                        type="number"
+                        min={1}
+                        value={teamForm.candidateLimit}
+                        onChange={(e) => setTeamForm((f) => ({ ...f, candidateLimit: e.target.value }))}
+                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 outline-none focus:border-indigo-400"
+                      />
+                    </label>
+                    {teamsByOwner[editingUser.id] ? (
+                      <div className="text-sm text-gray-700">
+                        <div className="mb-1 font-semibold">Plan period</div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setTeamForm((f) => ({ ...f, extendDays: f.extendDays + 30 }))}
+                            className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-gray-50"
+                          >
+                            +30 days
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTeamForm((f) => ({ ...f, status: f.status === "active" ? "paused" : "active" }))}
+                            className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                              teamForm.status === "active" ? "border-gray-200 bg-white hover:bg-gray-50" : "border-amber-300 bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {teamForm.status === "active" ? "Pause team" : "Paused (click to resume)"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="text-sm text-gray-700">
+                        <div className="mb-1 font-semibold">Plan length (days)</div>
+                        <input
+                          id="edit-team-days"
+                          type="number"
+                          min={1}
+                          value={teamForm.days}
+                          onChange={(e) => setTeamForm((f) => ({ ...f, days: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 outline-none focus:border-indigo-400"
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-500">Take the payment first (Razorpay link or UPI), then save. More team details in Admin &gt; Teams.</p>
+                </div>
+              ) : null}
 
               <label className="text-sm text-gray-700 md:col-span-2">
                 <div className="mb-1 font-semibold">Daily Hire Used</div>

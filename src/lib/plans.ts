@@ -1,4 +1,4 @@
-// Plans in one place. "connect" (Pro Connect, ₹500/month) is Pro plus HR Contacts (20 matched
+// Plans in one place. "connect" (Pro Connect, ₹499/month) is Pro plus HR Contacts (20 matched
 // recruiter contacts a day, emailed daily, with free outreach to them), Interview Call AI and the
 // Upwork Proposal Copilot.
 export type UserPlanName = "free" | "pro" | "coach" | "connect";
@@ -17,7 +17,15 @@ export const PLAN_LABEL: Record<UserPlanName, string> = {
 export function planAmountPaise(plan: PaidPlan) {
   if (plan === "pro") return Number(process.env.PLAN_PRO_PAISE || 9900);
   if (plan === "coach") return Number(process.env.PLAN_COACH_PAISE || 184900);
-  return Number(process.env.PLAN_CONNECT_PAISE || 50000);
+  return Number(process.env.PLAN_CONNECT_PAISE || 49900);
+}
+
+/** Yearly = one payment for 365 days at 10 months' price (2 months free). Plans and team plans alike. */
+export const YEARLY_MONTHS_CHARGED = 10;
+export const YEAR_DAYS = 365;
+export type BillingCycle = "monthly" | "yearly";
+export function planYearlyPaise(plan: PaidPlan) {
+  return planAmountPaise(plan) * YEARLY_MONTHS_CHARGED;
 }
 
 /** Env var holding the Razorpay subscription plan id. */

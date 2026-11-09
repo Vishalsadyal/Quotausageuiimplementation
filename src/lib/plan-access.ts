@@ -75,15 +75,15 @@ function nextPeriod(
   return { planExpiresAt: new Date(start + days * DAY_MS), planAfterExpiry: keepAfter && keepAfter !== plan ? keepAfter : null };
 }
 
-/** After a verified payment: the plan for PLAN_PERIOD_DAYS (extends an active period of the same plan). */
-export async function activatePurchasedPlan(db: Db, userId: string, plan: UserPlan, now = new Date()) {
+/** After a verified payment: the plan for `days` (default PLAN_PERIOD_DAYS; 365 for yearly), extending an active period of the same plan. */
+export async function activatePurchasedPlan(db: Db, userId: string, plan: UserPlan, now = new Date(), days = PLAN_PERIOD_DAYS) {
   const current = await db.user.findUnique({ where: { id: userId }, select: { plan: true, planExpiresAt: true, planAfterExpiry: true } });
   if (!current) throw new Error("User not found");
   if (current.plan === plan && !current.planExpiresAt) {
     // Already has this plan permanently (bought before expiry existed): nothing to time-limit.
     return { plan, planExpiresAt: null as Date | null };
   }
-  const period = nextPeriod(current, plan, PLAN_PERIOD_DAYS, now);
+  const period = nextPeriod(current, plan, days, now);
   await db.user.update({ where: { id: userId }, data: { ...planData(plan), ...period } });
   return { plan, planExpiresAt: period.planExpiresAt };
 }

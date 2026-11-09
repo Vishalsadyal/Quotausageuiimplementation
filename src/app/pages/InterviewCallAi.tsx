@@ -1,6 +1,40 @@
 import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
 import FeatureLinks from "../components/marketing/FeatureLinks";
-import { INTERVIEW_CALL_AI_FAQS, faqBullets } from "../seo/featureFaqs";
+import { INTERVIEW_CALL_AI_FAQS, faqBullets, type FeatureFaq } from "../seo/featureFaqs";
+
+// Extra questions shown on the page only. The FAQPage JSON-LD still uses INTERVIEW_CALL_AI_FAQS.
+const MORE_INTERVIEW_FAQS: FeatureFaq[] = [
+  {
+    question: "Where do I find Interview Call AI after I buy Pro Connect?",
+    answer:
+      "Log in to your AutoApply CV dashboard and open the Interview page (/dashboard/interview). That is where you add your notes and start listening.",
+  },
+  {
+    question: "Does it use my resume as well as my notes?",
+    answer:
+      "Yes. Short answers are built from your own notes and the resume in your account. The better your notes, the more useful the answers. Add the projects, results and examples you want to talk about.",
+  },
+  {
+    question: "Can I speak in Hinglish during the interview?",
+    answer:
+      "Yes. The speech-to-text detects the language on its own, so you and the interviewer can mix Hindi and English the way most people do on calls in India.",
+  },
+  {
+    question: "Why should I avoid headphones?",
+    answer:
+      "Interview Call AI listens through your microphone. If the interviewer's voice only goes into your headphones, the microphone can't hear the question. Use laptop speakers, or keep your phone on speaker next to the laptop.",
+  },
+  {
+    question: "Will it answer questions that are not in my notes?",
+    answer:
+      "Its answers are based on your notes and resume. If a question is about something you never added, the answer will be thin. Treat that as a sign to add more notes after the call.",
+  },
+  {
+    question: "Is it allowed in every interview?",
+    answer:
+      "No tool can promise that. Some employers and exams ban any outside help during an interview or test. Check the rules you were given, and follow them. If assistance tools are not allowed, use Interview Call AI only for practice.",
+  },
+];
 
 export default function InterviewCallAi() {
   return (
@@ -82,13 +116,99 @@ export default function InterviewCallAi() {
             ],
           },
           {
+            title: "Who Interview Call AI is for",
+            description:
+              "It suits anyone who knows their own work well but finds it hard to recall the right detail under pressure.",
+            cards: [
+              {
+                kicker: "Freshers",
+                title: "First interviews",
+                description:
+                  "Keep your college projects, internship work and skills in your notes, so you can talk about them clearly when HR asks you to introduce yourself.",
+              },
+              {
+                kicker: "Experienced",
+                title: "Switching jobs",
+                description:
+                  "Keep your key projects, tools, team size and results close at hand when a technical round asks for details from two or three jobs ago.",
+              },
+              {
+                kicker: "Freelancers",
+                title: "Client and Upwork calls",
+                description:
+                  "Keep your services, rates and past work in your notes so a client's question about scope or price doesn't catch you without an answer.",
+              },
+            ],
+          },
+          {
+            title: "Prepare your notes before the call",
+            description:
+              "Interview Call AI is only as good as the notes you give it. Spend some time on them before the interview, not during it.",
+            bullets: [
+              "Start with your resume. Make sure the resume in your AutoApply CV account is the latest one.",
+              "Write two or three lines for each main project: what the problem was, what you did, and the result.",
+              "Add the numbers you want to mention, such as team size, years of experience or a result you are proud of. Only use numbers that are true.",
+              "Prepare answers to the common HR questions: tell me about yourself, why are you leaving, notice period, expected CTC, and why this company.",
+              "Read the job description and add notes on the skills it asks for, with an example of where you used each one.",
+              "Keep notes short and in plain words. Short notes give short, clear answers.",
+            ],
+          },
+          {
+            title: "What you see on screen",
+            description:
+              "The Interview page in your dashboard keeps things simple, so you can glance at it without losing eye contact for long.",
+            cards: [
+              {
+                kicker: "Listening",
+                title: "Start and stop",
+                description:
+                  "Start listening when the call begins and stop when you are done. The page hears the call through your laptop microphone.",
+              },
+              {
+                kicker: "Question",
+                title: "What it heard",
+                description:
+                  "The question is turned into text using speech-to-text that detects English, Hindi or Hinglish on its own.",
+              },
+              {
+                kicker: "Answer",
+                title: "A few key points",
+                description:
+                  "When the other person stops talking, a short answer appears, built from your notes and resume. Use it as a reminder, then speak naturally.",
+              },
+            ],
+          },
+          {
+            title: "Set up your audio in two minutes",
+            bullets: [
+              "Open your dashboard in your browser on the same laptop you use for the call, and allow microphone access when the browser asks.",
+              "Use laptop speakers, not headphones, so the microphone can hear the interviewer.",
+              "For a phone interview, put the phone on speaker and keep it near the laptop.",
+              "Sit in a quiet room. Fans, traffic and TV noise make the question harder to understand.",
+              "Do a short test with a friend before the real call to check that questions are picked up.",
+            ],
+          },
+          {
+            title: "Use it well and use it fairly",
+            description:
+              "Interview Call AI is a memory aid for your own experience. It does not replace knowing your work, and it cannot get you a job on its own.",
+            bullets: [
+              "Use your own notes and your real experience. Don't add skills or projects you haven't done.",
+              "Answer in your own words. Reading the screen word for word sounds stiff, and interviewers notice it.",
+              "Look at the screen briefly, then look back at the camera and keep talking.",
+              "Check the employer's rules on assistance tools. If outside help is not allowed, don't use it in that interview.",
+              "After each interview, add the questions you struggled with to your notes so you are better prepared next time.",
+              "Practise with mock interviews first, so the tool feels familiar before a real call.",
+            ],
+          },
+          {
             title: "What Interview Call AI costs",
             description:
               "Interview Call AI is part of the Pro Connect plan. It is not on the Free or Pro plans.",
             cards: [
               {
                 kicker: "Pro Connect",
-                title: "₹500/month",
+                title: "₹499/month",
                 description:
                   "Interview Call AI, plus 20 matched HR contacts with WhatsApp numbers every day, plus everything in Pro, including unlimited auto-applies on LinkedIn, Naukri and Indeed.",
               },
@@ -106,11 +226,11 @@ export default function InterviewCallAi() {
           },
           {
             title: "Interview Call AI FAQ",
-            bullets: faqBullets(INTERVIEW_CALL_AI_FAQS),
+            bullets: faqBullets([...INTERVIEW_CALL_AI_FAQS, ...MORE_INTERVIEW_FAQS]),
           },
         ]}
         ctaTitle="Walk into your next interview with your notes on screen"
-        ctaDescription="Interview Call AI comes with Pro Connect at ₹500/month, together with daily HR contacts and unlimited auto apply."
+        ctaDescription="Interview Call AI comes with Pro Connect at ₹499/month, together with daily HR contacts and unlimited auto apply."
         primaryAction={{ label: "Get Pro Connect", to: "/signup?plan=connect" }}
         secondaryAction={{ label: "Compare plans", to: "/pricing" }}
       />

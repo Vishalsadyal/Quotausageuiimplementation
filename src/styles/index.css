@@ -493,6 +493,9 @@ body.cp-consent-open .cp-chat-widget {
 .dashboard-compact .text-4xl, .dashboard-compact [class*=":text-4xl"], .admin-compact .text-4xl, .admin-compact [class*=":text-4xl"] { font-size: max(9px, calc(36px * var(--cp-text-scale))); line-height: calc(40px * var(--cp-text-scale) + 2px); }
 .dashboard-compact .text-5xl, .dashboard-compact [class*=":text-5xl"], .admin-compact .text-5xl, .admin-compact [class*=":text-5xl"] { font-size: max(9px, calc(48px * var(--cp-text-scale))); line-height: calc(48px * var(--cp-text-scale) + 2px); }
 .dashboard-compact .text-6xl, .dashboard-compact [class*=":text-6xl"], .admin-compact .text-6xl, .admin-compact [class*=":text-6xl"] { font-size: max(9px, calc(60px * var(--cp-text-scale))); line-height: calc(60px * var(--cp-text-scale) + 2px); }
+.dashboard-compact .text-7xl, .dashboard-compact [class*=":text-7xl"], .admin-compact .text-7xl, .admin-compact [class*=":text-7xl"] { font-size: max(9px, calc(72px * var(--cp-text-scale))); line-height: calc(72px * var(--cp-text-scale) + 2px); }
+.dashboard-compact .text-8xl, .dashboard-compact [class*=":text-8xl"], .admin-compact .text-8xl, .admin-compact [class*=":text-8xl"] { font-size: max(9px, calc(96px * var(--cp-text-scale))); line-height: calc(96px * var(--cp-text-scale) + 2px); }
+.dashboard-compact .text-9xl, .dashboard-compact [class*=":text-9xl"], .admin-compact .text-9xl, .admin-compact [class*=":text-9xl"] { font-size: max(9px, calc(128px * var(--cp-text-scale))); line-height: calc(128px * var(--cp-text-scale) + 2px); }
 .dashboard-compact [class*="text-[8px]"], .admin-compact [class*="text-[8px]"] { font-size: max(9px, calc(8px * var(--cp-text-scale))); }
 .dashboard-compact [class*="text-[9px]"], .admin-compact [class*="text-[9px]"] { font-size: max(9px, calc(9px * var(--cp-text-scale))); }
 .dashboard-compact [class*="text-[9.5px]"], .admin-compact [class*="text-[9.5px]"] { font-size: max(9px, calc(9.5px * var(--cp-text-scale))); }
@@ -609,4 +612,21 @@ body.cp-consent-open .cp-chat-widget {
     animation: none;
     display: none;
   }
+}
+
+/* AppLoader (src/app/components/AppLoader.tsx): Gmail-style bar that fills start to end + soft logo pulse. */
+@keyframes app-loader-fill {
+  0% { width: 0%; }
+  70% { width: 85%; }
+  100% { width: 100%; }
+}
+@keyframes app-loader-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(0.96); }
+}
+.app-loader-bar { animation: app-loader-fill 2s ease-out 1 forwards; }
+.app-loader-logo { animation: app-loader-breathe 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .app-loader-bar { animation-duration: 3s; }
+  .app-loader-logo { animation: none; }
 }

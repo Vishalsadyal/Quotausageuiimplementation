@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import {
   Contact,
@@ -26,9 +26,11 @@ import {
   Star,
   MessageCircle,
   ShoppingCart,
-  FlaskConical
+  FlaskConical,
+  UsersRound
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { AppLoader } from '../components/AppLoader';
 
 export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -46,6 +48,7 @@ export default function AdminLayout() {
     { name: 'Overview', href: '/admin', icon: LayoutDashboard },
     { name: 'Users', href: '/admin/users', icon: Users },
     { name: 'Agency', href: '/admin/agency', icon: Handshake },
+    { name: 'Teams', href: '/admin/teams', icon: UsersRound },
     { name: 'WhatsApp Follow-ups', href: '/admin/follow-ups', icon: MessageCircle },
     { name: 'Suggestions', href: '/admin/suggestions', icon: Lightbulb },
     { name: 'HR Contacts', href: '/admin/hr-contacts', icon: Contact },
@@ -195,7 +198,9 @@ export default function AdminLayout() {
 
         <main className="p-3 sm:p-6">
           <div className="mx-auto w-full max-w-7xl">
-            <Outlet />
+            <Suspense fallback={<AppLoader />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

@@ -186,3 +186,123 @@ export async function startPlanPurchase(
     return { status: "failed", message: err instanceof Error ? err.message : "Failed to start checkout" };
   }
 }
+
+/**
+ * Team plan for an agency (Pricing > Agencies, /agency-signup): one-time payment for 30 days. The server opens or
+ * renews the team dashboard after the payment (/api/billing/team-order/verify, webhook as backup).
+ */
+export async function startTeamPurchase(
+  plan: 'team50' | 'team150' | 'team300',
+  prefill: { name?: string; email?: string; phone?: string; agencyName?: string },
+  cycle: 'monthly' | 'yearly' = 'monthly',
+): Promise<CheckoutResult> {
+  try {
+    const Razorpay = await loadRazorpay();
+    if (!Razorpay) throw new Error('Unable to load Razorpay payment gateway');
+    const res = await fetch('/api/billing/team-order', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan, agencyName: prefill.agencyName || undefined, cycle }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) throw new Error(data?.message || 'Failed to start checkout');
+    const order = data.data;
+    return await new Promise<CheckoutResult>((resolve) => {
+      let paymentSubmitted = false;
+      const rzp = new Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        order_id: order.orderId,
+        name: 'AutoApply CV',
+        description: order.label,
+        prefill: { name: prefill.name || '', email: prefill.email || '', contact: prefill.phone || '' },
+        theme: { color: '#0E6B57' },
+        handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
+          paymentSubmitted = true;
+          try {
+            const verifyRes = await fetch('/api/billing/team-order/verify', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(response),
+            });
+            const verifyData = await verifyRes.json().catch(() => null);
+            if (!verifyRes.ok || !verifyData?.success) throw new Error(verifyData?.message || 'Payment verification failed');
+            resolve({ status: 'paid' });
+          } catch (err) {
+            resolve({ status: 'failed', message: err instanceof Error ? err.message : 'Payment verification failed' });
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            if (!paymentSubmitted) resolve({ status: 'dismissed' });
+          },
+        },
+      });
+      rzp.open();
+    });
+  } catch (err) {
+    return { status: 'failed', message: err instanceof Error ? err.message : 'Failed to start checkout' };
+  }
+}
+
+/**
+ * Team 50 / Team 150 with monthly auto-renew: a Razorpay subscription (UPI AutoPay or card mandate). The first
+ * payment opens or renews the team (/api/billing/team-subscription/verify); later months are charged by Razorpay and
+ * extend the team by 30 days (webhook). Turn off with DELETE /api/billing/team-subscription.
+ */
+export async function startTeamSubscription(
+  plan: 'team50' | 'team150',
+  prefill: { name?: string; email?: string; phone?: string; agencyName?: string },
+): Promise<CheckoutResult> {
+  try {
+    const Razorpay = await loadRazorpay();
+    if (!Razorpay) throw new Error('Unable to load Razorpay payment gateway');
+    const res = await fetch('/api/billing/team-subscription', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan, agencyName: prefill.agencyName || undefined }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) throw new Error(data?.message || 'Failed to start checkout');
+    const checkout = data.data;
+    return await new Promise<CheckoutResult>((resolve) => {
+      let paymentSubmitted = false;
+      const rzp = new Razorpay({
+        key: checkout.keyId,
+        subscription_id: checkout.subscriptionId,
+        name: 'AutoApply CV',
+        description: checkout.label,
+        prefill: { name: prefill.name || '', email: prefill.email || '', contact: prefill.phone || '' },
+        theme: { color: '#0E6B57' },
+        handler: async (response: { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string }) => {
+          paymentSubmitted = true;
+          try {
+            const verifyRes = await fetch('/api/billing/team-subscription/verify', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(response),
+            });
+            const verifyData = await verifyRes.json().catch(() => null);
+            if (!verifyRes.ok || !verifyData?.success) throw new Error(verifyData?.message || 'Payment verification failed');
+            resolve({ status: 'paid' });
+          } catch (err) {
+            resolve({ status: 'failed', message: err instanceof Error ? err.message : 'Payment verification failed' });
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            if (!paymentSubmitted) resolve({ status: 'dismissed' });
+          },
+        },
+      });
+      rzp.open();
+    });
+  } catch (err) {
+    return { status: 'failed', message: err instanceof Error ? err.message : 'Failed to start checkout' };
+  }
+}

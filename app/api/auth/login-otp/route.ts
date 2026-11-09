@@ -3,6 +3,7 @@ import { prisma } from "src/lib/prisma";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { verifyOtp, consumeVerifiedOtp } from "src/lib/otp";
 import { createSessionAndTokens, setAuthCookies, toClientUser } from "src/lib/auth";
+import { ownsTeam } from "src/lib/team-core";
 import { otpVerifySchema } from "src/lib/schemas";
 import { ensureHireWindow } from "src/lib/hires";
 import { writeAuditLog } from "src/lib/audit";
@@ -51,7 +52,8 @@ export async function POST(req: NextRequest) {
       targetId: quotaAwareUser.id,
     });
 
-    const clientUser = toClientUser(quotaAwareUser);
+    // Agency owners: the app opens their team dashboard (/team) instead of the candidate dashboard.
+    const clientUser = { ...toClientUser(quotaAwareUser), ownsTeam: quotaAwareUser.role === "user" ? await ownsTeam(quotaAwareUser.id) : false };
     return ok("Login successful", { user: clientUser });
   } catch (error) {
     console.error("login-otp error:", error);

@@ -67,6 +67,8 @@ export const cancelJobSchema = z.object({
 export const checkoutSchema = z.object({
   plan: z.enum(PAID_PLANS),
   discountCode: z.string().trim().max(32).optional(),
+  // yearly: one payment for 365 days (src/lib/plans.ts planYearlyPaise); coupons are for monthly only.
+  cycle: z.enum(["monthly", "yearly"]).default("monthly"),
 });
 
 export const onboardingSchema = z.object({

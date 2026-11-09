@@ -23,6 +23,8 @@ import {
   Star,
   CreditCard,
 } from "lucide-react";
+import { Building2, UserRound } from "lucide-react";
+import { AgencyPlanCards } from "../../components/AgencyPlans";
 import { useAuth } from "../../context/AuthContext";
 import { useExtensionPipelineStats } from "../../hooks/useExtensionPipelineStats";
 import { toast } from "sonner";
@@ -32,7 +34,7 @@ type PlanCouponPrices = Partial<Record<(typeof PLAN_COUPON_PLANS)[number], { cod
 
 const PLAN_UPGRADE_DESCRIPTION = {
   pro: "Pro Plan Upgrade - ₹99",
-  connect: "Pro Connect Upgrade - ₹500",
+  connect: "Pro Connect Upgrade - ₹499",
   coach: "Coach Plan Upgrade - ₹1,849",
 } as const;
 
@@ -123,10 +125,15 @@ async function ensureRazorpayScript() {
   return Boolean(window.Razorpay);
 }
 
+const HISTORY_PAGE = 10;
+
 export default function Billing() {
   const { user, refreshUser } = useAuth();
   const extensionStats = useExtensionPipelineStats();
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
+  // Plan switches (like the pricing page). Yearly = one payment for 365 days at 10 months' price (2 months free).
+  const [audience, setAudience] = useState<"individual" | "agency">(() => (new URLSearchParams(window.location.search).get("for") === "agency" ? "agency" : "individual"));
+  const [cycle, setCycle] = useState<"monthly" | "yearly">(() => (new URLSearchParams(window.location.search).get("cycle") === "yearly" ? "yearly" : "monthly"));
   const [txns, setTxns] = useState<WalletTxn[]>([]);
   const [purchases, setPurchases] = useState<PlanPurchase[]>([]);
   const [loading, setLoading] = useState(true);
@@ -269,7 +276,7 @@ export default function Billing() {
     });
   }, [computedRupees]);
 
-  const handlePlanPayOnce = async (targetPlan: "pro" | "coach" | "connect") => {
+  const handlePlanPayOnce = async (targetPlan: "pro" | "coach" | "connect", payCycle: "monthly" | "yearly" = "monthly") => {
     let stage = "script_load";
     const tracker = trackCheckout("billing", targetPlan, "one_time");
     try {
@@ -290,7 +297,11 @@ export default function Billing() {
           "Content-Type": "application/json",
           "x-idempotency-key": `billing_plan_${targetPlan}_${user?.id}_${Date.now()}`,
         },
-        body: JSON.stringify({ plan: targetPlan, ...(planCouponPrices[targetPlan] ? { discountCode: planCouponPrices[targetPlan]!.code } : {}) }),
+        body: JSON.stringify(
+          payCycle === "yearly"
+            ? { plan: targetPlan, cycle: "yearly" }
+            : { plan: targetPlan, ...(planCouponPrices[targetPlan] ? { discountCode: planCouponPrices[targetPlan]!.code } : {}) },
+        ),
       });
 
       const orderData = await orderRes.json();
@@ -306,9 +317,12 @@ export default function Billing() {
         amount: order.amount,
         currency: order.currency,
         name: "AutoApply CV",
-        description: order.discountCode
-          ? `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - ₹${order.finalRupees} with ${order.discountCode}`
-          : PLAN_UPGRADE_DESCRIPTION[targetPlan],
+        description:
+          payCycle === "yearly"
+            ? `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - 1 year (2 months free)`
+            : order.discountCode
+              ? `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - ₹${order.finalRupees} with ${order.discountCode}`
+              : PLAN_UPGRADE_DESCRIPTION[targetPlan],
         order_id: order.orderId,
         prefill: {
           name: user?.name || "",
@@ -379,7 +393,7 @@ export default function Billing() {
   };
 
   // Monthly subscription: Razorpay charges the card or UPI mandate every month until the user cancels.
-  const handlePlanSubscribe = async (targetPlan: "pro" | "coach" | "connect") => {
+  const handlePlanSubscribe = async (targetPlan: "pro" | "coach" | "connect", subCycle: "monthly" | "yearly" = "monthly") => {
     let stage = "script_load";
     const tracker = trackCheckout("billing", targetPlan, "subscription");
     try {
@@ -394,7 +408,7 @@ export default function Billing() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: targetPlan }),
+        body: JSON.stringify({ plan: targetPlan, cycle: subCycle }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || "Failed to start subscription");
@@ -406,7 +420,7 @@ export default function Billing() {
         key: checkout.keyId,
         subscription_id: checkout.subscriptionId,
         name: "AutoApply CV",
-        description: `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - monthly, cancel anytime`,
+        description: `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - ${subCycle === "yearly" ? "yearly (2 months free)" : "monthly"}, cancel anytime`,
         prefill: { name: user?.name || "", email: user?.email || "", contact: user?.phone || "" },
         theme: { color: "#7C3AED" },
         handler: async (response: { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string }) => {
@@ -464,8 +478,9 @@ export default function Billing() {
   };
 
   // With a coupon the plan is a one-time 30-day purchase at the coupon price; otherwise it is the monthly subscription.
+  // Yearly: a yearly subscription (10 months' price). Monthly: a coupon makes it a one-time 30-day payment, else a subscription.
   const handlePlanUpgrade = (targetPlan: "pro" | "coach" | "connect") =>
-    planCouponPrices[targetPlan] ? handlePlanPayOnce(targetPlan) : handlePlanSubscribe(targetPlan);
+    cycle === "yearly" ? handlePlanSubscribe(targetPlan, "yearly") : planCouponPrices[targetPlan] ? handlePlanPayOnce(targetPlan) : handlePlanSubscribe(targetPlan);
 
   // ?plan=pro (a plan picked at the end of onboarding) opens that plan's checkout once, after loading.
   const planFromUrlStartedRef = useRef(false);
@@ -661,6 +676,9 @@ export default function Billing() {
     return rows.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   }, [txns, purchases]);
 
+  // Transaction history: 10 rows at a time.
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE);
+
   const txnLabel = (txn: WalletTxn) => {
     if (txn.type === "credit_purchase") return "Top-up";
     if (txn.type === "debit_apply") return "Auto-Apply charge";
@@ -734,6 +752,40 @@ export default function Billing() {
           </div>
         </div>
 
+        {/* Same switches as the pricing page: who it's for, and monthly or yearly prices */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Who is it for" className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-xs">
+            {(
+              [
+                { key: "individual", label: "Job seekers", icon: UserRound, on: "bg-[#6047f5] text-white shadow" },
+                { key: "agency", label: "Agencies", icon: Building2, on: "bg-emerald-700 text-white shadow" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={audience === t.key}
+                onClick={() => setAudience(t.key)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${audience === t.key ? t.on : "text-gray-600 hover:text-gray-900"}`}
+              >
+                <t.icon className="h-3.5 w-3.5" /> {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-xs">
+            {(["monthly", "yearly"] as const).map((c) => (
+              <button
+                key={c}
+                onClick={() => setCycle(c)}
+                aria-pressed={cycle === c}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-all ${cycle === c ? "bg-gray-900 text-white shadow" : "text-gray-600 hover:text-gray-900"}`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {subInfo?.active ? (
           <div className="mb-3 flex flex-col gap-2 rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-xs text-purple-900 sm:flex-row sm:items-center sm:justify-between">
             <span>
@@ -744,7 +796,7 @@ export default function Billing() {
                 </>
               ) : (
                 <>
-                  You are subscribed to <b className="uppercase">{subInfo.plan}</b>. It renews monthly. Cancel anytime and keep access until the period ends.
+                  You are subscribed to <b className="uppercase">{subInfo.plan}</b>. It renews automatically. Cancel anytime and keep access until the period ends.
                 </>
               )}
             </span>
@@ -772,10 +824,13 @@ export default function Billing() {
           </div>
         )}
 
+        {audience === "agency" ? (
+          <AgencyPlanCards cycle={cycle} />
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {/* Plan 1: Free Plan */}
           <div
-            className={`rounded-2xl border p-5 bg-white transition-all relative flex flex-col justify-between ${
+            className={`rounded-2xl border p-4 bg-white transition-all relative flex flex-col justify-between ${
               currentPlan === "free"
                 ? "border-gray-300 ring-2 ring-gray-400/20 shadow-xs"
                 : "border-gray-200 hover:border-gray-300"
@@ -787,38 +842,46 @@ export default function Billing() {
               </span>
             )}
             <div>
-              <div className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-gray-700 mb-3">
-                <Zap className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-gray-700 mb-2">
+                <Zap className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-gray-900">Free Tier</h3>
-              <p className="text-xs text-gray-500 mt-0.5">Starter access for light job hunting</p>
+              <h3 className="text-sm font-bold text-gray-900">Free</h3>
+              <p className="text-xs text-gray-500 mt-0.5">Try auto apply at no cost</p>
 
-              <div className="my-4">
+              <div className="my-3">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-black text-gray-900">₹0</span>
-                  <span className="text-xs text-gray-500 font-medium">/month</span>
+                  <span className="text-2xl font-black text-gray-900">₹0</span>
+                  <span className="text-xs text-gray-500 font-medium">{cycle === "yearly" ? "/year" : "/month"}</span>
                 </div>
               </div>
 
-              <ul className="space-y-2.5 text-xs text-gray-600 mb-6">
+              <ul className="space-y-1.5 text-xs text-gray-600 mb-4">
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>3 Auto-Applies per day limit</span>
+                  <span>3 auto applies a day</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Basic LinkedIn & Indeed matching</span>
+                  <span>30 free recruiter messages</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Standard application tracking</span>
+                  <span>LinkedIn, Naukri and Indeed</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Application tracker</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Saved screening answers</span>
                 </li>
               </ul>
             </div>
 
             <button
               disabled={currentPlan === "free"}
-              className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`w-full py-2 rounded-xl text-xs font-bold transition-all ${
                 currentPlan === "free"
                   ? "bg-gray-100 text-gray-400 cursor-default"
                   : "bg-gray-200 text-gray-700 hover:bg-gray-300"
@@ -830,16 +893,18 @@ export default function Billing() {
 
           {/* Plan 2: Pro Plan (HERO / ₹99) */}
           <div
-            className={`rounded-2xl border-2 p-5 bg-gradient-to-b from-purple-50/60 via-white to-indigo-50/40 relative flex flex-col justify-between shadow-md transition-all ${
+            className={`rounded-2xl border-2 p-4 bg-gradient-to-b from-purple-50/60 via-white to-indigo-50/40 relative flex flex-col justify-between shadow-md transition-all ${
               currentPlan === "pro"
                 ? "border-purple-600 ring-4 ring-purple-600/15"
                 : "border-purple-500 hover:border-purple-600 hover:shadow-lg"
             }`}
           >
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-400 to-amber-500 text-gray-950 text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
-              <Flame className="w-3 h-3 fill-gray-950" />
-              BEST VALUE • 80% OFF
-            </div>
+            {currentPlan !== "pro" && (
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-400 to-amber-500 text-gray-950 text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
+                <Flame className="w-3 h-3 fill-gray-950" />
+                BEST VALUE • 80% OFF
+              </div>
+            )}
 
             {currentPlan === "pro" && (
               <span className="absolute -top-2.5 right-4 bg-purple-700 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
@@ -848,45 +913,46 @@ export default function Billing() {
             )}
 
             <div>
-              <div className="w-9 h-9 rounded-xl bg-purple-600 flex items-center justify-center text-white mb-3 shadow-md shadow-purple-600/20">
-                <Crown className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-purple-600 flex items-center justify-center text-white mb-2 shadow-md shadow-purple-600/20">
+                <Crown className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                 Pro Plan
                 <Sparkles className="w-4 h-4 text-amber-500" />
               </h3>
-              <p className="text-xs text-gray-500 mt-0.5">High-speed volume & recruiter outreach</p>
+              <p className="text-xs text-gray-500 mt-0.5">Unlimited auto apply</p>
 
-              <div className="my-4">
+              <div className="my-3">
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-3xl font-black text-purple-700">₹99</span>
-                  <span className="text-xs text-gray-500 font-medium">/month</span>
-                  <span className="text-xs line-through text-gray-400 ml-1">₹499</span>
+                  <span className="text-2xl font-black text-purple-700">{cycle === "yearly" ? "₹990" : "₹99"}</span>
+                  <span className="text-xs text-gray-500 font-medium">{cycle === "yearly" ? "/year" : "/month"}</span>
+                  <span className="text-xs line-through text-gray-400 ml-1">{cycle === "yearly" ? "₹5,988" : "₹499"}</span>
                 </div>
                 <div className="text-[10px] text-emerald-700 font-bold mt-0.5">⚡ Limited Time Launch Pricing</div>
+                {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
                 {couponLine("pro")}
               </div>
 
-              <ul className="space-y-2.5 text-xs text-gray-700 mb-6">
+              <ul className="space-y-1.5 text-xs text-gray-700 mb-4">
                 <li className="flex items-start gap-2 font-semibold text-gray-900">
                   <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
-                  <span>Unlimited Auto-Applies</span>
+                  <span>Unlimited auto applies</span>
                 </li>
                 <li className="flex items-start gap-2 font-semibold text-gray-900">
                   <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
-                  <span>HR Recruiter Emails & Phones Extractor</span>
-                </li>
-                <li className="flex items-start gap-2 font-semibold text-gray-900">
-                  <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
-                  <span>Personal AI Assistant that knows your account</span>
-                </li>
-                <li className="flex items-start gap-2 font-semibold text-gray-900">
-                  <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
-                  <span>Direct WhatsApp Support</span>
+                  <span>Unlimited recruiter messages</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
-                  <span>AI Resume & Cover Letter Tailoring</span>
+                  <span>AI answers for new questions</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
+                  <span>AI assistant and resume tools</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
+                  <span>Priority WhatsApp support</span>
                 </li>
               </ul>
             </div>
@@ -894,7 +960,7 @@ export default function Billing() {
             <button
               onClick={() => handlePlanUpgrade("pro")}
               disabled={upgradingPlan === "pro" || currentPlan === "pro"}
-              className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md ${
+              className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md ${
                 currentPlan === "pro"
                   ? "bg-purple-100 text-purple-700 cursor-default"
                   : "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-purple-500/20 hover:-translate-y-px active:scale-[0.98]"
@@ -909,75 +975,72 @@ export default function Billing() {
                 <span>Active Plan</span>
               ) : (
                 <>
-                  <span>{planCouponPrices.pro ? `Pay once ₹${planCouponPrices.pro.finalRupees} (${planCouponPrices.pro.code})` : "Subscribe monthly"}</span>
+                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹990" : planCouponPrices.pro ? `Pay once ₹${planCouponPrices.pro.finalRupees} (${planCouponPrices.pro.code})` : "Subscribe monthly"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {planCouponPrices.pro ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.pro ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
             </p>
           </div>
 
           {/* Plan 3: Pro Connect (Pro + HR Contacts) */}
           <div
-            className={`rounded-2xl border-2 p-5 bg-white transition-all relative flex flex-col justify-between ${
+            className={`rounded-2xl border-2 p-4 bg-white transition-all relative flex flex-col justify-between ${
               currentPlan === "connect"
                 ? "border-emerald-600 ring-4 ring-emerald-600/15 shadow-md"
                 : "border-emerald-200 hover:border-emerald-400 hover:shadow-md"
             }`}
           >
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
-              New
-            </div>
+            {/* One badge at a time, so "New" and "Current Plan" never overlap */}
+            {currentPlan !== "connect" && (
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
+                New
+              </div>
+            )}
             {currentPlan === "connect" && (
               <span className="absolute -top-2.5 right-4 bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                 Current Plan
               </span>
             )}
             <div>
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white mb-3 shadow-md shadow-emerald-600/20">
-                <Contact className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white mb-2 shadow-md shadow-emerald-600/20">
+                <Contact className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-gray-900">Pro Connect</h3>
-              <p className="text-xs text-gray-500 mt-0.5">Pro + fresh recruiter contacts every day</p>
+              <h3 className="text-sm font-bold text-gray-900">Pro Connect</h3>
+              <p className="text-xs text-gray-500 mt-0.5">Pro plus recruiter contacts</p>
 
-              <div className="my-4">
+              <div className="my-3">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-black text-emerald-700">₹500</span>
-                  <span className="text-xs text-gray-500 font-medium">/month</span>
+                  <span className="text-2xl font-black text-emerald-700">{cycle === "yearly" ? "₹4,990" : "₹499"}</span>
+                  <span className="text-xs text-gray-500 font-medium">{cycle === "yearly" ? "/year" : "/month"}</span>
+                  {cycle === "yearly" ? <span className="text-xs line-through text-gray-400 ml-1">₹5,988</span> : null}
                 </div>
+                {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
                 {couponLine("connect")}
               </div>
 
-              <ul className="space-y-2.5 text-xs text-gray-700 mb-6">
+              <ul className="space-y-1.5 text-xs text-gray-700 mb-4">
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Everything in Pro Plan</span>
+                  <span>Everything in Pro</span>
                 </li>
                 <li className="flex items-start gap-2 font-semibold text-gray-900">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>20 new HR contacts a day, matched to your roles</span>
-                </li>
-                <li className="flex items-start gap-2 font-semibold text-gray-900">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>WhatsApp-checked numbers & recruiter emails</span>
-                </li>
-                <li className="flex items-start gap-2 font-semibold text-gray-900">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Interview Call AI: live answers during your interviews</span>
-                </li>
-                <li className="flex items-start gap-2 font-semibold text-gray-900">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Upwork Proposal Copilot: AI proposals for the newest matching jobs</span>
+                  <span>20 matched HR contacts a day</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Daily contacts email every morning</span>
+                  <span>Verified WhatsApp numbers and emails</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Message them for free, 1 click from the dashboard</span>
+                  <span>Interview Call AI</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Upwork Proposal Copilot</span>
                 </li>
               </ul>
             </div>
@@ -985,7 +1048,7 @@ export default function Billing() {
             <button
               onClick={() => handlePlanUpgrade("connect")}
               disabled={upgradingPlan === "connect" || currentPlan === "connect"}
-              className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 currentPlan === "connect"
                   ? "bg-emerald-100 text-emerald-700 cursor-default"
                   : "bg-emerald-600 hover:bg-emerald-700 text-white hover:-translate-y-px"
@@ -1000,19 +1063,19 @@ export default function Billing() {
                 <span>Active Plan</span>
               ) : (
                 <>
-                  <span>{planCouponPrices.connect ? `Pay once ₹${planCouponPrices.connect.finalRupees} (${planCouponPrices.connect.code})` : "Subscribe monthly"}</span>
+                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹4,990" : planCouponPrices.connect ? `Pay once ₹${planCouponPrices.connect.finalRupees} (${planCouponPrices.connect.code})` : "Subscribe monthly"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {planCouponPrices.connect ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.connect ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
             </p>
           </div>
 
           {/* Plan 4: Coach Plan */}
           <div
-            className={`rounded-2xl border p-5 bg-white transition-all relative flex flex-col justify-between ${
+            className={`rounded-2xl border p-4 bg-white transition-all relative flex flex-col justify-between ${
               currentPlan === "coach"
                 ? "border-indigo-600 ring-2 ring-indigo-600/20 shadow-xs"
                 : "border-gray-200 hover:border-gray-300"
@@ -1024,29 +1087,30 @@ export default function Billing() {
               </span>
             )}
             <div>
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-700 mb-3">
-                <Users className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-700 mb-2">
+                <Users className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-gray-900">Career Coach</h3>
+              <h3 className="text-sm font-bold text-gray-900">Career Coach</h3>
               <p className="text-xs text-gray-500 mt-0.5">1-on-1 human guidance + automation</p>
 
-              <div className="my-4">
+              <div className="my-3">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-black text-gray-900">₹1,849</span>
-                  <span className="text-xs text-gray-500 font-medium">/month</span>
-                  <span className="text-xs line-through text-gray-400 ml-1">₹4,999</span>
+                  <span className="text-2xl font-black text-gray-900">{cycle === "yearly" ? "₹18,490" : "₹1,849"}</span>
+                  <span className="text-xs text-gray-500 font-medium">{cycle === "yearly" ? "/year" : "/month"}</span>
+                  <span className="text-xs line-through text-gray-400 ml-1">{cycle === "yearly" ? "₹59,988" : "₹4,999"}</span>
                 </div>
+                {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
                 {couponLine("coach")}
               </div>
 
-              <ul className="space-y-2.5 text-xs text-gray-600 mb-6">
+              <ul className="space-y-1.5 text-xs text-gray-600 mb-4">
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
-                  <span>Everything in Pro Plan</span>
+                  <span>Everything in Pro</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
-                  <span>1-on-1 Resume & LinkedIn review</span>
+                  <span>1-on-1 resume and LinkedIn review</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
@@ -1056,13 +1120,17 @@ export default function Billing() {
                   <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                   <span>Dedicated job hunt mentor</span>
                 </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+                  <span>Personal job search plan</span>
+                </li>
               </ul>
             </div>
 
             <button
               onClick={() => handlePlanUpgrade("coach")}
               disabled={upgradingPlan === "coach" || currentPlan === "coach"}
-              className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 currentPlan === "coach"
                   ? "bg-indigo-100 text-indigo-700 cursor-default"
                   : "bg-gray-900 hover:bg-black text-white hover:-translate-y-px"
@@ -1076,14 +1144,15 @@ export default function Billing() {
               ) : currentPlan === "coach" ? (
                 <span>Active Plan</span>
               ) : (
-                <span>{planCouponPrices.coach ? `Pay once ₹${planCouponPrices.coach.finalRupees} (${planCouponPrices.coach.code})` : "Subscribe monthly"}</span>
+                <span>{cycle === "yearly" ? "Subscribe yearly · ₹18,490" : planCouponPrices.coach ? `Pay once ₹${planCouponPrices.coach.finalRupees} (${planCouponPrices.coach.code})` : "Subscribe monthly"}</span>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {planCouponPrices.coach ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.coach ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
             </p>
           </div>
         </div>
+        )}
       </div>
 
       {/* ======================================================== */}
@@ -1251,7 +1320,7 @@ export default function Billing() {
         ) : null}
         {!loading && wallet && historyRows.length === 0 ? <div className="text-xs text-gray-500 py-4 text-center">No transactions yet.</div> : null}
         <div className="space-y-1.5">
-          {historyRows.map((row) => {
+          {historyRows.slice(0, historyLimit).map((row) => {
             if (row.kind === "purchase") return (
             <div key={`purchase-${row.purchase.id}`} className="flex items-center justify-between p-2.5 rounded-lg border border-purple-100 bg-purple-50/40 hover:bg-purple-50/70 transition-colors">
               <div className="flex items-center gap-2.5">
@@ -1299,6 +1368,25 @@ export default function Billing() {
             );
           })}
         </div>
+        {historyRows.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+            <span>
+              Showing {Math.min(historyLimit, historyRows.length)} of {historyRows.length}
+            </span>
+            <div className="flex gap-2">
+              {historyLimit > HISTORY_PAGE && (
+                <button onClick={() => setHistoryLimit(HISTORY_PAGE)} className="rounded-lg px-2.5 py-1 font-semibold text-gray-600 hover:bg-gray-100">
+                  Show less
+                </button>
+              )}
+              {historyRows.length > historyLimit && (
+                <button onClick={() => setHistoryLimit((n) => n + HISTORY_PAGE)} className="rounded-lg border border-gray-200 px-2.5 py-1 font-semibold text-purple-700 hover:bg-purple-50">
+                  Show {Math.min(HISTORY_PAGE, historyRows.length - historyLimit)} more
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Clock, Copy, Gift, Loader2, MessageCircle, Share2, Users } from "lucide-react";
+import { AppLoader } from '../../components/AppLoader';
 
 // Refer & Earn: share your link; every N friends who sign up through it and finish onboarding
 // earn you a free plan period (rules set in Admin > Growth).
@@ -37,9 +38,7 @@ export default function Referrals() {
   if (error) return <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>;
   if (!data)
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-gray-500">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…
-      </div>
+      <AppLoader />
     );
 
   const reward = `${data.rule.rewardDays} days of ${PLAN_NAME[data.rule.rewardPlan] || data.rule.rewardPlan}`;

@@ -6,7 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { trackAuthSucceeded, trackFormFailed, trackFormSucceeded, trackGoogleSignInFailed } from 'src/lib/posthog-client';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
+  // ?email= prefills (team invite links).
+  const [email, setEmail] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('email') || ''));
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -19,6 +20,36 @@ export default function Login() {
   const [otpSuccess, setOtpSuccess] = useState('');
 
   const navigate = useNavigate();
+  // Agency owners land on their team dashboard; everyone else on their own dashboard.
+  const goHome = async () => {
+    // ?next=/path from a page that sent the visitor to log in (e.g. Agency sign up). Same-site paths only.
+    const next = searchParams.get('next') || '';
+    if (next.startsWith('/') && !next.startsWith('//')) {
+      navigate(next);
+      return;
+    }
+    // The login response says whether this is an agency owner (saved as the signed-in user).
+    try {
+      const stored = JSON.parse(window.localStorage.getItem('user') || 'null');
+      if (stored?.ownsTeam) {
+        navigate('/team');
+        return;
+      }
+    } catch {
+      // fall back to asking the server
+    }
+    try {
+      const res = await fetch('/api/team/me', { credentials: 'include' });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.data?.hasTeam) {
+        navigate('/team');
+        return;
+      }
+    } catch {
+      // fall through to the normal dashboard
+    }
+    navigate('/dashboard');
+  };
   const [searchParams] = useSearchParams();
   const { login, refreshUser } = useAuth();
 
@@ -49,7 +80,7 @@ export default function Login() {
     try {
       await login(email, password, 'user');
       trackAuthSucceeded('password', false);
-      navigate('/dashboard');
+      await goHome();
     } catch (error) {
       trackFormFailed('login', error);
       setErrorMessage(error instanceof Error ? error.message : 'Login failed');
@@ -110,7 +141,7 @@ export default function Login() {
       if (!res.ok || !data?.success) throw new Error(data?.message || 'OTP login failed');
       await refreshUser();
       trackAuthSucceeded('otp', false);
-      navigate('/dashboard');
+      await goHome();
     } catch (error) {
       trackFormFailed('login_otp', error);
       setErrorMessage(error instanceof Error ? error.message : 'OTP login failed');
@@ -120,7 +151,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="dashboard-compact min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="absolute inset-0 bg-grid-pattern opacity-40"></div>
 
       <div className="max-w-6xl w-full relative">
@@ -142,19 +173,21 @@ export default function Login() {
               <span className="text-2xl font-bold text-gradient">AutoApply CV</span>
             </Link>
 
-            <h1 className="text-5xl font-bold text-gray-900 mb-6">
+            <h1 className="text-4xl font-bold text-gray-900 mb-4">
               Welcome back to your <span className="text-gradient">career journey</span>
             </h1>
 
-            <p className="text-xl text-gray-600 mb-8">
-              Log in to continue building your path to success
+            <p className="text-lg text-gray-600 mb-6">
+              Log in to pick up where you left off: your filters, saved answers and applications are waiting.
             </p>
 
             <div className="space-y-4">
               {[
-                { icon: Zap, text: 'Access your personalized job matches' },
-                { icon: Shield, text: 'Secure and encrypted login' },
-                { icon: Sparkles, text: 'AI-powered resume optimization' }
+                { icon: Zap, text: 'Auto apply on LinkedIn Easy Apply, Naukri and Indeed' },
+                { icon: Sparkles, text: 'Screening questions answered from your saved answers' },
+                { icon: Shield, text: 'Runs in your own browser, at a human pace' },
+                { icon: Mail, text: 'Message recruiters on WhatsApp and email' },
+                { icon: KeyRound, text: 'Track every application: applied, skipped, failed' },
               ].map((feature, index) => (
                 <motion.div
                   key={index}
@@ -177,10 +210,10 @@ export default function Login() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
           >
-            <div className="glass rounded-3xl shadow-premium-lg p-8 lg:p-10 border-2 border-white">
-              <div className="text-center mb-6">
-                <h2 className="text-3xl font-bold text-gray-900 mb-2">Sign In</h2>
-                <p className="text-gray-600">User account login</p>
+            <div className="glass rounded-3xl shadow-premium-lg p-6 lg:p-7 border-2 border-white">
+              <div className="text-center mb-4">
+                <h2 className="text-2xl font-bold text-gray-900">Sign In</h2>
+                <p className="mt-1 text-sm text-gray-500">Welcome back. Continue your job search where you left off.</p>
               </div>
 
               {existingAccount && (
@@ -189,12 +222,13 @@ export default function Login() {
                 </div>
               )}
 
-              {/* Google Sign In Button */}
-              <a
-                href="/api/auth/google"
-                className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl border-2 border-gray-200 bg-white hover:bg-gray-50 hover:border-gray-300 text-gray-700 font-semibold shadow-sm transition-all duration-200 mb-6 group"
-              >
-                <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
+              {/* One joined bar: Google | Password | OTP Code */}
+              <div className="mb-4 grid grid-cols-3 overflow-hidden rounded-xl border-2 border-gray-200 bg-white text-sm font-semibold">
+                <a
+                  href="/api/auth/google"
+                  className="flex items-center justify-center gap-1.5 py-2 text-gray-700 transition-all hover:bg-gray-50"
+                >
+                  <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
                   <path
                     fill="#4285F4"
                     d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
@@ -212,47 +246,32 @@ export default function Login() {
                     d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                   />
                 </svg>
-                <span>Continue with Google</span>
-              </a>
-
-              <div className="relative mb-6 text-center">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200"></div>
-                </div>
-                <span className="relative bg-white px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-                  or continue with email
-                </span>
-              </div>
-
-              <div className="flex rounded-xl border-2 border-gray-200 overflow-hidden mb-6">
+                  <span>Google</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => { setLoginMode('password'); setErrorMessage(''); setOtpSuccess(''); }}
-                  className={`flex-1 py-2.5 text-sm font-semibold transition-all ${
-                    loginMode === 'password'
-                      ? 'bg-purple-600 text-white'
-                      : 'bg-white text-gray-600 hover:bg-gray-50'
+                  className={`flex items-center justify-center gap-1 border-l-2 border-gray-200 py-2 transition-all ${
+                    loginMode === 'password' ? 'bg-purple-600 text-white' : 'text-gray-600 hover:bg-gray-50'
                   }`}
                 >
-                  <Lock className="w-4 h-4 inline mr-1.5" />
+                  <Lock className="w-3.5 h-3.5" />
                   Password
                 </button>
                 <button
                   type="button"
                   onClick={() => { setLoginMode('otp'); setErrorMessage(''); setOtpSuccess(''); }}
-                  className={`flex-1 py-2.5 text-sm font-semibold transition-all ${
-                    loginMode === 'otp'
-                      ? 'bg-purple-600 text-white'
-                      : 'bg-white text-gray-600 hover:bg-gray-50'
+                  className={`flex items-center justify-center gap-1 border-l-2 border-gray-200 py-2 transition-all ${
+                    loginMode === 'otp' ? 'bg-purple-600 text-white' : 'text-gray-600 hover:bg-gray-50'
                   }`}
                 >
-                  <KeyRound className="w-4 h-4 inline mr-1.5" />
+                  <KeyRound className="w-3.5 h-3.5" />
                   OTP Code
                 </button>
               </div>
 
               {loginMode === 'password' ? (
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form onSubmit={handleSubmit} className="space-y-3.5">
                   {errorMessage && (
                     <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                       {errorMessage}
@@ -260,7 +279,7 @@ export default function Login() {
                   )}
 
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-sm font-semibold text-gray-700 mb-1">
                       Email Address
                     </label>
                     <div className="relative">
@@ -269,7 +288,7 @@ export default function Login() {
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
+                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
                         placeholder="you@example.com"
                         required
                       />
@@ -277,7 +296,7 @@ export default function Login() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-sm font-semibold text-gray-700 mb-1">
                       Password
                     </label>
                     <div className="relative">
@@ -286,7 +305,7 @@ export default function Login() {
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="w-full pl-12 pr-12 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
+                        className="w-full pl-11 pr-11 py-2.5 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
                         placeholder="Enter your password"
                         required
                       />
@@ -298,7 +317,7 @@ export default function Login() {
                         {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                       </button>
                     </div>
-                    <div className="mt-2 text-right">
+                    <div className="mt-1 text-right">
                       <Link to="/forgot-password" className="text-sm text-purple-600 hover:text-purple-700 font-semibold">
                         Forgot password?
                       </Link>
@@ -308,13 +327,13 @@ export default function Login() {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full btn-premium gradient-primary text-white py-4 rounded-xl font-bold shadow-premium hover:shadow-premium-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full btn-premium gradient-primary text-white py-3 rounded-xl font-bold shadow-premium hover:shadow-premium-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading ? 'Signing in...' : 'Sign In'}
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleOtpLogin} className="space-y-6">
+                <form onSubmit={handleOtpLogin} className="space-y-3.5">
                   {errorMessage && (
                     <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                       {errorMessage}
@@ -327,7 +346,7 @@ export default function Login() {
                   )}
 
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-sm font-semibold text-gray-700 mb-1">
                       Email Address
                     </label>
                     <div className="relative">
@@ -336,7 +355,7 @@ export default function Login() {
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
+                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
                         placeholder="you@example.com"
                         required
                       />
@@ -354,7 +373,7 @@ export default function Login() {
                   </button>
 
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-sm font-semibold text-gray-700 mb-1">
                       OTP Code
                     </label>
                     <div className="relative">
@@ -365,7 +384,7 @@ export default function Login() {
                         onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
                         placeholder="6-digit code"
                         required
-                        className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none tracking-[0.3em]"
+                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border-2 border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-100 transition-all outline-none tracking-[0.3em]"
                       />
                     </div>
                   </div>
@@ -373,21 +392,22 @@ export default function Login() {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full btn-premium gradient-primary text-white py-4 rounded-xl font-bold shadow-premium hover:shadow-premium-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full btn-premium gradient-primary text-white py-3 rounded-xl font-bold shadow-premium hover:shadow-premium-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading ? 'Signing in...' : 'Sign In with OTP'}
                   </button>
                 </form>
               )}
 
-              <p className="text-center text-gray-600 mt-6">
+              <p className="text-center text-sm text-gray-600 mt-4">
                 Don't have an account?{' '}
                 <Link to="/signup" className="text-purple-600 hover:text-purple-700 font-semibold">
                   Sign up for free
                 </Link>
               </p>
 
-              <div className="text-center mt-4">
+
+              <div className="text-center mt-2">
                 <Link to="/" className="text-sm text-gray-500 hover:text-gray-700">
                   Back to home
                 </Link>

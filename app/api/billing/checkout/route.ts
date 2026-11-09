@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     if (!user) return fail("User not found", 404, "USER_NOT_FOUND");
     const existingSub = await prisma.subscription.findUnique({ where: { userId: user.id } });
     if (existingSub && existingSub.status === "active" && !existingSub.cancelAtPeriodEnd && existingSub.providerSubscriptionId && !existingSub.providerSubscriptionId.startsWith("one_time_")) {
-      return fail("You already have an active monthly subscription. Cancel it first to change plan.", 409, "ALREADY_SUBSCRIBED");
+      return fail("You already have an active subscription. Cancel it first to change plan.", 409, "ALREADY_SUBSCRIBED");
     }
     const devMockEnabled =
       process.env.NODE_ENV !== "production" &&
@@ -59,17 +59,20 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    planId = await getOrCreatePlanRazorpayId(body.plan);
+    const yearly = body.cycle === "yearly";
+    planId = await getOrCreatePlanRazorpayId(body.plan, body.cycle);
 
     const razorpay = await getRazorpayClient();
 
     const subscription = await razorpay.subscriptions.create({
       plan_id: planId,
-      total_count: 120,
+      // Up to 10 years either way (Razorpay needs a count).
+      total_count: yearly ? 10 : 120,
       customer_notify: 1,
       notes: {
         userId: user.id,
         plan: body.plan,
+        cycle: body.cycle,
       },
     });
 
@@ -95,6 +98,7 @@ export async function POST(req: NextRequest) {
       provider: "razorpay",
       subscriptionId: subscription.id,
       plan: body.plan,
+      cycle: body.cycle,
       keyId: await getRazorpayKeyId(),
     });
   } catch (error) {

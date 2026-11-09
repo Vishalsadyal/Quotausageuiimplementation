@@ -1,6 +1,6 @@
 // Hand-written bodies for the feature-launch posts (Naukri, Indeed, multi-site, HR contacts,
 // Interview Call AI) listed in FEATURE_POSTS (src/content/blogPosts.ts), keyed by slug.
-// Prices must match src/lib/plans.ts (Pro ₹99/month, Pro Connect ₹500/month).
+// Prices must match src/lib/plans.ts (Pro ₹99/month, Pro Connect ₹499/month).
 export const FEATURE_ARTICLES: Record<string, string> = {
   "naukri-auto-apply-step-by-step-guide": `
     <p>To auto apply on Naukri, install the AutoApply CV Chrome extension, log in to Naukri in the same browser, set your job filters and chatbot answers once in the AutoApply CV dashboard, then press start in the sidebar that opens on naukri.com. The extension searches with your filters, opens each matching job, applies with Naukri's own Apply button and replies to the recruiter chatbot for you. The setup takes about twenty minutes, and most of that time goes into two things that decide whether the applications are any good: your filters and your answers. This guide walks through both, with the mistakes Indian job seekers most often make on Naukri.</p>
@@ -219,7 +219,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>For a broader comparison that also covers company career sites, see <a href="/blog/auto-apply-job-boards-linkedin-indeed-company">LinkedIn vs Indeed vs company sites</a>.</p>
 
     <h2>Beyond applying: reaching recruiters directly</h2>
-    <p>Applications are one channel. On LinkedIn, many recruiters publish hiring posts with their email or WhatsApp number, and AutoApply CV can help you reach them by WhatsApp or email. If you want those contacts delivered to you, the Pro Connect plan (₹500/month) adds 20 matched <a href="/hr-whatsapp-contacts">HR contacts</a> a day on top of everything in Pro.</p>
+    <p>Applications are one channel. On LinkedIn, many recruiters publish hiring posts with their email or WhatsApp number, and AutoApply CV can help you reach them by WhatsApp or email. If you want those contacts delivered to you, the Pro Connect plan (₹499/month) adds 20 matched <a href="/hr-whatsapp-contacts">HR contacts</a> a day on top of everything in Pro.</p>
 
     <h2>Frequently asked questions</h2>
     <h3>Do I need three different tools?</h3>
@@ -243,7 +243,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>Avoid paid "HR database" lists sold on Telegram or WhatsApp groups. The numbers are often old, the people on them never agreed to be contacted, and messaging them is far more likely to get you reported than hired.</p>
 
     <h2>Getting matched contacts without searching every day</h2>
-    <p>Searching LinkedIn posts by hand works, but it takes time every day. AutoApply CV's HR Contacts feature does the collecting for you: it gathers recruiter numbers and emails that recruiters shared publicly in LinkedIn hiring posts, checks that phone numbers are on WhatsApp, and matches them to the target roles in your profile. You get 20 new recruiter contacts a day, emailed every morning at about 9 AM IST and listed in your dashboard, where you can message them free in one click. It is part of the Pro Connect plan at ₹500/month, which also includes everything in Pro. Details are on the <a href="/hr-whatsapp-contacts">HR WhatsApp contacts page</a>.</p>
+    <p>Searching LinkedIn posts by hand works, but it takes time every day. AutoApply CV's HR Contacts feature does the collecting for you: it gathers recruiter numbers and emails that recruiters shared publicly in LinkedIn hiring posts, checks that phone numbers are on WhatsApp, and matches them to the target roles in your profile. You get 20 new recruiter contacts a day, emailed every morning at about 9 AM IST and listed in your dashboard, where you can message them free in one click. It is part of the Pro Connect plan at ₹499/month, which also includes everything in Pro. Details are on the <a href="/hr-whatsapp-contacts">HR WhatsApp contacts page</a>.</p>
 
     <h2>What to send: the first message</h2>
     <p>A recruiter with an open role may receive dozens of messages a day on WhatsApp. Yours should take ten seconds to read and give them everything they need to decide. Include:</p>
@@ -307,7 +307,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
       <li>There is no extension to install and no bot joins your meeting.</li>
       <li>Nothing from the call is saved.</li>
     </ul>
-    <p>It is included in the Pro Connect plan at ₹500/month, with HR Contacts and everything in Pro. More detail is on the <a href="/interview-call-ai">Interview Call AI page</a>.</p>
+    <p>It is included in the Pro Connect plan at ₹499/month, with HR Contacts and everything in Pro. More detail is on the <a href="/interview-call-ai">Interview Call AI page</a>.</p>
 
     <h2>Your notes are the whole product</h2>
     <p>Because answers are built from your notes, the quality of what you see depends on what you write before the call. Generic notes give generic prompts. Specific notes give you the exact project name, number or example you were trying to remember. Spend 30 to 45 minutes preparing them for each important interview.</p>

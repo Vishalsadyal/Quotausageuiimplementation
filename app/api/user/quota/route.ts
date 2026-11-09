@@ -3,17 +3,26 @@ import { requireAuth } from "src/lib/guards";
 import { getWalletSummary } from "src/lib/hires";
 import { cacheGetOrSet } from "src/lib/cache";
 import { clearAuthCookies } from "src/lib/auth";
+import { managingTeam, teamCoverage } from "src/lib/team-core";
 
 export async function GET() {
   try {
     const authResult = await requireAuth();
     if ("error" in authResult) return authResult.error;
     const userId = authResult.auth.user.id;
-    const summary = await cacheGetOrSet(`user:quota:${userId}`, 30, () => getWalletSummary(userId));
+    // All three at once (each may go to the cache and the database).
+    const [summary, team, managed] = await Promise.all([
+      cacheGetOrSet(`user:quota:${userId}`, 30, () => getWalletSummary(userId)),
+      // Candidate managed by an agency team: the team plan pays for applies up to the daily limit.
+      cacheGetOrSet(`user:team-coverage:${userId}`, 30, () => teamCoverage(userId)),
+      // White label: the extension shows the agency's name, colour and logo instead of ours (null = our brand).
+      cacheGetOrSet(`user:managed-team:${userId}`, 60, () => managingTeam(userId)),
+    ]);
     const quotaTotal = Math.max(1, Number(summary.user.dailyHireCap || 3));
     const quotaUsedRaw = Math.max(0, Number(summary.user.dailyHireUsed || 0));
     const quotaUsed = Math.min(quotaTotal, quotaUsedRaw);
     const tester = Boolean(summary.user.isTester);
+    const brand = managed?.whiteLabel ? { name: managed.name, color: managed.color, logoUrl: managed.logoUrl } : null;
     return ok("Hires wallet fetched", {
       quotaUsed,
       quotaUsedRaw,
@@ -23,10 +32,12 @@ export async function GET() {
       hireBalance: summary.user.hireBalance,
       freeRemaining: summary.freeRemaining,
       dailyRemaining: summary.dailyRemaining,
-      spendable: tester ? Math.max(summary.spendable, 1000000) : summary.spendable,
+      spendable: tester ? Math.max(summary.spendable, 1000000) : team.covered ? Math.max(summary.spendable, team.remainingToday) : summary.spendable,
+      ...(team.covered ? { teamCovered: true, teamName: team.teamName, teamDailyCap: team.dailyCap, teamRemainingToday: team.remainingToday } : {}),
       // Tester mode (User.isTester, set by an admin): the extension shows its streak and failure reports,
       // and applies are never charged (extension import route), so the run never stops for Hires.
       isTester: tester,
+      brand,
       // Tester pre-checks: answers are weaker without a resume on the dashboard.
       ...(tester ? { hasResume: Boolean(summary.user.resumeFileName || summary.user.resumeText) } : {}),
       ...(tester ? { unlimited: true } : {}),

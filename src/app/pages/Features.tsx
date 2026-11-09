@@ -67,7 +67,7 @@ export default function Features() {
     {
       icon: Phone,
       title: 'HR Contacts: Direct Recruiter WhatsApp Numbers',
-      description: 'Part of Pro Connect (₹500/month): 20 new recruiter contacts a day, matched to your target roles',
+      description: 'Part of Pro Connect (₹499/month): 20 new recruiter contacts a day, matched to your target roles',
       details: [
         'WhatsApp-checked phone numbers and recruiter emails',
         'Taken from recruiters\' public LinkedIn hiring posts',

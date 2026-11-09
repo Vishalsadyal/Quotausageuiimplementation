@@ -2746,7 +2746,8 @@ export default function Onboarding() {
           await saveDraft().catch(() => {});
           window.location.reload();
         }}
-        requirePayment={paymentRequired}
+        requirePayment={paymentRequired && !user?.managedTeam}
+        planProvidedBy={user?.managedTeam?.name || null}
         userId={user?.id || ""}
         resumeStep={resumeStep}
         onFinish={async (plan) => {

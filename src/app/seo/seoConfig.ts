@@ -104,7 +104,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/pricing": {
     title: "Pricing: Free, Pro & Pro Connect Plans | AutoApply CV",
     description:
-      "Free: 3 auto-applies a day on LinkedIn, Naukri and Indeed. Pro ₹99/month is unlimited. Pro Connect ₹500/month adds HR contacts and Interview Call AI.",
+      "Free: 3 auto-applies a day on LinkedIn, Naukri and Indeed. Pro ₹99/month is unlimited. Pro Connect ₹499/month adds HR contacts and Interview Call AI.",
     index: true,
     // Prices must match src/lib/billing.ts (Pro is charged in INR via Razorpay).
     structuredData: {
@@ -141,11 +141,11 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
           "@type": "Offer",
           name: "Pro Connect",
           description: "Everything in Pro, plus 20 matched HR contacts a day and Interview Call AI, billed monthly.",
-          price: "500",
+          price: "499",
           priceCurrency: "INR",
           priceSpecification: {
             "@type": "UnitPriceSpecification",
-            price: "500",
+            price: "499",
             priceCurrency: "INR",
             unitText: "MONTH",
           },
@@ -200,7 +200,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
             name: "What are the service pricing packages?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "AutoApplyCV offers transparent one-time plans: ₹500 for Job Search Access and ₹2,000 for Full-Service Premium Job Outreach, with zero salary commission cuts.",
+              text: "AutoApplyCV offers transparent one-time plans: ₹499 for Job Search Access and ₹2,000 for Full-Service Premium Job Outreach, with zero salary commission cuts.",
             },
           },
         ],
@@ -429,9 +429,9 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         offers: {
           "@type": "Offer",
           name: "Pro Connect",
-          price: "500",
+          price: "499",
           priceCurrency: "INR",
-          priceSpecification: { "@type": "UnitPriceSpecification", price: "500", priceCurrency: "INR", unitText: "MONTH" },
+          priceSpecification: { "@type": "UnitPriceSpecification", price: "499", priceCurrency: "INR", unitText: "MONTH" },
           url: "https://www.autoapplycv.in/pricing",
         },
       },
@@ -452,7 +452,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/hr-whatsapp-contacts": {
     title: "HR WhatsApp Numbers & Recruiter Contacts | AutoApply CV",
     description:
-      "Get 20 recruiter contacts a day in India: WhatsApp-checked HR numbers and emails from LinkedIn hiring posts, matched to your roles. Pro Connect ₹500/month.",
+      "Get 20 recruiter contacts a day in India: WhatsApp-checked HR numbers and emails from LinkedIn hiring posts, matched to your roles. Pro Connect ₹499/month.",
     index: true,
     structuredData: [
       {
@@ -468,9 +468,9 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         offers: {
           "@type": "Offer",
           name: "Pro Connect",
-          price: "500",
+          price: "499",
           priceCurrency: "INR",
-          priceSpecification: { "@type": "UnitPriceSpecification", price: "500", priceCurrency: "INR", unitText: "MONTH" },
+          priceSpecification: { "@type": "UnitPriceSpecification", price: "499", priceCurrency: "INR", unitText: "MONTH" },
           url: "https://www.autoapplycv.in/pricing",
         },
       },
@@ -665,7 +665,7 @@ export function resolveSeo(pathname: string): SeoEntry {
 
   const base =
     SEO_BY_PATH[pathname] ||
-    (pathname.startsWith("/dashboard") || pathname.startsWith("/admin")
+    (pathname.startsWith("/dashboard") || pathname.startsWith("/admin") || pathname === "/team" || pathname.startsWith("/team/")
       ? {
           title: "AutoApply CV Dashboard",
           description: "Private dashboard area.",

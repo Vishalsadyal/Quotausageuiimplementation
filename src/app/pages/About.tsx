@@ -160,12 +160,222 @@ export default function About() {
                 </li>
                 <li>
                   <strong className="text-gray-900">Fair pricing.</strong> Start free with 3 applications a day, or go
-                  unlimited with Pro for ₹99 a month. Pro Connect (₹500 a month) adds daily recruiter contacts and
+                  unlimited with Pro for ₹99 a month. Pro Connect (₹499 a month) adds daily recruiter contacts and
                   Interview Call AI.
                 </li>
               </ul>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Why it exists */}
+      <section className="py-24 bg-gradient-to-br from-gray-50 to-purple-50">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8">
+          <h2 className="text-4xl font-bold text-gray-900 mb-6">Why AutoApply CV exists</h2>
+          <div className="space-y-4 text-lg text-gray-600 leading-relaxed">
+            <p>
+              If you are looking for a job in India, you probably use more than one site. You search on LinkedIn, you
+              refresh Naukri, and you check Indeed. Each site asks the same things again and again. Notice period.
+              Expected CTC. Years of experience. Are you willing to relocate? Typing these answers by hand into every
+              form takes hours each week, and it leaves little time for the work that actually matters, like preparing
+              for interviews or improving your resume.
+            </p>
+            <p>
+              AutoApply CV was built to take the typing off your plate. You save your answers once. The extension then
+              fills the forms for you, inside your own browser, on the real job sites, while you stay signed in as
+              yourself. You decide which jobs it applies to. You can watch it work, pause it, or stop it at any time.
+            </p>
+            <p>
+              We also wanted pricing that makes sense for job seekers in India. You can start free, pay a small monthly
+              amount for unlimited applying, or top up a few rupees at a time if you only apply now and then.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="py-24 bg-white">
+        <div className="max-w-6xl mx-auto px-6 lg:px-8">
+          <h2 className="text-4xl font-bold text-gray-900 mb-4">How it works</h2>
+          <p className="text-lg text-gray-600 mb-10 max-w-3xl">
+            AutoApply CV has two parts: a Chrome extension and a web dashboard. They work together.
+          </p>
+          <div className="grid md:grid-cols-2 gap-6">
+            {[
+              {
+                step: 'Step 1',
+                title: 'Set up your profile and answers',
+                description:
+                  'In the dashboard, add your resume and fill the screening answer bank: notice period, expected CTC, experience, relocation and similar questions. You can edit any answer later.',
+              },
+              {
+                step: 'Step 2',
+                title: 'Choose which jobs to apply to',
+                description:
+                  'Set filters for job titles and keywords, skills, words to exclude, companies to avoid, experience, location, work mode, date posted and salary. Only jobs that match are applied to.',
+              },
+              {
+                step: 'Step 3',
+                title: 'Run the extension on the job site',
+                description:
+                  'Open LinkedIn, Naukri or Indeed in Chrome. The extension fills the application forms and answers screening questions from your saved answers. New questions are answered by AI from your resume and answers, and saved so you can review them.',
+              },
+              {
+                step: 'Step 4',
+                title: 'Track what happened',
+                description:
+                  'Every job shows up in the Applications tracker as applied, skipped or failed, with the company, title, date and site. You can see exactly what was sent and what was not.',
+              },
+            ].map((item) => (
+              <div key={item.title} className="rounded-2xl border border-gray-200 bg-gradient-to-br from-white to-gray-50 p-6">
+                <div className="text-xs font-semibold uppercase tracking-wide text-purple-700">{item.step}</div>
+                <h3 className="mt-2 text-xl font-bold text-gray-900">{item.title}</h3>
+                <p className="mt-3 text-gray-600 leading-relaxed">{item.description}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 grid md:grid-cols-3 gap-6">
+            {[
+              {
+                title: 'LinkedIn',
+                description: 'Easy Apply jobs. The extension fills the form, answers screening questions and submits.',
+              },
+              {
+                title: 'Naukri',
+                description:
+                  "Jobs with Naukri's own Apply button. It also answers Naukri's recruiter chatbot and stays within Naukri's own daily apply limit.",
+              },
+              {
+                title: 'Indeed',
+                description:
+                  '"Easily apply" jobs only, in the same tab. If Indeed shows a "verify you\'re human" check, the run pauses until you complete it.',
+              },
+            ].map((site) => (
+              <div key={site.title} className="rounded-2xl border border-purple-100 bg-purple-50/40 p-6">
+                <h3 className="text-lg font-bold text-gray-900">{site.title}</h3>
+                <p className="mt-2 text-gray-600 leading-relaxed">{site.description}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-8 text-lg text-gray-600 leading-relaxed max-w-4xl">
+            Beyond applying, the dashboard includes an AI resume builder and ATS optimisation that pulls keywords from job
+            descriptions, an AI Assistant that knows your account, and recruiter outreach tools that send WhatsApp
+            messages and emails from your own WhatsApp Web and Gmail. Pro Connect adds HR Contacts, Interview Call AI and
+            the Upwork Proposal Copilot.
+          </p>
+        </div>
+      </section>
+
+      {/* Principles */}
+      <section className="py-24 bg-gradient-to-br from-gray-50 to-purple-50">
+        <div className="max-w-6xl mx-auto px-6 lg:px-8">
+          <h2 className="text-4xl font-bold text-gray-900 mb-4">Our principles</h2>
+          <p className="text-lg text-gray-600 mb-10 max-w-3xl">
+            These are the rules we follow when we decide how the product should behave.
+          </p>
+          <div className="grid md:grid-cols-3 gap-6">
+            {[
+              {
+                title: 'You stay in control',
+                points: [
+                  'The extension runs in your own browser, signed in as you. It is not a bot running on a server.',
+                  'It works at a human pace, with pauses between jobs.',
+                  'You can pause or stop a run at any time and review or edit your answers.',
+                  'It applies only to jobs that match your filters, and can skip external-apply jobs if you want Easy Apply only.',
+                  'The Upwork Proposal Copilot never submits for you. You review and submit each proposal yourself.',
+                ],
+              },
+              {
+                title: 'Honest billing',
+                points: [
+                  'Only a successful submission counts, as 1 free daily apply or 1 Hire.',
+                  'Skipped jobs cost nothing: external apply only, already applied, or a validation error.',
+                  'A run you stop before it submits costs nothing.',
+                  'Plans are bought for 30 days at a time. There is no yearly plan to commit to.',
+                  'Prices are shown in rupees on the pricing page before you pay.',
+                ],
+              },
+              {
+                title: 'Privacy first',
+                points: [
+                  'We never ask for or store your LinkedIn, Naukri or Indeed password as an individual user.',
+                  'Recruiter messages are sent from your own WhatsApp Web or Gmail, not from our servers.',
+                  'Recruiter contacts come from public LinkedIn hiring posts, and recruiters can ask to be removed.',
+                  'Agency team plans can save candidate logins only with consent, and they are stored encrypted.',
+                ],
+              },
+            ].map((principle) => (
+              <div key={principle.title} className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">{principle.title}</h3>
+                <ul className="space-y-3 text-gray-600 leading-relaxed">
+                  {principle.points.map((point) => (
+                    <li key={point} className="flex items-start gap-3">
+                      <span className="mt-2 h-2 w-2 rounded-full bg-purple-500 flex-shrink-0" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p className="mt-10 text-lg text-gray-600 leading-relaxed max-w-4xl">
+            One more honest note. Every job site has its own rules, and we cannot promise that a site will never restrict
+            an account. We recommend keeping daily volumes reasonable. AutoApply CV helps you apply faster and more
+            consistently, but it cannot promise interviews or offers. Your profile, your resume and the roles you choose
+            still matter most.
+          </p>
+        </div>
+      </section>
+
+      {/* Plans at a glance */}
+      <section className="py-24 bg-white">
+        <div className="max-w-6xl mx-auto px-6 lg:px-8">
+          <h2 className="text-4xl font-bold text-gray-900 mb-10">Plans at a glance</h2>
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              {
+                name: 'Free',
+                price: '₹0',
+                description: '3 auto-applies per day, plus 30 free recruiter messages when you sign up.',
+              },
+              {
+                name: 'Pro',
+                price: '₹99 / month',
+                description:
+                  'Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant, AI resume tools and WhatsApp support.',
+              },
+              {
+                name: 'Pro Connect',
+                price: '₹499 / month',
+                description:
+                  'Everything in Pro, plus 20 HR Contacts a day, Interview Call AI and the Upwork Proposal Copilot.',
+              },
+              {
+                name: 'Hires',
+                price: '₹1 = 1 Hire',
+                description:
+                  'Pay as you go, with a minimum top-up of ₹49. 1 Hire per successful application or recruiter message.',
+              },
+            ].map((plan) => (
+              <div key={plan.name} className="rounded-2xl border border-gray-200 bg-gradient-to-br from-white to-gray-50 p-6">
+                <div className="text-xs font-semibold uppercase tracking-wide text-purple-700">{plan.name}</div>
+                <div className="mt-2 text-2xl font-bold text-gray-900">{plan.price}</div>
+                <p className="mt-3 text-gray-600 leading-relaxed">{plan.description}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-8 text-lg text-gray-600 leading-relaxed max-w-4xl">
+            Placement agencies and career coaches can use team plans to manage many candidates from one dashboard. Write to{' '}
+            <a href="mailto:partners@autoapplycv.in" className="text-purple-700 font-semibold hover:underline">
+              partners@autoapplycv.in
+            </a>{' '}
+            to talk about a team plan. For anything else, reach us at{' '}
+            <a href="mailto:help@autoapplycv.in" className="text-purple-700 font-semibold hover:underline">
+              help@autoapplycv.in
+            </a>
+            .
+          </p>
         </div>
       </section>
 

@@ -149,7 +149,23 @@ export async function GET(req: Request) {
   ]);
 
   const ids = users.map((u) => u.id);
-  const [methods, sessions] = await Promise.all([registerMethods(ids), lastSessions(ids, now)]);
+  const [methods, sessions, appCounts, memberships] = await Promise.all([
+    registerMethods(ids),
+    lastSessions(ids, now),
+    // Applied / skipped / failed per user (this page only).
+    ids.length ? prisma.application.groupBy({ by: ["userId", "status"], where: { userId: { in: ids } }, _count: { _all: true } }) : Promise.resolve([]),
+    // Candidates managed by an agency team: which team (their Pro may come from it).
+    ids.length
+      ? prisma.teamCandidate.findMany({ where: { userId: { in: ids } }, select: { userId: true, team: { select: { id: true, name: true, planExpiresAt: true, status: true } } } })
+      : Promise.resolve([]),
+  ]);
+  const apps = new Map<string, { submitted: number; skipped: number; failed: number }>();
+  for (const row of appCounts) {
+    const a = apps.get(row.userId) || { submitted: 0, skipped: 0, failed: 0 };
+    a[row.status as keyof typeof a] = row._count._all;
+    apps.set(row.userId, a);
+  }
+  const teamOf = new Map(memberships.map((m) => [m.userId, m.team]));
 
   return ok("Users fetched", {
     users: users.map((u) => {
@@ -163,6 +179,11 @@ export async function GET(req: Request) {
         online: session?.online ?? false,
         lastDevice: session?.userAgent ?? null,
         activeSessions: session?.activeSessions ?? 0,
+        applications: apps.get(u.id) ?? { submitted: 0, skipped: 0, failed: 0 },
+        candidateOfTeam: (() => {
+          const t = teamOf.get(u.id);
+          return t ? { id: t.id, name: t.name, free: !t.planExpiresAt, status: t.status } : null;
+        })(),
       };
     }),
     summary: { total: allUsers, onlineNow, activeToday, onboardingDone, onboardingInProgress },

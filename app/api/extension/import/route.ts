@@ -11,6 +11,7 @@ import {
 import { requireAuth } from "src/lib/guards";
 import { consumeHiresForApplies } from "src/lib/hires";
 import { inferJobProvider, parseExternalJobId } from "src/lib/job-source";
+import { teamCoverage } from "src/lib/team-core";
 
 type IncomingEntry = {
   ts: string;
@@ -99,8 +100,14 @@ export async function POST(req: NextRequest) {
     if (!entriesToProcess.length) return fail("No entries to import", 400, "NO_ENTRIES");
 
     const userId = authResult.auth.user.id;
-    // Testers' applies are never charged (tester mode, User.isTester).
-    const isTester = Boolean((await prisma.user.findUnique({ where: { id: userId }, select: { isTester: true } }))?.isTester);
+    // Both at once: testers' applies are never charged (tester mode, User.isTester); candidates of an active agency
+    // team (with consent) are paid for by the team plan, so their applies cost no Hires.
+    const [testerRow, coverage] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { isTester: true } }),
+      teamCoverage(userId).catch(() => ({ covered: false })),
+    ]);
+    const isTester = Boolean(testerRow?.isTester);
+    const teamCovered = coverage.covered;
     const seenEntryIds = new Set<string>();
 
     const results: Array<{
@@ -195,7 +202,7 @@ export async function POST(req: NextRequest) {
       });
       const prevStatus = existingApp?.status ? String(existingApp.status) : "";
       // Upwork proposals are a Pro Connect plan feature (src/lib/upwork.ts), not paid per apply with Hires.
-      const shouldCharge = entry.outcomeType === "APPLIED" && provider !== "upwork" && !isTester && (!existingApp || prevStatus !== "submitted");
+      const shouldCharge = entry.outcomeType === "APPLIED" && provider !== "upwork" && !isTester && !teamCovered && (!existingApp || prevStatus !== "submitted");
       // Upwork extras for Connects tracking: score, Connects spent, client activity when the user submitted.
       const upworkMeta = provider === "upwork" && data.upwork && typeof data.upwork === "object" ? { upwork: JSON.parse(JSON.stringify(data.upwork)) } : {};
       if (!existingApp) {

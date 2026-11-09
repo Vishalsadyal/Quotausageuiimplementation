@@ -53,12 +53,154 @@ export default function AutoApplyChromeExtension() {
           ],
         },
         {
+          title: "Install and Connect the Extension",
+          description:
+            "Setting up the auto apply Chrome extension takes a few short steps. You do most of them once.",
+          cards: [
+            {
+              kicker: "1. Add to Chrome",
+              title: "Install From the Chrome Web Store",
+              description:
+                "Add AutoApply CV to Chrome and pin it to your toolbar so it is easy to open. A Microsoft Edge Add-ons listing is on the way.",
+            },
+            {
+              kicker: "2. Sign in",
+              title: "Log In at autoapplycv.in",
+              description:
+                "Create a free account or sign in. The extension connects to your dashboard and loads your filters, resume details and saved screening answers.",
+            },
+            {
+              kicker: "3. Prepare",
+              title: "Fill Filters and Answers",
+              description:
+                "In the dashboard, set job titles, skills, location, experience, work mode, date posted, salary, exclude words and blacklisted companies. Then save answers for notice period, CTC, experience and relocation.",
+            },
+            {
+              kicker: "4. Open a job site",
+              title: "Use Your Normal Login",
+              description:
+                "Open LinkedIn, Naukri or Indeed in the same Chrome and sign in as you usually do. The extension never asks for these passwords.",
+            },
+            {
+              kicker: "5. Start",
+              title: "Press Start in the Panel",
+              description:
+                "Open the extension panel and start a run. Watch the live status, pause when you want, and stop at any time.",
+            },
+            {
+              kicker: "6. Check results",
+              title: "Review the Tracker",
+              description:
+                "Each job is logged as applied, skipped or failed with company, title, date and site. Fix any answer that caused a failure and run again.",
+            },
+          ],
+        },
+        {
+          title: "What the Extension Does on Each Site",
+          description:
+            "The extension behaves a little differently on each job site, because each site works differently. It always follows the site's own apply flow.",
+          cards: [
+            {
+              kicker: "LinkedIn",
+              title: "Easy Apply Forms",
+              description:
+                "Steps through each Easy Apply screen, fills contact and screening fields from your answer bank, and submits. External company-site jobs can be skipped if you want Easy Apply only.",
+            },
+            {
+              kicker: "Naukri",
+              title: "Apply and Recruiter Chatbot",
+              description:
+                "Uses Naukri's own Apply button and replies to the recruiter chatbot. If it cannot answer a question, it asks you in the sidebar instead of guessing.",
+            },
+            {
+              kicker: "Indeed",
+              title: "Easily Apply, Same Tab",
+              description:
+                "Works only on \"Easily apply\" jobs and keeps everything in the same tab. It pauses for \"verify you're human\" checks so you can complete them yourself.",
+            },
+            {
+              kicker: "Upwork · Pro Connect",
+              title: "Proposal Copilot",
+              description:
+                "Finds the newest jobs that match you, writes an AI cover letter and answers client questions. It never submits a proposal by itself. You read, edit and submit.",
+            },
+          ],
+        },
+        {
+          title: "In-Page Sidebar or Chrome Side Panel",
+          description:
+            "The extension can show its panel inside the job page or in Chrome's own side panel. Both show the same controls and progress, so pick the layout that suits your screen.",
+          bullets: [
+            "Chrome's side panel keeps the job page full width and the controls neatly on the right.",
+            "The in-page sidebar is there as a fallback when the side panel is not available.",
+            "Start, pause and stop from either view.",
+            "See which job is being processed and whether it was applied, skipped or failed.",
+            "Answer a question yourself when the extension asks you, for example a new Naukri chatbot question.",
+          ],
+        },
+        {
+          title: "Privacy and Permissions",
+          description:
+            "A Chrome extension runs close to your accounts, so it is fair to ask what it can see. Here is the plain version.",
+          bullets: [
+            "It runs in your own browser, on the real job site, signed in as you. It is not a server-side bot.",
+            "It does not ask for or store your LinkedIn, Naukri or Indeed passwords.",
+            "It works with job listings and application forms on the supported job sites.",
+            "Your filters, resume details and screening answers are stored in your AutoApply CV account so the extension can use them.",
+            "Recruiter messages go out from your own WhatsApp Web or Gmail, not from a shared sender.",
+            "You can pause or stop a run at any time and edit your saved answers whenever you like.",
+          ],
+        },
+        {
+          title: "Extension vs. Cloud Bots vs. Copy-Paste",
+          description:
+            "A neutral comparison of approaches to applying in bulk.",
+          cards: [
+            {
+              kicker: "Copy-paste",
+              title: "Doing It All by Hand",
+              description:
+                "Full control, but every form means typing the same notice period, CTC and experience again. It is slow and easy to make small mistakes when you are tired.",
+            },
+            {
+              kicker: "Cloud bots",
+              title: "Apply From Someone Else's Server",
+              description:
+                "Usually need your job-site login and run where you cannot watch. You get little say over what each form says.",
+            },
+            {
+              kicker: "Browser extension",
+              title: "Apply From Your Own Chrome",
+              description:
+                "You see each form filled in front of you, at a human pace, with pauses. Your login stays in your browser and you can stop at any moment.",
+            },
+          ],
+        },
+        {
+          title: "Tips If a Run Does Not Go as Expected",
+          bullets: [
+            "Make sure you are signed in to the job site in the same Chrome profile where the extension is installed.",
+            "Check that you are logged in at autoapplycv.in so the extension has your filters and answers.",
+            "If a job shows as failed, open the tracker, see which answer caused it and fix it in the answer bank.",
+            "If many jobs are skipped, your filters may be very narrow, or the jobs may only offer company-site applications.",
+            "On Indeed, complete any \"verify you're human\" check; the extension pauses until you do.",
+            "On Naukri, remember that Naukri's own daily apply limit applies.",
+            "Still stuck? Email help@autoapplycv.in with the job site and what you saw.",
+          ],
+        },
+        {
           title: "Frequently Asked Questions About the Extension",
           bullets: [
             "Where can I download the Auto Apply Chrome extension? You can install it directly from the Chrome Web Store or download the CRX package from your dashboard.",
             "Is the Chrome extension free to use? Yes. It includes 3 free auto-applies a day and full access to the screening answer bank. Each confirmed application on LinkedIn, Naukri, or Indeed uses 1 free daily apply or 1 Hire; Pro (₹99/month) is unlimited.",
             "Does the extension read my personal passwords? No. It only accesses job posting and application form fields on supported job boards.",
             "How do I connect the extension to my account? Simply log in to autoapplycv.in, and the extension syncs your profile and answers automatically.",
+            "Does it work on Microsoft Edge? The extension is built for Chrome today. A Microsoft Edge Add-ons listing has been submitted and is on the way.",
+            "Do I need to keep Chrome open while it applies? Yes. The extension works inside your browser on the real job site, so the browser and job site tab need to stay open during a run.",
+            "Can I stop it in the middle of a run? Yes. Pause or stop at any time from the panel. A job stopped before submission does not use a free apply or a Hire.",
+            "Does it submit Upwork proposals for me? No. On Pro Connect, the Upwork Proposal Copilot writes the cover letter and answers, but you review and submit every proposal yourself.",
+            "What happens with a screening question it has never seen? AI answers it from your resume and saved answers, and the answer is saved so you can check or change it in the dashboard. On Naukri, if it cannot answer, it asks you in the sidebar.",
+            "Can I use it for LinkedIn only? Yes. Run it on whichever job site you open. You can use only LinkedIn, only Naukri, only Indeed, or all three.",
           ],
         },
       ]}

@@ -82,7 +82,9 @@ export async function GET(req: Request) {
 
     // who paid: plan purchases are in the audit log, wallet top-ups in the hires ledger
     const pageRows = rows.slice(skip, skip + limit);
-    const ids = pageRows.map((r) => r.paymentId);
+    // Subscription charges are stored as "subpay:<payment id>" but their audit entry uses the plain payment id.
+    const plainId = (id: string) => id.replace(/^subpay:/, "");
+    const ids = Array.from(new Set(pageRows.flatMap((r) => [r.paymentId, plainId(r.paymentId)])));
     const [audits, txns] = ids.length
       ? await Promise.all([
           prisma.auditLog.findMany({ where: { action: "billing.plan_purchased", targetId: { in: ids } }, select: { targetId: true, actorUserId: true } }),
@@ -96,9 +98,8 @@ export async function GET(req: Request) {
     const payers = payerIds.length ? await prisma.user.findMany({ where: { id: { in: payerIds } }, select: { id: true, name: true, email: true } }) : [];
     const payerById = new Map(payers.map((u) => [u.id, u]));
 
-    const payerSet = new Set<string>();
-    for (const a of await prisma.auditLog.findMany({ where: { action: "billing.plan_purchased" }, select: { actorUserId: true } })) if (a.actorUserId) payerSet.add(a.actorUserId);
-    paidUsersEver = payerSet.size;
+    // Distinct payers counted by the database (not every purchase row loaded into memory).
+    paidUsersEver = (await prisma.auditLog.groupBy({ by: ["actorUserId"], where: { action: "billing.plan_purchased", actorUserId: { not: null } } })).length;
 
 
     return ok("Revenue fetched", {
@@ -111,7 +112,7 @@ export async function GET(req: Request) {
       totalUsers,
       paidUsersEver,
       activePaidUsers: activeTotal,
-      payments: pageRows.map((r) => ({ ...r, user: payerById.get(payerOf.get(r.paymentId) || "") || null })),
+      payments: pageRows.map((r) => ({ ...r, user: payerById.get(payerOf.get(r.paymentId) || payerOf.get(plainId(r.paymentId)) || "") || null })),
       activeUsers: activeUsers.map((u) => ({ ...u, planExpiresAt: u.planExpiresAt?.toISOString() || null })),
       pagination: { page, limit, total: rows.length, totalPages: Math.max(1, Math.ceil(rows.length / limit)), activeTotal },
     });

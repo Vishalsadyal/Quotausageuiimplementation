@@ -339,7 +339,46 @@ function setPortalQuota(data) {
     // ignore
   }
   portalQuotaCache = { ts: Date.now(), data: data && typeof data === "object" ? data : null };
+  if (data && typeof data === "object" && "brand" in data) void saveTeamBrand(data.brand, String(data._origin || getPortalOrigin() || ""));
   return portalQuotaCache;
+}
+
+// ── White label: a candidate managed by an agency sees the agency's name / colour / logo in the panels ──
+// The quota reply carries `brand` (null = our own brand). The logo is kept as a data: URL because job sites'
+// CSP may block images from our domain. Stored in chrome.storage.local "cpBrand"; src/brand/content_brand.js
+// and the popup read it.
+async function saveTeamBrand(brand, origin) {
+  try {
+    const prev = (await chrome.storage.local.get("cpBrand")).cpBrand || null;
+    if (!brand || typeof brand !== "object" || !brand.name) {
+      if (prev) await chrome.storage.local.remove("cpBrand");
+      return;
+    }
+    const name = String(brand.name).slice(0, 60);
+    const color = /^#[0-9a-f]{6}$/i.test(String(brand.color || "")) ? String(brand.color) : "";
+    const logoKey = String(brand.logoUrl || "");
+    let logo = prev && prev.logoKey === logoKey ? prev.logo || "" : "";
+    if (logoKey && !logo && origin) {
+      try {
+        const res = await fetch(new URL(logoKey, origin).toString(), { cache: "no-store" });
+        const blob = res.ok ? await res.blob() : null;
+        if (blob && /^image\/(png|jpeg|webp)$/.test(blob.type) && blob.size < 400_000) {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+          logo = `data:${blob.type};base64,${btoa(bin)}`;
+        }
+      } catch {
+        // keep going without the logo
+      }
+    }
+    const next = { name, color, logo, logoKey };
+    if (!prev || prev.name !== next.name || prev.color !== next.color || prev.logo !== next.logo) {
+      await chrome.storage.local.set({ cpBrand: next });
+    }
+  } catch {
+    // ignore
+  }
 }
 
 function getPortalQuota() {
@@ -2876,6 +2915,148 @@ async function postToPortal(path, body) {
   return { ok: false, error: lastError };
 }
 
+// GET from the portal with the signed-in session (reads are allowed from the extension; writes go through
+// postToPortal and the middleware's allow-list). Same origin order as postToPortal.
+async function getFromPortal(path) {
+  const settings = await getSettings();
+  const preferred = getPortalOrigin();
+  const candidates = preferred ? [preferred, ...(await detectPortalOriginsFromTabs()).filter((o) => o !== preferred)] : await detectPortalOriginsFromTabs();
+  const targetOrigins = [...new Set([...candidates, ...(settings.apiBaseUrl ? [new URL(settings.apiBaseUrl).origin] : []), ...PORTAL_FALLBACK_ORIGINS])];
+  let last = { ok: false, status: 0, error: "Could not reach the AutoApply CV dashboard. Open it once and stay logged in." };
+  for (const origin of targetOrigins) {
+    try {
+      const res = await fetch(`${origin}${path}`, {
+        method: "GET",
+        headers: settings.authToken ? { Authorization: settings.authToken.startsWith("Bearer ") ? settings.authToken : `Bearer ${settings.authToken}` } : {},
+        credentials: "include",
+        signal: AbortSignal.timeout(8000),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) return { ok: true, data: json.data };
+      // 404 = signed in, nothing saved: a real answer, stop here.
+      if (res.status === 404) return { ok: false, status: 404, error: String(json?.message || "Not saved") };
+      last = { ok: false, status: res.status, error: String(json?.message || last.error) };
+    } catch {
+      // try next origin
+    }
+  }
+  return last;
+}
+
+// ── Team dashboard: the candidate open in the private window ─────────────────────
+// Kept in chrome.storage.session (cleared when the browser closes). Private windows share one login, so there is
+// at most one candidate. "open" = that window still exists.
+const PRIVATE_CANDIDATE_KEY = "cpPrivateCandidate";
+async function setPrivateCandidate(value) {
+  try {
+    await chrome.storage.session.set({ [PRIVATE_CANDIDATE_KEY]: value });
+  } catch {
+    // storage.session unavailable: nothing remembered
+  }
+}
+async function getPrivateCandidate() {
+  let saved = null;
+  try {
+    saved = (await chrome.storage.session.get(PRIVATE_CANDIDATE_KEY))[PRIVATE_CANDIDATE_KEY] || null;
+  } catch {
+    saved = null;
+  }
+  if (!saved?.windowId) return { open: false };
+  const win = await chrome.windows.get(saved.windowId).catch(() => null);
+  if (!win) {
+    await chrome.storage.session.remove(PRIVATE_CANDIDATE_KEY).catch(() => null);
+    return { open: false };
+  }
+  // The tab may have been closed while the window stays open: keep the window, forget the tab.
+  const tab = saved.tabId ? await chrome.tabs.get(saved.tabId).catch(() => null) : null;
+  return { open: true, candidateId: saved.candidateId, name: saved.name, windowId: saved.windowId, tabId: tab ? saved.tabId : null };
+}
+// After the one-time login link has logged the private window in (its tab left /api/team/login-link), open the
+// job site in a new tab of the same window. The auto login script takes it from there (saved site login, OTP).
+async function openSiteAfterLogin(windowId, loginTabId, siteUrl, message) {
+  const loggedIn = await new Promise((resolve) => {
+    const timer = setTimeout(() => done(false), 20000);
+    function done(value) {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve(value);
+    }
+    function onUpdated(tabId, info, tab) {
+      if (tabId !== loginTabId || info.status !== "complete") return;
+      const url = String(tab?.url || "");
+      if (url && !url.includes("/api/team/login-link")) done(true);
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+  // An expired or used link stays on its error page: don't open the site then.
+  if (!loggedIn) return;
+  try {
+    const tab = await chrome.tabs.create({ windowId, url: siteUrl, active: true });
+    await setPrivateCandidate({
+      candidateId: String(message.candidateId || ""),
+      name: String(message.name || ""),
+      windowId,
+      tabId: tab?.id ?? loginTabId,
+      at: Date.now(),
+    });
+  } catch {
+    // window closed meanwhile
+  }
+}
+
+try {
+  chrome.windows.onRemoved.addListener(async (windowId) => {
+    try {
+      const saved = (await chrome.storage.session.get(PRIVATE_CANDIDATE_KEY))[PRIVATE_CANDIDATE_KEY];
+      if (saved?.windowId === windowId) await chrome.storage.session.remove(PRIVATE_CANDIDATE_KEY);
+    } catch {
+      // ignore
+    }
+  });
+} catch {
+  // windows API unavailable
+}
+
+// ── Auto login: OTP notifications (src/autologin/content_autologin.js) ─────────────
+// One notification per site + tab every 3 minutes; clicking it brings that tab to the front.
+const loginOtpNotices = new Map(); // notificationId -> { tabId, windowId }
+const loginOtpLastShown = new Map(); // `${site}:${tabId}` -> ms
+async function showLoginOtpNotification({ site, label, name }, sender) {
+  const tabId = sender?.tab?.id;
+  const key = `${site}:${tabId}`;
+  if (Date.now() - (loginOtpLastShown.get(key) || 0) < 3 * 60 * 1000) return { ok: true, skipped: true };
+  loginOtpLastShown.set(key, Date.now());
+  const id = `cp-login-otp-${site}-${tabId}-${Date.now()}`;
+  const siteLabel = String(label || site);
+  try {
+    await chrome.notifications.create(id, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      title: `${siteLabel} needs an OTP`,
+      message: `${name ? `${name}: ` : ""}${siteLabel} sent a login code to the candidate's email or phone. Click here to open the tab and enter it.`,
+      priority: 2,
+      requireInteraction: true,
+    });
+    if (tabId) loginOtpNotices.set(id, { tabId, windowId: sender?.tab?.windowId });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: String(error?.message || error) };
+  }
+}
+try {
+  chrome.notifications.onClicked.addListener(async (id) => {
+    const target = loginOtpNotices.get(id);
+    if (!target) return;
+    loginOtpNotices.delete(id);
+    await chrome.tabs.update(target.tabId, { active: true }).catch(() => null);
+    if (target.windowId) await chrome.windows.update(target.windowId, { focused: true }).catch(() => null);
+    chrome.notifications.clear(id);
+  });
+  chrome.notifications.onClosed.addListener((id) => loginOtpNotices.delete(id));
+} catch {
+  // notifications permission missing (older install): the in-page note still shows
+}
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === UPWORK_WATCHDOG_ALARM) {
     try {
@@ -3657,6 +3838,125 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       // If backend call fails, fallback to intelligent heuristic answer
       sendResponse({ ok: false, error: "AI answer request failed" });
+      return;
+    }
+
+    // Auto login: the signed-in account's saved Naukri / LinkedIn / Indeed login (team dashboard).
+    if (message.type === "CP_JOB_LOGIN_GET") {
+      const site = String(message.site || "").toLowerCase();
+      if (!["naukri", "linkedin", "indeed"].includes(site)) {
+        sendResponse({ ok: false, error: "Unknown site" });
+        return;
+      }
+      sendResponse(await getFromPortal(`/api/extension/job-login?site=${site}`));
+      return;
+    }
+
+    // Team dashboard: is the extension here, which version, may it open private windows.
+    if (message.type === "CP_EXT_STATUS") {
+      let incognitoAllowed = false;
+      try {
+        incognitoAllowed = await chrome.extension.isAllowedIncognitoAccess();
+      } catch {
+        // older Chrome: treat as not allowed
+      }
+      sendResponse({ ok: true, version: chrome.runtime.getManifest().version, incognitoAllowed });
+      return;
+    }
+
+    // Team dashboard: Chrome has no prompt for "Allow in Incognito", so open this extension's own settings page
+    // (chrome://extensions/?id=...) where the person flips the switch.
+    if (message.type === "CP_OPEN_EXTENSION_SETTINGS") {
+      try {
+        await chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}`, active: true });
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, error: String(error?.message || error) });
+      }
+      return;
+    }
+
+    // Team dashboard > Login: open a candidate's one-time login link in a private window, so the agency's own
+    // session stays in the normal window. Only the portal's /api/team/login-link links are opened.
+    if (message.type === "CP_OPEN_PRIVATE_WINDOW") {
+      let target;
+      try {
+        target = new URL(String(message.url || ""));
+      } catch {
+        sendResponse({ ok: false, reason: "BAD_URL", error: "Not a login link" });
+        return;
+      }
+      const host = target.hostname.toLowerCase();
+      const portalHost =
+        host === "autoapplycv.in" || host.endsWith(".autoapplycv.in") || host === "autoapplycv.vercel.app" || host === "localhost" || host === "127.0.0.1";
+      if (!portalHost || target.pathname !== "/api/team/login-link") {
+        sendResponse({ ok: false, reason: "BAD_URL", error: "Not a login link" });
+        return;
+      }
+      let allowed = false;
+      try {
+        allowed = await chrome.extension.isAllowedIncognitoAccess();
+      } catch {
+        allowed = false;
+      }
+      if (!allowed) {
+        sendResponse({ ok: false, reason: "NOT_ALLOWED", error: "Turn on 'Allow in Incognito' for AutoApply CV" });
+        return;
+      }
+      // Optional job site to open after the login (Naukri / LinkedIn / Indeed only).
+      let siteUrl = "";
+      try {
+        const site = message.siteUrl ? new URL(String(message.siteUrl)) : null;
+        const h = site ? site.hostname.toLowerCase() : "";
+        if (site && site.protocol === "https:" && (/(^|\.)naukri\.com$/.test(h) || /(^|\.)linkedin\.com$/.test(h) || /(^|\.)indeed\.com$/.test(h))) siteUrl = site.href;
+      } catch {
+        siteUrl = "";
+      }
+      try {
+        const win = await chrome.windows.create({ url: target.href, incognito: true, focused: true });
+        const loginTabId = win?.tabs?.[0]?.id ?? null;
+        // All private windows share one login, so this candidate is now "the one in the private window".
+        await setPrivateCandidate({
+          candidateId: String(message.candidateId || ""),
+          name: String(message.name || ""),
+          windowId: win?.id ?? null,
+          tabId: loginTabId,
+          at: Date.now(),
+        });
+        sendResponse({ ok: true, windowId: win?.id });
+        if (siteUrl && win?.id && loginTabId) void openSiteAfterLogin(win.id, loginTabId, siteUrl, message);
+      } catch (error) {
+        sendResponse({ ok: false, reason: "OPEN_FAILED", error: String(error?.message || error) });
+      }
+      return;
+    }
+
+    // Team dashboard: which candidate is open in the private window right now (if that window still exists).
+    if (message.type === "CP_PRIVATE_WINDOW_STATUS") {
+      sendResponse({ ok: true, ...(await getPrivateCandidate()) });
+      return;
+    }
+
+    // Team dashboard > Go to tab: bring the candidate's private window (and its tab) to the front.
+    if (message.type === "CP_FOCUS_PRIVATE_WINDOW") {
+      const current = await getPrivateCandidate();
+      if (!current.open || (message.candidateId && current.candidateId !== String(message.candidateId))) {
+        sendResponse({ ok: false, reason: "NOT_OPEN" });
+        return;
+      }
+      try {
+        if (current.tabId) await chrome.tabs.update(current.tabId, { active: true }).catch(() => null);
+        await chrome.windows.update(current.windowId, { focused: true, state: "normal" }).catch(() => chrome.windows.update(current.windowId, { focused: true }));
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, reason: "FOCUS_FAILED", error: String(error?.message || error) });
+      }
+      return;
+    }
+
+    // Auto login: the site asked for an OTP; tell the person with a Chrome notification.
+    if (message.type === "CP_LOGIN_OTP_NOTIFY") {
+      sendResponse(await showLoginOtpNotification(message, sender));
       return;
     }
 

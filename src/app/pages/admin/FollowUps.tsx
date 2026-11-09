@@ -6,7 +6,7 @@ import { Check, ChevronLeft, ChevronRight, Copy, Loader2, MessageCircle, Refresh
 // "Send on WhatsApp" opens wa.me with the message filled in and marks it sent, so the person
 // leaves the list and isn't messaged again for the same reason.
 
-type Reason = "plan_ending" | "plan_expired" | "never_applied" | "onboarding_stuck" | "upgrade" | "coach_upsell";
+type Reason = "plan_ending" | "team_plan_ending" | "plan_expired" | "never_applied" | "onboarding_stuck" | "upgrade" | "coach_upsell";
 type ReasonTab = { id: Reason; title: string; hint: string; pending: number; sent: number };
 type Item = {
   userId: string;
@@ -247,9 +247,9 @@ export default function FollowUps() {
                   <textarea
                     value={textOf(item)}
                     onChange={(e) => setDrafts((prev) => ({ ...prev, [id]: e.target.value }))}
-                    rows={3}
+                    rows={Math.min(18, Math.max(4, textOf(item).split('\n').length + 1))}
                     disabled={Boolean(item.sent)}
-                    className="mt-3 w-full rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-sm outline-none focus:bg-white focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100 disabled:text-gray-500"
+                    className="mt-3 w-full resize-y rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-sm leading-relaxed outline-none focus:bg-white focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100 disabled:text-gray-500"
                   />
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">

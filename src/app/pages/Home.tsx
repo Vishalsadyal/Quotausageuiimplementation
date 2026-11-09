@@ -715,8 +715,14 @@ export default function Home() {
             {[
               { title: 'The #1 Auto Apply Extension in Chrome', to: '/blog/no-1-auto-apply-extension-available-in-chrome' },
               { title: 'Why AutoApply CV Is #1 for LinkedIn', to: '/blog/why-autoapply-cv-is-no-1-linkedin-extension' },
-              { title: 'LinkedIn Auto Apply vs HR Outreach', to: '/blog/best-linkedin-extension-hr-outreach-vs-auto-apply' }
-            ].map((guide, index) => (
+              { title: 'LinkedIn Auto Apply vs HR Outreach', to: '/blog/best-linkedin-extension-hr-outreach-vs-auto-apply' },
+              { title: 'How to Auto Apply on Naukri: Step-by-Step Guide', to: '/blog/naukri-auto-apply-step-by-step-guide' },
+              { title: 'Indeed Auto Apply: Easily Apply Jobs in India', to: '/blog/indeed-auto-apply-easily-apply-jobs-india' },
+              { title: 'LinkedIn vs Naukri vs Indeed: Auto Apply Jobs in India', to: '/blog/linkedin-vs-naukri-vs-indeed-auto-apply-jobs-india' },
+              { title: 'HR WhatsApp Number for Jobs: How to Message Recruiters', to: '/blog/hr-whatsapp-number-for-job-message-recruiters' },
+              { title: 'AI Interview Assistant: Using It in Live Interviews', to: '/blog/ai-interview-assistant-live-interview-guide' },
+              { title: 'Auto Apply Resume Tips: ATS Keywords Without Sounding Fake', to: '/blog/auto-apply-resume-tips-ats-keywords' },
+            ].slice(0, 9).map((guide, index) => (
               <Link
                 key={guide.to}
                 to={guide.to}

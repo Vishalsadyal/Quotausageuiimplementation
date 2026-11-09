@@ -1,6 +1,35 @@
 import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
 import FeatureLinks from "../components/marketing/FeatureLinks";
-import { INDEED_FAQS, faqBullets } from "../seo/featureFaqs";
+import { INDEED_FAQS, faqBullets, type FeatureFaq } from "../seo/featureFaqs";
+
+// Extra visible FAQs for this page only (the structured-data list stays in seo/featureFaqs).
+const MORE_INDEED_FAQS: FeatureFaq[] = [
+  {
+    question: "Does it open new tabs or windows on Indeed?",
+    answer:
+      "No. It works through jobs in the same Indeed tab, one at a time, so you can see exactly what it is doing.",
+  },
+  {
+    question: "Does AutoApply CV need my Indeed password?",
+    answer:
+      "No. You sign in to Indeed yourself and the extension works in that session. AutoApply CV never asks for or stores your Indeed password.",
+  },
+  {
+    question: "Why are jobs that send me to a company website skipped?",
+    answer:
+      "Those forms are on each company's own site and are all different. The extension applies only through Indeed's own \"Easily apply\" form, and skipped jobs cost nothing.",
+  },
+  {
+    question: "Which resume does Indeed send?",
+    answer:
+      "The resume saved in your Indeed profile. Upload your latest version to Indeed before you start.",
+  },
+  {
+    question: "Can I use it for LinkedIn and Naukri too?",
+    answer:
+      "Yes. The same extension and dashboard cover LinkedIn Easy Apply and Naukri, and all applications appear in one tracker. Daily applies and Hires are shared across the three sites.",
+  },
+];
 
 export default function IndeedAutoApply() {
   return (
@@ -73,6 +102,84 @@ export default function IndeedAutoApply() {
             ],
           },
           {
+            title: "Inside an Indeed “Easily apply” form",
+            description:
+              "Indeed's own application form opens in steps: contact details, resume, employer questions and a final review. The extension stays in the same tab the whole time, so you can watch every step.",
+            cards: [
+              {
+                kicker: "Contact",
+                title: "Contact information",
+                description:
+                  "Indeed fills your name, email and phone from your Indeed account. The extension fills any required field that is still empty from the details you saved.",
+              },
+              {
+                kicker: "Resume",
+                title: "Your Indeed resume",
+                description:
+                  "Indeed offers the resume saved in your Indeed profile. Upload your latest version to Indeed before you start, so every application sends the right file.",
+              },
+              {
+                kicker: "Questions",
+                title: "Employer questions",
+                description:
+                  "Text boxes, dropdowns, yes or no choices and number fields are filled from your answer bank, your profile or AI, depending on the question.",
+              },
+              {
+                kicker: "Review",
+                title: "Review and submit",
+                description:
+                  "It moves to Indeed's review page and submits. The job is logged in your tracker once Indeed confirms the application.",
+              },
+            ],
+          },
+          {
+            title: "How Indeed screening questions are answered",
+            description:
+              "Employers on Indeed add their own questions to the form. The answer comes from the best source available, in this order.",
+            bullets: [
+              "Your answer bank first. Notice period, expected salary, work authorization, relocation and similar questions use the answers you saved in the dashboard.",
+              "Your profile next. Questions like \"How many years of experience do you have?\" use the years of experience in your profile.",
+              "AI last. A question you have never answered is filled by AI using your resume and saved answers, so it stays in line with your profile.",
+              "Qualification questions are handled honestly. If Indeed marks a requirement you do not meet, the job is skipped instead of being sent with a false answer.",
+              "You can edit any saved answer in the dashboard. The next Indeed form uses the updated answer.",
+            ],
+          },
+          {
+            title: "When Indeed asks you to verify you're human",
+            description:
+              "Indeed sometimes shows a check that asks you to confirm you are a person. The extension does not try to solve or bypass these checks.",
+            bullets: [
+              "When a check appears, the run pauses and waits for you.",
+              "Complete the check yourself in the same tab, the way you would during a normal search.",
+              "Once the page is back to normal, the extension carries on from where it stopped.",
+              "If checks appear often, slow down: run fewer jobs per day and take breaks between sessions. Indeed has its own rules, and no tool can promise an account will never be restricted.",
+            ],
+          },
+          {
+            title: "Set up a good Indeed search",
+            description:
+              "Indeed results depend a lot on keywords and location. A clear search gives you more “Easily apply” jobs that actually fit.",
+            bullets: [
+              "Use two or three job titles that employers in India use, for example \"Customer Support Executive\" and \"Customer Service Associate\".",
+              "Set your city and a sensible radius, or choose Remote or Hybrid if you want to work from home.",
+              "Pick a recent date posted window so you are applying to jobs that are still open.",
+              "Choose a job type, such as full-time, if you do not want contract or part-time roles.",
+              "Add exclude words for roles you never want, and add companies to your blacklist.",
+              "Set your experience level so the search leans towards roles that match your years.",
+            ],
+          },
+          {
+            title: "Good practice for Indeed auto apply",
+            bullets: [
+              "Complete your Indeed profile and upload a current resume. Employers see your Indeed resume, not your AutoApply CV dashboard.",
+              "Build or improve your resume first with the AI resume builder and ATS optimisation, then upload the same file to Indeed.",
+              "Keep the Indeed tab open while the extension works. It applies in that tab, one job at a time.",
+              "Keep daily volume reasonable and spread applications over the week.",
+              "Watch the first few applications of any new search to make sure the jobs and answers look right.",
+              "Pause or stop from the sidebar whenever you want. A job stopped before submission is not charged.",
+            ],
+          },
+          {
             title: "What Indeed auto apply costs",
             description:
               "Indeed shares the same daily applies and Hires as LinkedIn and Naukri. You are charged only for applications that are actually submitted.",
@@ -90,9 +197,50 @@ export default function IndeedAutoApply() {
               },
               {
                 kicker: "Pro Connect",
-                title: "₹500/month",
+                title: "₹499/month",
                 description:
                   "Everything in Pro, plus 20 matched HR contacts a day with WhatsApp numbers, and Interview Call AI.",
+              },
+              {
+                kicker: "Hires",
+                title: "Pay as you go",
+                description:
+                  "₹1 = 1 Hire, minimum top-up ₹49. 1 Hire per submitted application after your free daily applies. Skipped and failed jobs cost nothing.",
+              },
+            ],
+          },
+          {
+            title: "Troubleshooting Indeed auto apply",
+            cards: [
+              {
+                title: "The sidebar does not appear",
+                description:
+                  "Make sure the extension is installed and enabled, you are logged in to AutoApply CV, and you are on an Indeed page. Refresh the tab if needed.",
+              },
+              {
+                title: "Nothing is applied after I press start",
+                description:
+                  "Check that you are signed in to Indeed in the same Chrome profile where the extension is installed, then press start again.",
+              },
+              {
+                title: "Almost every job is skipped",
+                description:
+                  "Many Indeed listings send you to a company website and are always skipped. Try other job titles or a wider location to find more “Easily apply” jobs.",
+              },
+              {
+                title: "No results at all",
+                description:
+                  "Your filters may be too narrow. Remove a few exclude words, widen the radius or the date posted window, or add another job title.",
+              },
+              {
+                title: "The run is paused",
+                description:
+                  "Indeed may be showing a human check. Complete it in the tab and the extension continues.",
+              },
+              {
+                title: "Need help?",
+                description:
+                  "Email help@autoapplycv.in with a screenshot of the sidebar. Pro users also get WhatsApp support.",
               },
             ],
           },
@@ -106,7 +254,7 @@ export default function IndeedAutoApply() {
           },
           {
             title: "Indeed auto apply FAQ",
-            bullets: faqBullets(INDEED_FAQS),
+            bullets: [...faqBullets(INDEED_FAQS), ...faqBullets(MORE_INDEED_FAQS)],
           },
         ]}
         ctaTitle="Auto apply to Indeed jobs with your own answers"

@@ -18,7 +18,7 @@ AutoApply CV (https://www.autoapplycv.in) is an AI job search platform for softw
 ## Plans and pricing
 - Free (₹0): 3 auto-apply actions per day, plus a one-time 30 free WhatsApp / email recruiter messages on signup (not for applies). Basic job matching, application tracker, resume builder, email notifications.
 - Pro (₹99 per month, limited 80% off offer vs ₹499): unlimited auto-apply, HR recruiter email & phone extractor, personal AI assistant that knows your account (free users get pre-written answers instead), direct WhatsApp support, advanced AI job matching, AI resume builder and optimization, interview preparation AI tools, weekly analytics, cover letter generator, LinkedIn, Naukri & Indeed auto-apply, priority support.
-- Pro Connect (₹500 per month): everything in Pro, plus HR Contacts (20 new recruiter contacts a day, emailed every morning, free 1-click messaging) and Interview Call AI.
+- Pro Connect (₹499 per month): everything in Pro, plus HR Contacts (20 new recruiter contacts a day, emailed every morning, free 1-click messaging) and Interview Call AI.
 - Custom Hires wallet (pay as you go): 1 Hire = 1 submitted application. Minimum top-up ₹49. No monthly subscription. Paid Hires can be used beyond the free daily cap.
 - Payments are processed by Razorpay. Upgrade from Dashboard → Billing.
 - The free daily allowance resets every day at 00:00 UTC (5:30 AM IST).

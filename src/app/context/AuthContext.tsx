@@ -28,6 +28,12 @@ interface User {
   portfolioUrl?: string;
   resumeFileName?: string;
   onboardingCompleted?: boolean;
+  /** Owns an agency team dashboard (/team); the app opens it instead of the candidate dashboard. */
+  ownsTeam?: boolean;
+  /** Managed as a candidate by this agency team: its name brands the dashboard, plan shows as Team Pro. */
+  managedTeam?: { name: string; whiteLabel: boolean; color: string; logoUrl: string | null } | null;
+  /** Agency staff of a white-label team: brand only (their own plan is unchanged). */
+  staffTeam?: { name: string; whiteLabel: boolean; color: string; logoUrl: string | null } | null;
   impersonatedBy?: { id: string; email: string; name?: string };
 }
 
@@ -66,6 +72,7 @@ const SESSION_KEY = 'user';
 function routeRequiresAuthBootstrap(pathname: string) {
   if (!pathname) return false;
   if (pathname.startsWith('/dashboard')) return true;
+  if (pathname === '/team' || pathname.startsWith('/team/')) return true;
   if (pathname === '/admin/login') return false;
   if (pathname.startsWith('/admin')) return true;
   return false;

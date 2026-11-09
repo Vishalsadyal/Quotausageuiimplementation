@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
-import { isPaidPlan } from "src/lib/plans";
+import { isPaidPlan, planYearlyPaise, YEAR_DAYS } from "src/lib/plans";
 import { requireAuth } from "src/lib/guards";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
@@ -71,6 +71,9 @@ export async function POST(req: NextRequest) {
     }
     if (Number(payment.amount) !== Number(order.amount)) return fail("Payment amount does not match the order", 400, "AMOUNT_MISMATCH");
 
+    // Yearly: 365 days, and the order must be the full yearly price (no coupons on yearly).
+    const yearly = notes.cycle === "yearly";
+    if (yearly && Number(order.amount) !== planYearlyPaise(plan)) return fail("Payment amount does not match the yearly plan", 400, "AMOUNT_MISMATCH");
     const finalRupees = Math.round(Number(order.amount) / 100);
     const discountRupees = Math.max(0, Math.floor(Number(notes.discountRupees || 0)));
     const baseRupees = Math.max(finalRupees, Math.floor(Number(notes.baseRupees || 0)) || finalRupees + discountRupees);
@@ -88,6 +91,7 @@ export async function POST(req: NextRequest) {
             orderId: body.razorpay_order_id,
             paymentId: body.razorpay_payment_id,
             plan,
+            cycle: yearly ? "yearly" : "monthly",
             baseRupees,
             discountRupees,
             finalRupees,
@@ -97,7 +101,7 @@ export async function POST(req: NextRequest) {
           processedAt: now,
         },
       });
-      const activated = await activatePurchasedPlan(tx, userId, plan, now);
+      const activated = await activatePurchasedPlan(tx, userId, plan, now, yearly ? YEAR_DAYS : undefined);
       const periodEnd = activated.planExpiresAt || new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
       await tx.subscription.upsert({
         where: { userId },
@@ -145,7 +149,7 @@ export async function POST(req: NextRequest) {
       action: "billing.plan_purchased",
       targetType: "payment",
       targetId: body.razorpay_payment_id,
-      metadataJson: { plan, finalRupees, discountCode: notes.discountCode || null, expiresAt: activation.planExpiresAt?.toISOString() || null },
+      metadataJson: { plan, cycle: yearly ? "yearly" : "monthly", finalRupees, discountCode: notes.discountCode || null, expiresAt: activation.planExpiresAt?.toISOString() || null },
     }).catch(() => null);
 
     return ok("Payment verified and plan activated", {

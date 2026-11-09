@@ -369,6 +369,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   const foot = document.getElementById("footVersion");
   if (foot && version) foot.textContent = `v${version}`;
 
+  // White label: an agency's candidate sees the agency's name and logo (saved by the background as cpBrand).
+  try {
+    const { cpBrand } = await chrome.storage.local.get("cpBrand");
+    if (cpBrand?.name) {
+      const h1 = document.querySelector(".brand-text h1");
+      if (h1) h1.textContent = cpBrand.name;
+      document.title = cpBrand.name;
+      const logo = document.querySelector(".brand-logo");
+      if (logo && cpBrand.logo) logo.src = cpBrand.logo;
+      if (logo && !cpBrand.logo && cpBrand.color) logo.style.background = cpBrand.color;
+    }
+  } catch {
+    // ignore
+  }
+
   setupTabs();
   setupSites();
   setupSiteLinks();

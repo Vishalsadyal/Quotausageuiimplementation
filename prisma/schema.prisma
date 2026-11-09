@@ -183,6 +183,9 @@ model User {
   referrals           User[]    @relation("userReferrals")
   referralRewards     ReferralReward[]
   agencyClient        AgencyClient?
+  ownedTeam           Team?          @relation("teamOwner")
+  teamCandidate       TeamCandidate?
+  teamMembership      TeamMember?
   feedbacks           Feedback[]
   featureSuggestions  FeatureSuggestion[]
   whatsAppFollowUps   WhatsAppFollowUp[]
@@ -249,6 +252,7 @@ model Session {
   @@index([userId, status])
   @@index([family, status])
   @@index([lastUsedAt])
+  @@index([refreshTokenHash])
 }
 
 model ConsentLog {
@@ -443,6 +447,7 @@ model AuditLog {
 
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
+  @@index([action, targetId])
 }
 
 model BlogPost {
@@ -723,6 +728,83 @@ model AgencyClient {
   updatedAt       DateTime  @updatedAt
 
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Team dashboard (/team) for agencies that manage many candidates. An admin creates the team for the
+// agency owner's account (Admin > Teams); the owner adds candidates, each with their own normal account.
+model Team {
+  id             String          @id @default(cuid())
+  name           String
+  ownerId        String          @unique
+  candidateLimit Int             @default(50)
+  dailyApplyCap  Int             @default(10) // default applications per candidate per day
+  status         String          @default("active") // active | paused
+  planExpiresAt  DateTime?
+  note           String          @default("") // admin only
+  // Team profile (Team > Settings)
+  contactEmail   String          @default("")
+  contactPhone   String          @default("")
+  website        String          @default("")
+  // White label: candidates' dashboards show this brand instead of AutoApply CV
+  whiteLabel     Boolean         @default(true)
+  brandName      String          @default("") // empty = team name
+  brandColor     String          @default("") // #RRGGBB, empty = default green
+  brandLogo      String?         // data URL (PNG / JPEG / WebP, max 150 KB), served by /api/team/logo/:id
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  owner          User            @relation("teamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  candidates     TeamCandidate[]
+  members        TeamMember[]
+}
+
+// A candidate an agency manages. userId is the candidate's own account (their applications, resume, answers).
+model TeamCandidate {
+  id              String    @id @default(cuid())
+  teamId          String
+  userId          String    @unique
+  targetRoles     String    @default("")
+  city            String    @default("")
+  experienceYears String    @default("")
+  dailyApplyCap   Int?      // null = team default
+  consentAt       DateTime? // candidate agreed that the agency applies for them
+  status          String    @default("active") // active | paused
+  note            String    @default("")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Staff member who works on this candidate (Team > Members). null = unassigned (owner / managers).
+  assignedMemberId String?
+
+  team            Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedMember  TeamMember? @relation(fields: [assignedMemberId], references: [id], onDelete: SetNull)
+
+  @@index([teamId, createdAt])
+  @@index([assignedMemberId])
+}
+
+// Agency staff (Team > Members): invited by link / email, or given a login by the owner. Manager = all candidates;
+// recruiter = only candidates assigned to them. The owner is not a member (Team.ownerId).
+model TeamMember {
+  id              String          @id @default(cuid())
+  teamId          String
+  userId          String?         @unique // null until an invite is accepted
+  email           String
+  name            String          @default("")
+  role            String          @default("recruiter") // manager | recruiter
+  status          String          @default("invited") // invited | active | removed
+  inviteTokenHash String?         @unique // sha256 of the invite link token
+  inviteExpiresAt DateTime?
+  invitedById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  team            Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  candidates      TeamCandidate[]
+
+  @@unique([teamId, email])
 }
 
 // "Rate us" popup in the dashboard (components/FeedbackPrompt.tsx), listed in Admin > Ratings.

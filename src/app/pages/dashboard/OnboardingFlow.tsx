@@ -56,6 +56,8 @@ type Props = {
   userId?: string;
   /** Screen the user last saw (from the account or this browser): reopen there instead of screen 1. */
   resumeStep?: number;
+  /** Candidate of an agency team: the team pays, so there is no "Choose plan" screen (setup ends on screen 24). */
+  planProvidedBy?: string | null;
 };
 
 type PaidPlanChoice = "pro" | "connect" | "coach";
@@ -63,7 +65,7 @@ type PaidPlanChoice = "pro" | "connect" | "coach";
 // Same plans and prices as the Billing page.
 const PLAN_CARDS: Array<{ id: PaidPlanChoice; name: string; price: string; tagline: string; badge?: string }> = [
   { id: "pro", name: "Pro", price: "₹99", tagline: "Unlimited auto-apply + recruiter outreach", badge: "Best value" },
-  { id: "connect", name: "Pro Connect", price: "₹500", tagline: "Pro + 20 fresh recruiter contacts every day" },
+  { id: "connect", name: "Pro Connect", price: "₹499", tagline: "Pro + 20 fresh recruiter contacts every day" },
   { id: "coach", name: "Career Coach", price: "₹1,849", tagline: "1-on-1 human guidance + automation" },
 ];
 
@@ -488,6 +490,7 @@ export default function OnboardingFlow(props: Props) {
     requirePayment = false,
     userId = "",
     resumeStep = 0,
+    planProvidedBy,
   } = props;
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -496,9 +499,11 @@ export default function OnboardingFlow(props: Props) {
   const urlStep = Number(searchParams.get("step"));
   // Coming from the home-page upload, the resume is already on file: open on what we read from it.
   // URL first (a reload keeps ?step=), then where the user left off last time, then the start.
+  // Team candidates skip "Choose plan": their last screen is the extension one.
+  const lastStep = planProvidedBy ? TOTAL_STEPS - 1 : TOTAL_STEPS;
   const [step, setStepState] = useState(() =>
-    urlStep >= 1 && urlStep <= TOTAL_STEPS ? Math.floor(urlStep)
-    : resumeStep >= 2 && resumeStep <= TOTAL_STEPS ? Math.floor(resumeStep)
+    urlStep >= 1 && urlStep <= TOTAL_STEPS ? Math.min(lastStep, Math.floor(urlStep))
+    : resumeStep >= 2 && resumeStep <= TOTAL_STEPS ? Math.min(lastStep, Math.floor(resumeStep))
     : resumeFileName ? 2 : 1,
   );
   // Required answers still missing when the user hits Pay / Continue on the last screen: asked in a popup.
@@ -640,7 +645,7 @@ export default function OnboardingFlow(props: Props) {
   const hasResume = Boolean(resumeFileName) || parsingStatus === "done";
 
   const goTo = (target: number) => {
-    let next = Math.max(1, Math.min(TOTAL_STEPS, target));
+    let next = Math.max(1, Math.min(lastStep, target));
     // Countries only matter when the user works on site somewhere.
     if (next === 16 && isRemote) next = target > step ? 17 : 15;
     setDirection(next >= step ? 1 : -1);
@@ -1314,6 +1319,10 @@ export default function OnboardingFlow(props: Props) {
         : "It applies to jobs for you inside LinkedIn. Free, takes 10 seconds.";
       optional = true;
       continueLabel = extensionInstalled ? "Continue" : "I've installed it";
+      if (planProvidedBy) {
+        hint += ` Your plan is provided by ${planProvidedBy}, so this is the last step.`;
+        continueLabel = extensionInstalled ? "Finish setup" : "I've installed it · Finish setup";
+      }
       body = (
         <div className="mx-auto w-full max-w-xl rounded-3xl bg-white p-6 text-center shadow-sm">
           <div
@@ -1476,11 +1485,12 @@ export default function OnboardingFlow(props: Props) {
         </div>
 
         {/* progress: one segment per section */}
-        <div className="mx-auto mt-3 flex w-full max-w-3xl items-center gap-1.5" aria-label={`Step ${step} of ${TOTAL_STEPS}`}>
+        <div className="mx-auto mt-3 flex w-full max-w-3xl items-center gap-1.5" aria-label={`Step ${step} of ${lastStep}`}>
           {SECTIONS.map((s, i) => {
             const done = i < sectionIndex;
             const current = i === sectionIndex;
-            const fill = done ? 100 : current ? Math.round(((step - s.from + 1) / (s.to - s.from + 1)) * 100) : 0;
+            const to = Math.min(s.to, lastStep);
+            const fill = done ? 100 : current ? Math.round(((step - s.from + 1) / (to - s.from + 1)) * 100) : 0;
             return (
               <div key={s.name} className="flex flex-1 items-center gap-1.5">
                 <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${done ? "text-violet-600" : current ? "bg-violet-600" : "bg-violet-200/70"}`}>
@@ -1494,7 +1504,7 @@ export default function OnboardingFlow(props: Props) {
           })}
         </div>
         <div className="mt-1.5 text-center text-xs font-semibold text-slate-600">
-          {section?.name} · {step}/{TOTAL_STEPS}
+          {planProvidedBy && section?.from === 24 ? "Extension" : section?.name} · {step}/{lastStep}
         </div>
 
         {/* question in the middle; on large screens a live profile card (or map) left and real stats right */}
@@ -1572,7 +1582,7 @@ export default function OnboardingFlow(props: Props) {
             {!autoAdvance ? (
               <button
                 type="button"
-                onClick={() => void (step === TOTAL_STEPS ? finish(chosenPlan) : next())}
+                onClick={() => void (step === lastStep ? finish(planProvidedBy ? undefined : chosenPlan) : next())}
                 disabled={busy || reading}
                 className={`w-full rounded-full py-3.5 text-base font-semibold shadow-md transition ${
                   issue || busy || reading ? "bg-slate-300 text-slate-500" : "bg-violet-600 text-white hover:bg-violet-700"
@@ -1581,14 +1591,19 @@ export default function OnboardingFlow(props: Props) {
                 {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : continueLabel}
               </button>
             ) : null}
-            {step === TOTAL_STEPS && !requirePayment ? (
+            {step === TOTAL_STEPS && !requirePayment && !planProvidedBy ? (
               <button type="button" onClick={() => void finish()} disabled={busy} className="text-sm font-semibold text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
                 Continue with Free (3 applies a day + 30 free recruiter messages)
               </button>
             ) : null}
             {optional && step !== TOTAL_STEPS ? (
-              <button type="button" onClick={() => goTo(step + 1)} className="text-sm font-semibold text-slate-500 hover:text-slate-800">
-                Skip for now
+              <button
+                type="button"
+                onClick={() => void (step === lastStep ? finish() : goTo(step + 1))}
+                disabled={busy}
+                className="text-sm font-semibold text-slate-500 hover:text-slate-800"
+              >
+                {step === lastStep ? "Skip and finish" : "Skip for now"}
               </button>
             ) : null}
           </div>

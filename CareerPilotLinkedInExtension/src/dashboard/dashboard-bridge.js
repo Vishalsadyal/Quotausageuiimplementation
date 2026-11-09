@@ -122,7 +122,6 @@ function ensureBridgeHeartbeat() {
       bridge: bridgeMeta(),
       ts: nowIso(),
     });
-    void pushQuotaToExtension();
   }, 10000);
 }
 
@@ -151,12 +150,25 @@ async function hydrateDynamicAllowlist() {
   }
 }
 
+// The Hires / plan quota for the extension. The extension fetches it itself when a run starts on LinkedIn, Naukri
+// or Indeed and before each apply; this is only a convenience from the signed-in dashboard. It used to run every
+// 10 s on every page of the site (login and marketing pages too), so logged-out visitors flooded the server with
+// 401s. Now: dashboard / team pages only, at most every 5 minutes, and a 401 stops it for 10 minutes.
+const QUOTA_TTL_MS = 5 * 60 * 1000;
+const QUOTA_LOGGED_OUT_PAUSE_MS = 10 * 60 * 1000;
 let lastQuotaFetchAt = 0;
 let cachedQuota = null;
+let quotaPausedUntil = 0;
+
+function onSignedInPage() {
+  const path = window.location.pathname;
+  return path.startsWith("/dashboard") || path === "/team" || path.startsWith("/team/");
+}
 
 async function fetchPortalQuota() {
   const now = Date.now();
-  if (now - lastQuotaFetchAt < 5000 && cachedQuota) return cachedQuota;
+  if (now < quotaPausedUntil) return null;
+  if (now - lastQuotaFetchAt < QUOTA_TTL_MS) return cachedQuota;
   lastQuotaFetchAt = now;
   try {
     const res = await fetch(`${window.location.origin}/api/user/quota`, {
@@ -164,6 +176,11 @@ async function fetchPortalQuota() {
       cache: "no-store",
       credentials: "include",
     });
+    if (res.status === 401 || res.status === 403) {
+      quotaPausedUntil = now + QUOTA_LOGGED_OUT_PAUSE_MS;
+      cachedQuota = null;
+      return null;
+    }
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.success) return cachedQuota;
     cachedQuota = body.data || null;
@@ -175,6 +192,7 @@ async function fetchPortalQuota() {
 
 async function pushQuotaToExtension() {
   if (!BRIDGE_ENABLED) return;
+  if (!onSignedInPage()) return;
   const quota = await fetchPortalQuota();
   if (!quota) return;
   try {
@@ -607,4 +625,38 @@ document.addEventListener("auxclick", markJobSiteLink, true);
 window.addEventListener("message", (event) => {
   if (event.source !== window || event.data?.type !== "CP_SIDEBAR_ATTENTION_REQUEST") return;
   requestSidebarAttention();
+});
+
+// Team dashboard (/team): extension status (installed, version, allowed in private windows) and opening a
+// candidate's one-time login link in a private window. Page asks with
+//   window.postMessage({ type: "CP_WEB_TEAM_STATUS", requestId }, origin)
+//   window.postMessage({ type: "CP_WEB_OPEN_PRIVATE", requestId, url }, origin)
+// and gets back CP_WEB_TEAM_STATUS_ACK / CP_WEB_OPEN_PRIVATE_ACK with the same requestId.
+window.addEventListener("message", (event) => {
+  if (!BRIDGE_ENABLED || event.source !== window) return;
+  const data = event.data;
+  const MAP = {
+    CP_WEB_TEAM_STATUS: () => ({ type: "CP_EXT_STATUS" }),
+    CP_WEB_OPEN_PRIVATE: () => ({ type: "CP_OPEN_PRIVATE_WINDOW", url: String(data.url || ""), candidateId: String(data.candidateId || ""), name: String(data.name || ""), siteUrl: String(data.siteUrl || "") }),
+    // Which candidate is open in the private window, and bringing it to the front ("Go to tab").
+    CP_WEB_PRIVATE_STATUS: () => ({ type: "CP_PRIVATE_WINDOW_STATUS" }),
+    CP_WEB_FOCUS_PRIVATE: () => ({ type: "CP_FOCUS_PRIVATE_WINDOW", candidateId: String(data.candidateId || "") }),
+    // Opens chrome://extensions for this extension ("Allow in Incognito" switch).
+    CP_WEB_OPEN_EXT_SETTINGS: () => ({ type: "CP_OPEN_EXTENSION_SETTINGS" }),
+  };
+  if (!data || !MAP[data.type]) return;
+  const requestId = String(data.requestId || "");
+  const ackType = `${data.type}_ACK`;
+  const message = MAP[data.type]();
+  try {
+    chrome.runtime.sendMessage(message, (res) => {
+      if (chrome.runtime.lastError) {
+        safePost({ type: ackType, requestId, ok: false, error: chrome.runtime.lastError.message });
+        return;
+      }
+      safePost({ type: ackType, requestId, ...(res || { ok: false }) });
+    });
+  } catch (error) {
+    safePost({ type: ackType, requestId, ok: false, error: String(error?.message || error) });
+  }
 });

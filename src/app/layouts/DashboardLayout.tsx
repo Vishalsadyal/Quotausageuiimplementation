@@ -43,6 +43,9 @@ import FeedbackPrompt, { type TicketCounts } from '../components/FeedbackPrompt'
 import { SuggestFeatureBar } from '../components/SuggestFeature';
 import { toast } from 'sonner';
 import { GuideLauncher, GuideProvider } from '../components/guide/LiveGuide';
+import { AppLoader } from '../components/AppLoader';
+import { useBrandedTab } from '../hooks/useBrandedTab';
+import { resolveSeo } from '../seo/seoConfig';
 
 const AssistantPanel = lazy(() =>
   import('../pages/dashboard/Assistant').then((m) => ({ default: m.AssistantChat })),
@@ -146,6 +149,26 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
   const needsHires = spendableNow <= 0;
   // Free users have no paid Hires, so "0 Hires" alone read as "you got nothing": show today's free applies too.
   const isUnlimited = user?.plan === 'pro' || user?.plan === 'connect';
+  // Candidate managed by an agency team: the dashboard carries the team's name ("white label") and the plan
+  // the team pays for shows as Team Pro.
+  // Team name for the plan label; brand (name, colour, logo) only when the team turned white label on.
+  const managingTeamName = user?.managedTeam?.name || '';
+  // Staff of a white-label agency see the same brand on their own dashboard.
+  const brandSource = user?.managedTeam?.whiteLabel ? user.managedTeam : user?.staffTeam?.whiteLabel ? user.staffTeam : null;
+  const teamBrand = brandSource?.name || '';
+  const brandColor = brandSource?.color || '';
+  const brandLogo = brandSource?.logoUrl || '';
+  const isTeamPro = Boolean(managingTeamName) && user?.plan === 'pro';
+  // White label: the tab shows the agency's name and logo instead of AutoApply CV.
+  useBrandedTab(teamBrand ? resolveSeo(location.pathname).title.replace(/AutoApply CV/g, teamBrand) : '', brandLogo || null, location.pathname);
+  const teamInitials = teamBrand
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+  const planText = isTeamPro ? 'Team Pro' : user?.plan || 'Free';
   const creditLabel = isUnlimited
     ? 'Unlimited'
     : user?.plan === 'free'
@@ -202,8 +225,24 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
+  // Agency owners also get a link to their team dashboard (/team).
+  const [hasTeam, setHasTeam] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/team/me', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.data?.hasTeam) setHasTeam(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Top navigation menu items
   const navigation = [
+    ...(hasTeam ? [{ name: 'Team dashboard', href: '/team', icon: Users }] : []),
     { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
     { name: 'AI Assistant', href: '/dashboard/assistant', icon: Bot },
     { name: 'Auto Apply', href: '/dashboard/jobs/linkedin', icon: Target, matchPrefix: '/dashboard/jobs', extraMatchPrefixes: ['/dashboard/applications'] },
@@ -218,7 +257,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
     { name: 'Interview Call AI', href: '/dashboard/interview', icon: MessageSquare },
     { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
     onboardingComplete
-      ? { name: 'Billing', href: '/dashboard/billing', icon: CreditCard }
+      ? { name: 'Billing', href: '/dashboard/billing', icon: CreditCard, badge: planText }
       : { name: 'Onboarding', href: '/dashboard/onboarding', icon: FileText },
     { name: 'Refer & Earn', href: '/dashboard/referrals', icon: Gift },
     { name: 'Settings', href: '/dashboard/settings', icon: Settings },
@@ -291,19 +330,38 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
       >
         {/* Sidebar Brand Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100/80">
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <img
-              src="/logos/android-chrome-192x192.png"
-              alt="AutoApply CV"
-              className="w-8 h-8 rounded-xl shadow-xs transition-transform group-hover:scale-105 shrink-0"
-              loading="eager"
-              decoding="async"
-            />
-            <div className="flex flex-col">
-              <span className="font-bold text-base text-gradient leading-tight">AutoApply CV</span>
-              <span className="text-[10px] text-gray-400 font-semibold tracking-wider uppercase">Dashboard</span>
-            </div>
-          </Link>
+          {teamBrand ? (
+            <Link to="/dashboard" className="flex min-w-0 items-center gap-2.5 group">
+              {brandLogo ? (
+                <img src={brandLogo} alt="" className="h-8 w-8 shrink-0 rounded-xl object-cover shadow-xs transition-transform group-hover:scale-105" />
+              ) : (
+                <span
+                  style={brandColor ? { background: brandColor } : undefined}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-xs font-extrabold text-white shadow-xs transition-transform group-hover:scale-105"
+                >
+                  {teamInitials}
+                </span>
+              )}
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-bold text-base leading-tight text-gray-900">{teamBrand}</span>
+                <span className="text-[10px] text-gray-400 font-semibold tracking-wider uppercase">Dashboard</span>
+              </div>
+            </Link>
+          ) : (
+            <Link to="/" className="flex items-center gap-2.5 group">
+              <img
+                src="/logos/android-chrome-192x192.png"
+                alt="AutoApply CV"
+                className="w-8 h-8 rounded-xl shadow-xs transition-transform group-hover:scale-105 shrink-0"
+                loading="eager"
+                decoding="async"
+              />
+              <div className="flex flex-col">
+                <span className="font-bold text-base text-gradient leading-tight">AutoApply CV</span>
+                <span className="text-[10px] text-gray-400 font-semibold tracking-wider uppercase">Dashboard</span>
+              </div>
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
@@ -375,6 +433,17 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                     {isActive && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                   </div>
                 </Link>
+                {/* Under Billing: upgrade button for free users (team candidates' plan is paid by the team) */}
+                {item.href === '/dashboard/billing' && !isTeamPro && !isUnlimited && user?.plan !== 'coach' && (
+                  <Link
+                    to="/dashboard/billing"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="mx-3 mt-1 mb-1 flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs hover:from-purple-500 hover:to-indigo-500"
+                  >
+                    <Zap className="h-3.5 w-3.5 fill-white text-white" />
+                    Upgrade to Pro (₹99)
+                  </Link>
+                )}
                 {showJobsSubItems && (
                   <div className="mt-1 ml-5 pl-3 border-l border-purple-100 space-y-0.5">
                     {jobsSubItems.map((sub) => {
@@ -403,7 +472,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
           })}
         </nav>
 
-        {/* Sidebar Footer Quota Card */}
+        {/* Sidebar footer: Rate us (the plan card is on the dashboard home, components/PlanCard.tsx) */}
         <div className="p-3 border-t border-gray-100/80 bg-gray-50/50 space-y-2">
           {/* Rate us: opens the feedback popup (components/FeedbackPrompt.tsx) */}
           <button
@@ -417,78 +486,6 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
             <span>Rate us &amp; suggest a feature</span>
           </button>
-          <div className="p-3 bg-white border border-purple-100 rounded-xl shadow-2xs space-y-2.5">
-            {/* Plan badge */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Plan</span>
-                <span
-                  className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md border tracking-wider ${
-                    isUnlimited
-                      ? 'bg-purple-100 text-purple-800 border-purple-300'
-                      : user?.plan === 'coach'
-                      ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                      : 'bg-gray-100 text-gray-700 border-gray-200'
-                  }`}
-                >
-                  {user?.plan || 'Free'}
-                </span>
-              </div>
-              {!isUnlimited && hireBalance > 0 ? (
-                <span className="text-[11px] font-bold text-purple-700 whitespace-nowrap">{hireBalance.toLocaleString()} Hires</span>
-              ) : null}
-            </div>
-
-            {isUnlimited ? (
-              <div className="text-[10px] text-gray-500 flex justify-between items-center bg-gray-50/80 px-2 py-1 rounded-lg border border-gray-100">
-                <span>Applies today</span>
-                <span className="font-semibold text-gray-800">{mergedDailyUsed} · Unlimited</span>
-              </div>
-            ) : (
-              /* What a free user has right now: today's free applies and the signup recruiter messages. */
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-purple-100 bg-purple-50/60 px-2 py-1.5">
-                  <div className="text-base font-extrabold leading-tight text-purple-700">
-                    {user?.plan === 'free' ? freeLeft : Math.max(0, dailyCap - mergedDailyUsed)}
-                    <span className="text-[10px] font-semibold text-purple-400">/{dailyCap}</span>
-                  </div>
-                  <div className="text-[10px] font-medium leading-tight text-gray-600">applies left today · {dailyCap} free each day</div>
-                </div>
-                <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-2 py-1.5">
-                  <div className="text-base font-extrabold leading-tight text-emerald-700">{outreachBonus}</div>
-                  <div className="text-[10px] font-medium leading-tight text-gray-600">free recruiter messages</div>
-                </div>
-              </div>
-            )}
-
-            {/* Upgrade or Manage Billing */}
-            {user?.plan !== 'pro' && user?.plan !== 'coach' && user?.plan !== 'connect' ? (
-              <div className="space-y-1.5 pt-0.5">
-                <Link
-                  to="/dashboard/billing"
-                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-xs hover:shadow-purple-500/20 transition-all cursor-pointer"
-                >
-                  <Zap className="w-3.5 h-3.5 fill-white text-white" />
-                  <span>Upgrade to Pro (₹99)</span>
-                </Link>
-                <Link
-                  to="/dashboard/billing"
-                  className="w-full flex items-center justify-center gap-1 py-1 px-2 text-[10px] font-medium text-gray-500 hover:text-purple-700 transition-colors"
-                >
-                  <CreditCard className="w-3 h-3" />
-                  <span>Manage Billing / Top Up</span>
-                </Link>
-              </div>
-            ) : (
-              <Link
-                to="/dashboard/billing"
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition-colors"
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>Manage Billing</span>
-              </Link>
-            )}
-          </div>
         </div>
       </aside>
 
@@ -527,14 +524,30 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                 >
                   <Menu className="w-5 h-5" />
                 </button>
-                <Link to="/" className="flex shrink-0 items-center gap-2">
-                  <img
-                    src="/logos/android-chrome-192x192.png"
-                    alt="AutoApply CV"
-                    className="w-7 h-7 rounded-xl"
-                  />
-                  <span className="hidden sm:inline font-bold text-sm text-gradient whitespace-nowrap">AutoApply CV</span>
-                </Link>
+                {teamBrand ? (
+                  <Link to="/dashboard" className="flex shrink-0 items-center gap-2">
+                    {brandLogo ? (
+                      <img src={brandLogo} alt="" className="h-7 w-7 rounded-xl object-cover" />
+                    ) : (
+                      <span
+                        style={brandColor ? { background: brandColor } : undefined}
+                        className="grid h-7 w-7 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-[10px] font-extrabold text-white"
+                      >
+                        {teamInitials}
+                      </span>
+                    )}
+                    <span className="hidden max-w-[140px] truncate font-bold text-sm text-gray-900 sm:inline">{teamBrand}</span>
+                  </Link>
+                ) : (
+                  <Link to="/" className="flex shrink-0 items-center gap-2">
+                    <img
+                      src="/logos/android-chrome-192x192.png"
+                      alt="AutoApply CV"
+                      className="w-7 h-7 rounded-xl"
+                    />
+                    <span className="hidden sm:inline font-bold text-sm text-gradient whitespace-nowrap">AutoApply CV</span>
+                  </Link>
+                )}
               </div>
 
               {/* Global Search Bar */}
@@ -629,8 +642,8 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                       <div className="text-xs font-semibold text-gray-800 leading-tight max-w-[90px] truncate">
                         {user?.name || 'My Account'}
                       </div>
-                      <div className="text-[10px] text-purple-600 font-medium capitalize leading-tight">
-                        {user?.plan || 'free'} plan
+                      <div className={`text-[10px] font-medium capitalize leading-tight ${isTeamPro ? 'text-emerald-700' : 'text-purple-600'}`}>
+                        {isTeamPro ? 'Team Pro plan' : `${user?.plan || 'free'} plan`}
                       </div>
                     </div>
                     <ChevronDown className={`hidden sm:block w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`} />
@@ -650,6 +663,15 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                       >
                         <User className="w-4 h-4 text-gray-400" />
                         <span>Profile</span>
+                      </Link>
+                      {/* Agency owners switch to their team dashboard; anyone can start a free agency. */}
+                      <Link
+                        to={hasTeam ? '/team' : '/agency-signup'}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                        onClick={() => setProfileOpen(false)}
+                      >
+                        <Users className="w-4 h-4 text-emerald-600" />
+                        <span>{hasTeam ? 'Switch to team dashboard' : 'Start an agency (free)'}</span>
                       </Link>
                       <Link
                         to="/dashboard/billing"
@@ -686,7 +708,9 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
 
         {/* Main Content Viewport */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
-          <Outlet />
+          <Suspense fallback={<AppLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 

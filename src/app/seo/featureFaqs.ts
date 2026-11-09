@@ -1,6 +1,6 @@
 // FAQs for the feature landing pages. The pages render these and seoConfig turns the same
 // list into FAQPage JSON-LD, so the visible answers and the structured data never drift apart.
-// Prices must match src/lib/plans.ts (Pro ₹99/month, Pro Connect ₹500/month).
+// Prices must match src/lib/plans.ts (Pro ₹99/month, Pro Connect ₹499/month).
 
 export type FeatureFaq = { question: string; answer: string };
 
@@ -82,7 +82,7 @@ export const INTERVIEW_CALL_AI_FAQS: FeatureFaq[] = [
   {
     question: "How much does Interview Call AI cost?",
     answer:
-      "It is included in the Pro Connect plan at ₹500/month, which also includes everything in Pro and daily HR contacts.",
+      "It is included in the Pro Connect plan at ₹499/month, which also includes everything in Pro and daily HR contacts.",
   },
 ];
 
@@ -100,7 +100,7 @@ export const HR_CONTACTS_FAQS: FeatureFaq[] = [
   {
     question: "How much does it cost?",
     answer:
-      "HR Contacts is part of the Pro Connect plan at ₹500/month. Pro Connect includes everything in Pro, plus Interview Call AI.",
+      "HR Contacts is part of the Pro Connect plan at ₹499/month. Pro Connect includes everything in Pro, plus Interview Call AI.",
   },
   {
     question: "Do I pay extra to message the recruiters?",

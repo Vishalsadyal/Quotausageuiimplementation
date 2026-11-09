@@ -20,12 +20,15 @@ import { DashboardAuthGate } from './components/DashboardAuthGate';
 // admin, auth screens) loads on demand, so it is not downloaded and run on mobile first load.
 import Root from './Root';
 import { Toaster } from './components/ui/sonner';
+import { AppLoader } from './components/AppLoader';
 const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
 const AdminLayout = lazy(() => import('./layouts/AdminLayout'));
+const TeamLayout = lazy(() => import('./layouts/TeamLayout'));
 
 // Auth pages (lazy; prerendered like the other public pages)
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
+const AgencySignup = lazy(() => import('./pages/AgencySignup'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const AdminLogin = lazy(() => import('./pages/AdminLogin'));
 
@@ -101,30 +104,40 @@ const AdminFollowUps = lazy(() => import('./pages/admin/FollowUps'));
 const AdminSuggestions = lazy(() => import('./pages/admin/Suggestions'));
 const AdminHrContacts = lazy(() => import('./pages/admin/HrContacts'));
 const AdminCheckouts = lazy(() => import('./pages/admin/Checkouts'));
+const AdminTeams = lazy(() => import('./pages/admin/Teams'));
+const AdminTeamDetail = lazy(() => import('./pages/admin/TeamDetail'));
+
+// Team dashboard (agencies)
+const TeamOverview = lazy(() => import('./pages/team/TeamOverview'));
+const TeamCandidates = lazy(() => import('./pages/team/TeamCandidates'));
+const TeamCandidate = lazy(() => import('./pages/team/TeamCandidate'));
+const TeamAdd = lazy(() => import('./pages/team/TeamAdd'));
+const TeamPlanner = lazy(() => import('./pages/team/TeamPlanner'));
+const TeamSettings = lazy(() => import('./pages/team/TeamSettings'));
+const TeamMembers = lazy(() => import('./pages/team/TeamMembers'));
+const TeamJoin = lazy(() => import('./pages/TeamJoin'));
+const TeamCandidateJoin = lazy(() => import('./pages/TeamCandidateJoin'));
 
 // SEO (lightweight - keep eager)
 const SeoManager = lazy(() => import('./components/SeoManager').then(m => ({ default: m.SeoManager })));
 
 function PageLoader() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 via-white to-blue-50">
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 border-3 border-purple-200 border-t-purple-600 rounded-full animate-spin" />
-        <p className="text-sm text-gray-500">Loading...</p>
-      </div>
-    </div>
-  );
+  return <AppLoader fullScreen />;
 }
 
 // Protected Route Components
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isBootstrapping, user } = useAuth();
   const location = useLocation();
-  if (isBootstrapping) return null;
+  if (isBootstrapping) return <AppLoader fullScreen />;
   if (isAuthenticated && user?.role === 'admin' && location.pathname.startsWith('/dashboard')) {
     return <Navigate to="/login" replace />;
   }
   const onboardingComplete = hasCompletedRequiredOnboarding(user) && Boolean(user?.onboardingCompleted);
+  // Agency owners work in their team dashboard; they are not sent through the candidate onboarding.
+  if (isAuthenticated && user?.role === 'user' && user.ownsTeam && !onboardingComplete && location.pathname !== '/dashboard/onboarding') {
+    return <Navigate to="/team" replace />;
+  }
   if (isAuthenticated && user?.role === 'user' && !onboardingComplete && location.pathname !== '/dashboard/onboarding') {
     return <Navigate to="/dashboard/onboarding" replace />;
   }
@@ -140,9 +153,19 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isAdmin, isBootstrapping } = useAuth();
-  if (isBootstrapping) return null;
+  if (isBootstrapping) return <AppLoader fullScreen />;
   if (!isAuthenticated) return <Navigate to="/admin/login" replace />;
   if (!isAdmin) return <Navigate to="/admin/login" replace />;
+  return <>{children}</>;
+}
+
+// Team dashboard: any signed-in user account; TeamLayout shows a message when the account has no team.
+// No onboarding check: the agency owner doesn't need to finish the candidate onboarding.
+function TeamRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isBootstrapping, user } = useAuth();
+  if (isBootstrapping) return <AppLoader fullScreen />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.role === 'admin') return <Navigate to="/admin/teams" replace />;
   return <>{children}</>;
 }
 
@@ -200,6 +223,9 @@ const routes = createRoutesFromElements(
     <Route path="/forgot-password" element={<Suspense fallback={<PageLoader />}><ForgotPassword /></Suspense>} />
     <Route path="/admin/login" element={<Suspense fallback={<PageLoader />}><AdminLogin /></Suspense>} />
     <Route path="/signup" element={<Suspense fallback={<PageLoader />}><Signup /></Suspense>} />
+    <Route path="/agency-signup" element={<Suspense fallback={<PageLoader />}><AgencySignup /></Suspense>} />
+    <Route path="/team/join" element={<Suspense fallback={<PageLoader />}><TeamJoin /></Suspense>} />
+    <Route path="/team/candidate-join" element={<Suspense fallback={<PageLoader />}><TeamCandidateJoin /></Suspense>} />
 
     {/* Dashboard */}
     <Route
@@ -269,7 +295,30 @@ const routes = createRoutesFromElements(
       <Route path="suggestions" element={<Suspense fallback={<PageLoader />}><AdminSuggestions /></Suspense>} />
       <Route path="hr-contacts" element={<Suspense fallback={<PageLoader />}><AdminHrContacts /></Suspense>} />
       <Route path="checkouts" element={<Suspense fallback={<PageLoader />}><AdminCheckouts /></Suspense>} />
+      <Route path="teams" element={<Suspense fallback={<PageLoader />}><AdminTeams /></Suspense>} />
+      <Route path="teams/:id" element={<Suspense fallback={<PageLoader />}><AdminTeamDetail /></Suspense>} />
       <Route path="screening-questions" element={<Suspense fallback={<PageLoader />}><AdminScreeningQuestions /></Suspense>} />
+    </Route>
+
+    {/* Team dashboard (agencies) */}
+    <Route
+      path="/team"
+      element={
+        <TeamRoute>
+          <Suspense fallback={<PageLoader />}>
+            <TeamLayout />
+          </Suspense>
+        </TeamRoute>
+      }
+    >
+      <Route index element={<Suspense fallback={<PageLoader />}><TeamOverview /></Suspense>} />
+      <Route path="candidates" element={<Suspense fallback={<PageLoader />}><TeamCandidates /></Suspense>} />
+      <Route path="candidates/:id" element={<Suspense fallback={<PageLoader />}><TeamCandidate /></Suspense>} />
+      <Route path="add" element={<TeamAdd />} />
+      <Route path="planner" element={<Navigate to="/team/settings#planner" replace />} />
+      <Route path="members" element={<Suspense fallback={<PageLoader />}><TeamMembers /></Suspense>} />
+      <Route path="settings" element={<Suspense fallback={<PageLoader />}><TeamSettings /></Suspense>} />
+      <Route path="tickets" element={<Suspense fallback={<PageLoader />}><Tickets /></Suspense>} />
     </Route>
 
     {/* Catch-all */}

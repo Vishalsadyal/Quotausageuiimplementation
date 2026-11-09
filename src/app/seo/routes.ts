@@ -37,10 +37,11 @@ const STATIC_APP_PATHS = new Set<string>([
   "/forgot-password",
   "/admin/login",
   "/signup",
+  "/agency-signup",
 ]);
 
 // Private app areas: their sub-routes are resolved client-side and are noindex.
-const PRIVATE_PREFIXES = ["/dashboard", "/admin"];
+const PRIVATE_PREFIXES = ["/dashboard", "/admin", "/team"];
 
 // Public pages pre-rendered at build time (and then served from cache).
 export function prerenderedAppPaths(): string[] {

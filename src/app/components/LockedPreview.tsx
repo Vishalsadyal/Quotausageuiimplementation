@@ -8,7 +8,7 @@ export function LockedPreview({
   title,
   description,
   children,
-  cta = "Upgrade to Pro Connect · ₹500/month",
+  cta = "Upgrade to Pro Connect · ₹499/month",
   to = "/dashboard/billing",
 }: {
   title: string;

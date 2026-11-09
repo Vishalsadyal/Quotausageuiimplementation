@@ -28,7 +28,7 @@ export default function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-indigo-100 flex items-center justify-center py-12 px-4">
+    <div className="dashboard-compact min-h-screen bg-gradient-to-br from-slate-100 via-white to-indigo-100 flex items-center justify-center py-12 px-4">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}

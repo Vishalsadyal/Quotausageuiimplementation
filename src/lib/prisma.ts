@@ -16,6 +16,11 @@ if (typeof net.getDefaultAutoSelectFamilyAttemptTimeout === "function" && net.ge
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createPrisma() {
+  // Local Postgres (tests / offline development): the Neon WebSocket driver only talks to Neon, so use
+  // Prisma's own connection (PRISMA_DATABASE_URL). Production and preview always use Neon below.
+  if (/^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(String(process.env.DATABASE_URL || ""))) {
+    return new PrismaClient({ log: ["error", "warn"] });
+  }
   const config = { connectionString: process.env.DATABASE_URL };
   const adapter = new PrismaNeon(config);
   return new PrismaClient({

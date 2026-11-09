@@ -1,4 +1,7 @@
 @import 'tailwindcss' source(none);
 @source '../**/*.{js,ts,jsx,tsx}';
+/* app/CookieConsentBanner.tsx is outside src/, so its stacking and height classes were never generated and
+   fixed dashboard panels (the /team sidebar) covered the banner's buttons. Only these two are added here. */
+@source inline('z-[9998] max-h-[calc(100dvh-2rem)]');
 
 @import 'tw-animate-css';

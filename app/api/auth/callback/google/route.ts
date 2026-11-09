@@ -209,8 +209,11 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // 8. Redirect to dashboard and clear oauth_state cookie
-    const response = NextResponse.redirect(`${baseUrl}/dashboard`);
+    // 8. Redirect to dashboard (agency owners: their team dashboard) and clear oauth_state cookie
+    const ownsTeam = isNewUser
+      ? false
+      : Boolean(await prisma.team.findUnique({ where: { ownerId: quotaAwareUser.id }, select: { id: true } }).catch(() => null));
+    const response = NextResponse.redirect(`${baseUrl}${ownsTeam ? "/team" : "/dashboard"}`);
     response.cookies.delete("google_oauth_state");
 
     // Also set the cookies directly on the response to ensure immediate browser hydration

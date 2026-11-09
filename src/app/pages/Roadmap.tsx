@@ -76,7 +76,7 @@ export default function Roadmap() {
             {
               kicker: "October 2026",
               title: "Pro Connect with HR Contacts",
-              description: "A ₹500 per month plan: everything in Pro plus 20 recruiter contacts a day from public LinkedIn hiring posts, emailed every morning.",
+              description: "A ₹499 per month plan: everything in Pro plus 20 recruiter contacts a day from public LinkedIn hiring posts, emailed every morning.",
             },
             {
               kicker: "October 2026",
@@ -103,6 +103,72 @@ export default function Roadmap() {
               title: "Rebuilt dashboard",
               description: "A modular dashboard for profile, analytics, settings, and job management.",
             },
+          ],
+        },
+        {
+          title: "Also available today",
+          description: "These features are part of AutoApply CV now, alongside the releases listed above.",
+          cards: [
+            {
+              kicker: "Pro Connect",
+              title: "Upwork Proposal Copilot",
+              description: "Finds the newest matching Upwork jobs, writes AI cover letters and answers client questions. It never submits on its own. You review and submit every proposal.",
+            },
+            {
+              kicker: "Extension",
+              title: "Chrome side panel",
+              description: "The extension can show its panel in Chrome's side panel, so it stays out of the way of the job page.",
+            },
+            {
+              kicker: "Agencies",
+              title: "Team plans",
+              description: "A team dashboard for agencies with bulk CV and spreadsheet import, encrypted saved logins with consent, one-click candidate login, a daily planner and white label branding.",
+            },
+            {
+              kicker: "Dashboard",
+              title: "AI Assistant",
+              description: "An assistant inside the dashboard that knows your account, so you can ask it questions about your own setup.",
+            },
+            {
+              kicker: "Resume",
+              title: "AI resume builder and ATS optimisation",
+              description: "Build a resume and add keywords from job descriptions so applicant tracking systems can read it well.",
+            },
+            {
+              kicker: "Outreach",
+              title: "WhatsApp, email and LinkedIn comments",
+              description: "Message recruiters from public LinkedIn hiring posts through your own WhatsApp Web or Gmail, and use the LinkedIn auto-commenter.",
+            },
+          ],
+        },
+        {
+          title: "Exploring",
+          description: "Ideas we are looking into. Nothing here is promised or scheduled, and some ideas may change or be dropped.",
+          bullets: [
+            "A Microsoft Edge listing for the extension. It has been submitted and is waiting for review.",
+            "Longer plan options. Today, plans are bought for 30 days at a time and there is no yearly plan.",
+            "Clearer reasons in the Applications tracker when a job is skipped or fails.",
+            "Ways to make screening answers easier to review and correct in bulk.",
+          ],
+        },
+        {
+          title: "How we decide what to build",
+          bullets: [
+            "We start from problems users report to support, not from feature lists.",
+            "Reliability on the real job sites comes before new features.",
+            "Anything that sends something on your behalf must stay under your control, with a clear way to pause or stop.",
+            "Changes to billing must keep the rule that only successful submissions are charged.",
+            "We would rather ship one feature that works well than several that half work.",
+          ],
+        },
+        {
+          title: "Send us your ideas",
+          description: "The most useful feedback describes a real moment in your job search where the product got in the way.",
+          bullets: [
+            "Write to help@autoapplycv.in with \"Roadmap idea\" in the subject line.",
+            "Describe the problem first: what you were trying to do and what made it hard.",
+            "Say which job site it was on and how often it happens.",
+            "Agencies and coaches can share team workflow needs at partners@autoapplycv.in.",
           ],
         },
       ]}

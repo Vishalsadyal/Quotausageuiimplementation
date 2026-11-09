@@ -1,6 +1,35 @@
 import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
 import FeatureLinks from "../components/marketing/FeatureLinks";
-import { NAUKRI_FAQS, faqBullets } from "../seo/featureFaqs";
+import { NAUKRI_FAQS, faqBullets, type FeatureFaq } from "../seo/featureFaqs";
+
+// Extra visible FAQs for this page only (the structured-data list stays in seo/featureFaqs).
+const MORE_NAUKRI_FAQS: FeatureFaq[] = [
+  {
+    question: "Does AutoApply CV need my Naukri password?",
+    answer:
+      "No. You log in to Naukri yourself in your own browser and the extension works in that session. AutoApply CV never asks for or stores your Naukri password.",
+  },
+  {
+    question: "Which resume does Naukri send?",
+    answer:
+      "Naukri sends the resume and profile saved in your Naukri account. Upload your latest resume to Naukri before you start a run.",
+  },
+  {
+    question: "What if the chatbot asks something it cannot answer?",
+    answer:
+      "If there is no saved answer and AI is not confident, the extension asks you in the sidebar. Your reply is saved to the answer bank for the next job.",
+  },
+  {
+    question: "Does Pro remove Naukri's daily apply limit?",
+    answer:
+      "No. Pro removes the AutoApply CV limit on auto-applies. Naukri's own daily limit still applies, and the extension stops when Naukri says it has been reached.",
+  },
+  {
+    question: "Am I charged for skipped Naukri jobs?",
+    answer:
+      "No. Only a confirmed application uses a free daily apply or a Hire. Skipped jobs, such as \"Apply on company site\" jobs or jobs you already applied to, cost nothing.",
+  },
+];
 
 export default function NaukriAutoApply() {
   return (
@@ -73,6 +102,87 @@ export default function NaukriAutoApply() {
             ],
           },
           {
+            title: "What happens when you apply on Naukri",
+            description:
+              "A Naukri application is usually one click on the Apply button. Some recruiters add a short questionnaire that opens as a chatbot on the side of the page. The extension handles both, in the Naukri tab you are already signed in to.",
+            cards: [
+              {
+                kicker: "Open",
+                title: "Opens the job page",
+                description:
+                  "It opens each job from your filtered search and reads the title, company and description before deciding anything.",
+              },
+              {
+                kicker: "Check",
+                title: "Checks your rules",
+                description:
+                  "It checks exclude words, your blacklist and the type of Apply button. Jobs that only say \"Apply on company site\" are marked skipped.",
+              },
+              {
+                kicker: "Apply",
+                title: "Clicks Naukri's Apply button",
+                description:
+                  "Naukri sends the profile and resume saved in your Naukri account to the recruiter. Keep both up to date before you start.",
+              },
+              {
+                kicker: "Chatbot",
+                title: "Replies to recruiter questions",
+                description:
+                  "If a questionnaire opens, it types or selects an answer for each question, one by one, until the chatbot finishes.",
+              },
+              {
+                kicker: "Confirm",
+                title: "Waits for Naukri's confirmation",
+                description:
+                  "It counts an application only after Naukri confirms it. Then it logs the job in your tracker and moves to the next one after a pause.",
+              },
+              {
+                kicker: "Stop",
+                title: "Stops at Naukri's daily limit",
+                description:
+                  "When Naukri says you have reached the number of applies allowed for the day, the run stops. You can start again the next day.",
+              },
+            ],
+          },
+          {
+            title: "Naukri chatbot questions and where the answers come from",
+            description:
+              "Recruiters on Naukri ask a fairly standard set of questions. Save these in your answer bank once and the extension reuses them on every job.",
+            bullets: [
+              "Notice period: for example \"Immediate\", \"15 days\" or \"60 days\". Keep it current if you have already resigned.",
+              "Current CTC and expected CTC: save the figures you are comfortable sharing, in the format you usually use, such as lakhs per annum.",
+              "Total experience and experience with a skill: the extension answers from your profile and saved answers, so they stay consistent with your resume.",
+              "Current location and preferred location: save your city and the cities you are open to.",
+              "Willing to relocate or work from office: a simple yes or no that you set once.",
+              "Questions it has not seen before, like \"Do you have experience with SAP FICO?\", are answered by AI from your resume and saved answers. If it is not confident, it asks you in the sidebar.",
+              "Every answer you give in the sidebar is saved, so the same question is answered automatically next time.",
+              "You can open the answer bank in the dashboard and edit any answer at any time.",
+            ],
+          },
+          {
+            title: "About Naukri's daily apply limit",
+            description:
+              "Naukri limits how many jobs one account can apply to in a day. This is Naukri's own rule, not an AutoApply CV setting, and it applies even on the Pro plan.",
+            bullets: [
+              "The extension notices when Naukri shows its daily limit message and stops the run instead of trying again.",
+              "Your AutoApply CV plan decides how many auto-applies you can use. Naukri's limit decides how many Naukri accepts. The lower of the two is what you can send in a day.",
+              "If you also use LinkedIn or Indeed, you can switch to those sites once Naukri's limit is reached, from the same extension.",
+              "Spread applications through the week rather than trying to use the full limit every single day.",
+            ],
+          },
+          {
+            title: "Get your Naukri profile ready first",
+            description:
+              "On Naukri, the recruiter sees your Naukri profile and resume, not your AutoApply CV dashboard. A strong profile makes every automatic application count.",
+            bullets: [
+              "Upload your latest resume to Naukri. You can create or improve it first with the AI resume builder and ATS optimisation in the dashboard.",
+              "Fill your Naukri profile headline, key skills, employment history and education completely.",
+              "Make sure your notice period and CTC on Naukri match what you saved in the answer bank, so recruiters see the same numbers everywhere.",
+              "Use job titles in your filters that match how companies post on Naukri, for example \"Java Developer\" and \"Backend Developer\".",
+              "Keep daily volume reasonable and watch the first few applications of a new search. Naukri has its own rules, and no tool can promise an account will never be restricted.",
+            ],
+          },
+          {
             title: "What Naukri auto apply costs",
             description:
               "Naukri, LinkedIn and Indeed share the same daily applies and Hires. Nothing is charged for jobs that are skipped or fail.",
@@ -91,9 +201,50 @@ export default function NaukriAutoApply() {
               },
               {
                 kicker: "Pro Connect",
-                title: "₹500/month",
+                title: "₹499/month",
                 description:
                   "Everything in Pro, plus 20 matched HR contacts a day with WhatsApp numbers, and Interview Call AI for live interviews.",
+              },
+              {
+                kicker: "Hires",
+                title: "Pay as you go",
+                description:
+                  "₹1 = 1 Hire, minimum top-up ₹49. Useful on the free plan when you want a few more Naukri applications on a busy day.",
+              },
+            ],
+          },
+          {
+            title: "Troubleshooting Naukri auto apply",
+            cards: [
+              {
+                title: "The sidebar does not start",
+                description:
+                  "Check that you are logged in to Naukri and to AutoApply CV in the same Chrome profile. Refresh the naukri.com tab and press start again.",
+              },
+              {
+                title: "It finds very few jobs",
+                description:
+                  "Your filters may be too narrow. Add more job titles, include nearby cities or remote work, and widen the date posted window.",
+              },
+              {
+                title: "Most jobs are skipped",
+                description:
+                  "Many Naukri listings use \"Apply on company site\". Those are always skipped. Broad exclude words can also remove good jobs, so review them.",
+              },
+              {
+                title: "It keeps asking me the same kind of question",
+                description:
+                  "Add a clear answer to your answer bank in the dashboard. Once it is saved, the extension stops asking.",
+              },
+              {
+                title: "The run stopped early",
+                description:
+                  "You may have reached Naukri's daily apply limit, or your 3 free daily applies on the free plan. Check the sidebar message.",
+              },
+              {
+                title: "Need help?",
+                description:
+                  "Email help@autoapplycv.in with a screenshot of the sidebar. Pro users also get WhatsApp support.",
               },
             ],
           },
@@ -108,7 +259,7 @@ export default function NaukriAutoApply() {
           },
           {
             title: "Naukri auto apply FAQ",
-            bullets: faqBullets(NAUKRI_FAQS),
+            bullets: [...faqBullets(NAUKRI_FAQS), ...faqBullets(MORE_NAUKRI_FAQS)],
           },
         ]}
         ctaTitle="Start auto applying to Naukri jobs"

@@ -1,6 +1,7 @@
 import type { UserPlan } from "@prisma/client";
 import { prisma } from "src/lib/prisma";
 import { siteUrl, whatsAppUrl } from "src/lib/agency";
+import { autoRenewingOwners } from "src/lib/team-autorenew";
 import { ONBOARDING_TOTAL_STEPS, onboardingStepLabel } from "src/lib/onboarding";
 
 // Admin > Follow-ups: who to message on WhatsApp today, and why. The admin sends each message by
@@ -8,11 +9,12 @@ import { ONBOARDING_TOTAL_STEPS, onboardingStepLabel } from "src/lib/onboarding"
 // Each person's key says what the message is about; a new plan end date is a new key, so renewal
 // reminders come back every cycle while the others are sent once.
 
-export const FOLLOW_UP_REASONS = ["plan_ending", "plan_expired", "never_applied", "onboarding_stuck", "upgrade", "coach_upsell"] as const;
+export const FOLLOW_UP_REASONS = ["plan_ending", "team_plan_ending", "plan_expired", "never_applied", "onboarding_stuck", "upgrade", "coach_upsell"] as const;
 export type FollowUpReason = (typeof FOLLOW_UP_REASONS)[number];
 
 export const FOLLOW_UP_LABELS: Record<FollowUpReason, { title: string; hint: string }> = {
   plan_ending: { title: "Plan ending", hint: "Paid plan ends in the next 3 days" },
+  team_plan_ending: { title: "Agency renewal", hint: "Agency team plan ends in the next 5 days" },
   plan_expired: { title: "Plan expired", hint: "Plan ended in the last 7 days, back on free" },
   never_applied: { title: "Never applied", hint: "Finished onboarding 1-30 days ago, no applications yet" },
   onboarding_stuck: { title: "Onboarding left", hint: "Signed up or stopped in onboarding 2 h - 14 days ago" },
@@ -44,6 +46,10 @@ const istDate = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kol
 const istKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); // YYYY-MM-DD
 
 const userSelect = { id: true, name: true, email: true, phone: true, plan: true } as const;
+
+/** A WhatsApp message from lines: "" is an empty line, *text* is bold in WhatsApp. */
+const wa = (...lines: string[]) => lines.join("\n");
+const SIGN_OFF = "Team AutoApply CV";
 type BaseUser = { id: string; name: string; email: string; phone: string | null; plan: UserPlan };
 type Candidate = { user: BaseUser; key: string; detail: string; message: string };
 
@@ -53,7 +59,7 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
 
   if (reason === "plan_ending") {
     const users = await prisma.user.findMany({
-      where: { ...notAdmin, plan: { not: "free" }, planExpiresAt: { gt: new Date(now), lte: new Date(now + 3 * DAY_MS) } },
+      where: { ...notAdmin, plan: { not: "free" }, planExpiresAt: { gt: new Date(now), lte: new Date(now + 3 * DAY_MS) }, teamCandidate: { is: null } },
       select: { ...userSelect, planExpiresAt: true },
       orderBy: { planExpiresAt: "asc" },
     });
@@ -63,7 +69,62 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
         user: u,
         key: `plan_ending:${istKey(u.planExpiresAt!)}`,
         detail: `${PLAN_NAME[u.plan]} ends ${ends}`,
-        message: `Hi ${firstName(u.name)}, your AutoApply CV ${PLAN_NAME[u.plan]} plan ends on ${ends}. Renew now to keep auto-applying to jobs without a break: ${site}/dashboard/billing`,
+        message: wa(
+          `Hi ${firstName(u.name)} 👋`,
+          "",
+          `A quick reminder: your *AutoApply CV ${PLAN_NAME[u.plan]}* plan ends on *${ends}*.`,
+          "",
+          "After that your account goes back to the Free plan:",
+          "• Only *3 applications a day* instead of unlimited",
+          "• Your daily job applications on LinkedIn, Naukri and Indeed slow down",
+          "",
+          "Renew before it ends and nothing stops. Your profile, CV and saved answers stay exactly as they are.",
+          "",
+          `👉 Renew here: ${site}/dashboard/billing`,
+          "",
+          "Any question about your plan? Just reply to this message.",
+          "",
+          `${SIGN_OFF}`,
+        ),
+      };
+    });
+  }
+
+  if (reason === "team_plan_ending") {
+    const teams = await prisma.team.findMany({
+      where: { status: "active", planExpiresAt: { gt: new Date(now), lte: new Date(now + 5 * DAY_MS) } },
+      select: { id: true, name: true, brandName: true, contactPhone: true, candidateLimit: true, planExpiresAt: true, owner: { select: userSelect }, _count: { select: { candidates: true } } },
+      orderBy: { planExpiresAt: "asc" },
+    });
+    // Agencies on monthly auto-renew are charged by themselves.
+    const autoRenew = await autoRenewingOwners(teams.map((t) => t.owner.id));
+    return teams.filter((t) => !autoRenew.has(t.owner.id)).map((t) => {
+      const ends = istDate(t.planExpiresAt!);
+      const team = t.brandName || t.name;
+      return {
+        // WhatsApp goes to the agency's contact number when set, else the owner's phone.
+        user: { ...t.owner, phone: t.contactPhone || t.owner.phone },
+        key: `team_ending:${t.id}:${istKey(t.planExpiresAt!)}`,
+        detail: `${team} · ${t._count.candidates}/${t.candidateLimit} candidates · ends ${ends}`,
+        message: wa(
+          `Hi ${firstName(t.owner.name)} 👋`,
+          "",
+          `A quick reminder: the team plan for *${team}* ends on *${ends}*.`,
+          "",
+          "After that:",
+          `• Your *${t._count.candidates} candidates* go back to 3 free applications a day`,
+          "• Their Team Pro stops and daily applications slow down",
+          "",
+          "Renew before it ends and nothing stops. The new 30 days start from your current end date, so you lose nothing by renewing early.",
+          "",
+          "💡 Paying yearly gives you *2 months free*.",
+          "",
+          `👉 Renew here: ${site}/team/settings#plan`,
+          "",
+          "Want to change the plan size? Just reply here.",
+          "",
+          `${SIGN_OFF}`,
+        ),
       };
     });
   }
@@ -86,7 +147,24 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
         user: s.user,
         key: `plan_expired:${istKey(s.updatedAt)}`,
         detail: `${PLAN_NAME[s.plan]} ended ${ended}`,
-        message: `Hi ${firstName(s.user.name)}, your AutoApply CV ${PLAN_NAME[s.plan]} plan ended on ${ended}, so you're back to 3 free applications a day. Renew for ₹99 and keep applying to unlimited jobs: ${site}/dashboard/billing`,
+        message: wa(
+          `Hi ${firstName(s.user.name)} 👋`,
+          "",
+          `Your *AutoApply CV ${PLAN_NAME[s.plan]}* plan ended on *${ended}*, so your account is now on the Free plan (*3 applications a day*).`,
+          "",
+          "Good news: you can get back to full speed for just *₹99*.",
+          "",
+          "With code *GOINDIA* you get *Pro Connect for 30 days*:",
+          "• *Unlimited* auto-apply on LinkedIn, Naukri and Indeed",
+          "• *20 HR contacts every day* matched to your roles",
+          "• *Interview Call AI* to practise before real interviews",
+          "",
+          `👉 Renew here: ${site}/dashboard/billing?coupon=GOINDIA`,
+          "",
+          "Your profile and saved answers are all still there, so you can start again in a minute.",
+          "",
+          `${SIGN_OFF}`,
+        ),
       };
     });
   }
@@ -106,7 +184,24 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
       user: u,
       key: "never_applied",
       detail: `Joined ${istDate(u.createdAt)}, 0 applications`,
-      message: `Hi ${firstName(u.name)}, your AutoApply CV profile is ready, but no jobs have been applied yet. Install our Chrome extension and start your first auto-apply, your first 3 applications are free: ${site}/dashboard/jobs/linkedin\n\nStuck anywhere? Just reply here and we'll help.`,
+      message: wa(
+        `Hi ${firstName(u.name)} 👋`,
+        "",
+        "Your *AutoApply CV* profile is ready ✅ but no job applications have gone out yet.",
+        "",
+        "Getting started takes about 2 minutes:",
+        "1️⃣ Add our free Chrome extension",
+        "2️⃣ Open LinkedIn, Naukri or Indeed and search for your role",
+        "3️⃣ Press *Start* and we fill and send the applications for you",
+        "",
+        "Your first *3 applications every day are free*.",
+        "",
+        `👉 Start here: ${site}/dashboard/jobs/linkedin`,
+        "",
+        "Stuck at any step? Reply here and we'll help you set it up.",
+        "",
+        `${SIGN_OFF}`,
+      ),
     }));
   }
 
@@ -130,8 +225,40 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
         key: "onboarding_stuck",
         detail: step ? `Left at step ${step}/${ONBOARDING_TOTAL_STEPS}: ${onboardingStepLabel(step)}` : `Signed up ${istDate(u.createdAt)}, not started`,
         message: step
-          ? `Hi ${firstName(u.name)}, you're on step ${step} of ${ONBOARDING_TOTAL_STEPS} of your AutoApply CV setup, only a couple of minutes left. Finish it and we'll start applying to jobs for you: ${site}/dashboard/onboarding`
-          : `Hi ${firstName(u.name)}, thanks for signing up to AutoApply CV! Set up your profile in about 5 minutes and we'll start applying to jobs for you: ${site}/dashboard/onboarding`,
+          ? wa(
+              `Hi ${firstName(u.name)} 👋`,
+              "",
+              `You're on *step ${step} of ${ONBOARDING_TOTAL_STEPS}* of your AutoApply CV setup. Only a couple of minutes are left.`,
+              "",
+              "Once it's done:",
+              "• We apply to matching jobs on LinkedIn, Naukri and Indeed for you",
+              "• Screening questions are answered from your CV",
+              "• You track every application in one dashboard",
+              "",
+              `👉 Continue where you left off: ${site}/dashboard/onboarding`,
+              "",
+              "Something not working? Reply here and we'll sort it out.",
+              "",
+              `${SIGN_OFF}`,
+            )
+          : wa(
+              `Hi ${firstName(u.name)} 👋`,
+              "",
+              "Thanks for signing up to *AutoApply CV*!",
+              "",
+              "Set up your profile in about *5 minutes*:",
+              "1️⃣ Upload your CV",
+              "2️⃣ Pick the roles and cities you want",
+              "3️⃣ We start applying to matching jobs for you",
+              "",
+              "Your first *3 applications every day are free*.",
+              "",
+              `👉 Set up now: ${site}/dashboard/onboarding`,
+              "",
+              "Need help? Just reply to this message.",
+              "",
+              `${SIGN_OFF}`,
+            ),
       };
     });
   }
@@ -157,7 +284,23 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
           user: u,
           key: "coach_upsell",
           detail: `${n} applications on ${PLAN_NAME[u.plan]}`,
-          message: `Hi ${firstName(u.name)}, you've applied to ${n} jobs with AutoApply CV ${PLAN_NAME[u.plan]} 🎉 Want more interview calls from those applications? Try Career Coach (₹1,849): a 1-on-1 review of your resume and LinkedIn, a mock interview prep session, and a dedicated job-hunt mentor, plus everything in Pro. Upgrade here: ${site}/dashboard/billing\n\nReply here if you'd like to talk to a coach first.`,
+          message: wa(
+            `Hi ${firstName(u.name)} 👋`,
+            "",
+            `Great work: you've applied to *${n} jobs* with AutoApply CV ${PLAN_NAME[u.plan]} 🎉`,
+            "",
+            "The next step is turning those applications into *interview calls*. That's what *Career Coach* is for (₹1,849):",
+            "• 1-on-1 review of your *CV and LinkedIn profile*",
+            "• *Mock interview* prep session",
+            "• A dedicated *job-hunt mentor*",
+            "• Plus everything in Pro",
+            "",
+            `👉 Upgrade here: ${site}/dashboard/billing`,
+            "",
+            "Want to talk to a coach first? Reply here and we'll set up a call.",
+            "",
+            `${SIGN_OFF}`,
+          ),
         },
       ];
     });
@@ -183,7 +326,24 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
         user: u,
         key: "upgrade",
         detail: `${n} applications on Free`,
-        message: `Hi ${firstName(u.name)}, you've already applied to ${n} jobs with AutoApply CV 🎉 Go unlimited: use code GOINDIA to get Pro Connect (unlimited auto-apply + 20 HR contacts every day) for just ₹99 for 30 days: ${site}/dashboard/billing`,
+        message: wa(
+          `Hi ${firstName(u.name)} 👋`,
+          "",
+          `You've already applied to *${n} jobs* with AutoApply CV 🎉`,
+          "",
+          "On the Free plan you get 3 applications a day. More applications means more interview calls, so here's an offer:",
+          "",
+          "*Pro Connect for 30 days at just ₹99* with code *GOINDIA*",
+          "• *Unlimited* auto-apply on LinkedIn, Naukri and Indeed",
+          "• *20 HR contacts every day* matched to your roles",
+          "• *Interview Call AI* to practise before real interviews",
+          "",
+          `👉 Get it here: ${site}/dashboard/billing?coupon=GOINDIA`,
+          "",
+          "Questions? Just reply to this message.",
+          "",
+          `${SIGN_OFF}`,
+        ),
       },
     ];
   });

@@ -17,6 +17,7 @@ import {
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "../../context/AuthContext";
+import { PlanCard } from "../../components/PlanCard";
 import { UpgradeModal } from "../../components/upgrade-modal";
 import { DashboardPromoBanner } from "../../components/marketing/DashboardPromoBanner";
 import { useDashboardSummary, DashboardRecentItem } from "../../hooks/useDashboardSummary";
@@ -332,6 +333,9 @@ export default function Overview() {
           <h1 className="text-base font-bold text-gray-900 leading-tight">Welcome back, {user?.name || "User"}!</h1>
           <p className="text-xs text-gray-500 mt-0.5">Here is what is happening with your job search today.</p>
         </motion.div>
+
+        {/* Plan, applies left today, Hires (moved here from the sidebar) */}
+        <PlanCard />
 
         {/* 4 Stats Cards in 2x2 Grid */}
         <div className="grid grid-cols-2 gap-2.5">
