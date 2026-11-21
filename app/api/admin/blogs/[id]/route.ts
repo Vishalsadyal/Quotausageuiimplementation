@@ -3,6 +3,7 @@ import { prisma } from "src/lib/prisma";
 import { requireAdmin } from "src/lib/guards";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { writeAuditLog } from "src/lib/audit";
+import { cacheDel } from "src/lib/cache";
 import { normalizeBlogKeywords, slugifyBlogTitle, stripHtmlToText, blogSeoData, blogSeoFieldsSchema, resolvePublishedAt } from "src/lib/blog";
 import { syncFacebookPublishState } from "src/lib/facebook";
 
@@ -136,6 +137,14 @@ export async function PATCH(req: Request, { params }: RouteParams) {
       },
     });
 
+    await Promise.all([
+      cacheDel("blog:list:default"),
+      cacheDel(`blog:full:${existing.slug}`),
+      cacheDel(`blog:meta:${existing.slug}`),
+      cacheDel(`blog:full:${post.slug}`),
+      cacheDel(`blog:meta:${post.slug}`),
+    ]).catch(() => null);
+
     const message =
       facebookSync.result.attempted && facebookSync.result.ok
         ? "Blog post updated and posted to Facebook"
@@ -174,6 +183,12 @@ export async function DELETE(_req: Request, { params }: RouteParams) {
         title: existing.title,
       },
     });
+
+    await Promise.all([
+      cacheDel("blog:list:default"),
+      cacheDel(`blog:full:${existing.slug}`),
+      cacheDel(`blog:meta:${existing.slug}`),
+    ]).catch(() => null);
 
     return ok("Blog post deleted");
   } catch (error) {

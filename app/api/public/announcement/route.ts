@@ -1,5 +1,6 @@
 import { ok, handleApiError } from "src/lib/api";
 import { activeAnnouncement, getAnnouncementConfig } from "src/lib/site-announcement";
+import { withCacheControl } from "src/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,7 @@ export async function GET() {
         ? { text: current.text, code: current.code, ctaLabel: current.ctaLabel, ctaHref: current.ctaHref, endsAt: current.endsAt }
         : null,
     });
-    res.headers.set("cache-control", "public, max-age=60, s-maxage=60");
-    return res;
+    return withCacheControl(res, { maxAge: 60, sMaxAge: 120, staleWhileRevalidate: 300 });
   } catch (error) {
     return handleApiError(error, "Failed to load announcement");
   }

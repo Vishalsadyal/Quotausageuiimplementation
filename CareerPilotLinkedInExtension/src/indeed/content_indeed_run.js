@@ -247,7 +247,7 @@ const INDEED_OUT_OF_HIRES_HTML = `Today's free applications are used up and you 
 function setIndeedQuota(data, setAt = Date.now()) {
   if (!data) return;
   const lastApplied = Number(loadIndeedRun()?.lastAppliedAt || 0);
-  if (lastApplied && indeedQuota && !data.unlimited && Number(data.spendable) > Number(indeedQuota.spendable)) {
+  if (lastApplied && indeedQuota && !data.unlimited && data.plan !== "pro" && data.plan !== "connect" && Number(data.spendable) < 1000000 && Number(data.spendable) > Number(indeedQuota.spendable)) {
     if (!(Number(setAt) > lastApplied && !data._extEstimatedAt)) return;
   }
   indeedQuota = data;
@@ -256,12 +256,12 @@ function setIndeedQuota(data, setAt = Date.now()) {
 
 /** Applies left: the portal's spendable, else free applies + Hires (the same numbers the sidebar shows). */
 function indeedSpendable(q = indeedQuota) {
-  if (!q || q.unlimited) return Infinity;
+  if (!q || q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return Infinity;
   const known = (v) => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v));
-  const counts = [];
-  if (known(q.spendable)) counts.push(Number(q.spendable));
-  if (known(q.freeRemaining) || known(q.hireBalance)) counts.push(Math.max(0, Number(q.freeRemaining) || 0) + Math.max(0, Number(q.hireBalance) || 0));
-  return counts.length ? Math.min(...counts) : NaN; // NaN: not known yet
+  if (known(q.spendable)) return Math.max(0, Number(q.spendable));
+  const free = Math.max(0, Number(q.freeRemaining) || 0);
+  const hires = Math.max(0, Number(q.hireBalance) || 0);
+  return free + hires;
 }
 const indeedOutOfHires = () => indeedSpendable() <= 0;
 
@@ -283,7 +283,7 @@ async function indeedHasHires() {
 function indeedHiresLabel() {
   const q = indeedQuota;
   if (!q) return "checking Hires…";
-  if (q.unlimited) return "Unlimited (Pro)";
+  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
   const free = Number(q.freeRemaining);
   const hires = Number(q.hireBalance);
   if (Number.isFinite(free) && Number.isFinite(hires)) {
@@ -298,6 +298,7 @@ function indeedHiresLabel() {
 let indeedQuotaReadAt = 0;
 let indeedQuotaRefreshAt = 0;
 function pollIndeedQuota() {
+  if (document.hidden && loadIndeedRun()?.status !== "running") return;
   const now = Date.now();
   const justApplied = now - Number(loadIndeedRun()?.lastAppliedAt || 0) < 30000;
   if (now - indeedQuotaReadAt < (justApplied ? 2000 : 10000)) return;
@@ -1868,13 +1869,17 @@ function unmountIndeedPanel() {
 
   let pageChanged = true;
   let lastPageRead = 0;
+  let syncTimer = null;
   new MutationObserver((records) => {
+    if (document.hidden) return;
     if (records.some((r) => !(r.target?.nodeType === 1 && r.target.closest?.(`#${PANEL_ID}, .cp-indeed-flag, .cp-indeed-spot`)))) pageChanged = true;
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   const sync = () => {
     const run = loadIndeedRun();
     const runActive = run?.status === "running" || run?.status === "paused";
+    if (document.hidden && !runActive) return;
+
     // On job / form pages: while a run is on, and for 15 min after it stopped there (so the reason stays visible).
     const justEnded = Date.now() - Number(run?.endedAt || 0) < 15 * 60000;
     const wantPanel = isIndeedListPage() || ((isIndeedJobPage() || isIndeedApplySite()) && (runActive || justEnded));
@@ -1893,12 +1898,31 @@ function unmountIndeedPanel() {
     } else if (indeedPanel) unmountIndeedPanel();
     void indeedRunTick();
   };
+
+  const scheduleSync = (delayMs = 1000) => {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      sync();
+      const run = loadIndeedRun();
+      const runActive = run?.status === "running" || run?.status === "paused";
+      const nextDelay = document.hidden ? (runActive ? 2000 : 15000) : (runActive ? 1000 : 4000);
+      scheduleSync(nextDelay);
+    }, delayMs);
+  };
   sync();
-  setInterval(sync, 1000);
+  scheduleSync(1000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      pageChanged = true;
+      scheduleSync(0);
+    }
+  });
 
   // Stuck watchdog: nothing logged for minutes while online -> record the job for a manual check / reload.
   let recovering = false;
   setInterval(() => {
+    if (document.hidden) return;
     const run = loadIndeedRun();
     if (recovering || !run || run.status !== "running" || navigator.onLine === false) return;
     const idleMs = Date.now() - Number(run.progressAt || Date.now());

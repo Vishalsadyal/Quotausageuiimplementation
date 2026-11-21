@@ -6,7 +6,7 @@ import { writeAuditLog } from "src/lib/audit";
 import { siteUrl } from "src/lib/agency";
 import { sendMail } from "src/lib/mail";
 import { emailHtml, emailText, type EmailContent } from "src/lib/email-template";
-import { TeamInputError } from "src/lib/team";
+import { fillMissingCandidateDetails, TeamInputError, type CandidateDetails } from "src/lib/team";
 import { syncTeamCandidatePro, teamIsActive } from "src/lib/team-core";
 
 /**
@@ -155,4 +155,87 @@ export async function acceptJoinRequest(token: string, me: { id: string; email: 
   ]).catch(() => null);
   await syncTeamCandidatePro(user.id, team).catch(() => null);
   return { candidateId: candidate.id, teamName: team.brandName || team.name };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Direct add (no accept step, no email): the agency confirms the person paid them and asked them to manage the
+// account; that confirmation is recorded in the audit log. The /team/leave link (leaveToken) is kept for later use.
+
+const LEAVE_TTL_MS = 60 * 24 * 60 * 60 * 1000;
+const signLeave = (body: string) => createHmac("sha256", `${getRequiredEnv("JWT_SECRET", { minLength: 24 })}:team-leave`).update(body).digest("base64url");
+function leaveToken(candidateId: string, userId: string) {
+  const body = b64(JSON.stringify({ c: candidateId, u: userId, exp: Date.now() + LEAVE_TTL_MS }));
+  return `${body}.${signLeave(body)}`;
+}
+export function readLeaveToken(token: string): { c: string; u: string } | null {
+  const [body, sig] = String(token || "").split(".");
+  if (!body || !sig) return null;
+  const expected = Buffer.from(signLeave(body));
+  const given = Buffer.from(sig);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { c: string; u: string; exp: number };
+    return p?.c && p.u && Date.now() <= Number(p.exp) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Details from the agency's sheet row for this person (saved only where the account has nothing yet). */
+export type ExistingDetails = CandidateDetails & { targetRoles?: string; experienceYears?: string; city?: string };
+export async function addExistingDirect(
+  team: Team,
+  actor: { id: string; name: string },
+  input: { email: string; assignTo: string | null; confirmed: boolean; details?: ExistingDetails },
+) {
+  if (!input.confirmed) throw new TeamInputError("Confirm that this person asked your agency to manage their account", 400, "CONFIRM_REQUIRED");
+  if (!teamIsActive(team)) throw new TeamInputError("Your team plan is paused or has ended. Renew it to add candidates.", 403, "TEAM_INACTIVE");
+  const count = await prisma.teamCandidate.count({ where: { teamId: team.id } });
+  if (count >= team.candidateLimit) throw new TeamInputError(`Your plan allows ${team.candidateLimit} candidates. Upgrade to add more.`, 403, "CANDIDATE_LIMIT");
+  const user = await prisma.user.findUnique({
+    where: { email: input.email.toLowerCase() },
+    select: { id: true, name: true, email: true, role: true, ownedTeam: { select: { id: true } }, teamCandidate: { select: { teamId: true } }, teamMembership: { select: { status: true } } },
+  });
+  if (!user || user.role !== "user") throw new TeamInputError("No AutoApply CV account with this email", 404, "NO_ACCOUNT");
+  if (user.ownedTeam) throw new TeamInputError("This account runs its own agency team, so it can't be a candidate.", 409, "IS_OWNER");
+  if (user.teamMembership?.status === "active") throw new TeamInputError("This account is agency staff, so it can't be a candidate.", 409, "IS_STAFF");
+  if (user.teamCandidate?.teamId === team.id) throw new TeamInputError("Already in your team.", 409, "ALREADY_IN_TEAM");
+  if (user.teamCandidate) throw new TeamInputError("This person is already managed by another agency.", 409, "OTHER_TEAM");
+  const assignTo = input.assignTo
+    ? (await prisma.teamMember.findFirst({ where: { id: input.assignTo, teamId: team.id, status: "active" }, select: { id: true } }))?.id ?? null
+    : null;
+  const candidate = await prisma.teamCandidate.create({
+    data: {
+      teamId: team.id,
+      userId: user.id,
+      consentAt: new Date(),
+      note: "Added by the agency (agency confirmed the person asked them)",
+      assignedMemberId: assignTo,
+      targetRoles: input.details?.targetRoles?.trim() || "",
+      city: input.details?.city?.trim() || "",
+      experienceYears: input.details?.experienceYears?.trim() || "",
+    },
+  });
+  if (input.details) await fillMissingCandidateDetails(user.id, input.details).catch(() => null);
+  await Promise.all([
+    writeAuditLog({ actorUserId: actor.id, action: "team.candidate_added_existing", targetType: "user", targetId: user.id, metadataJson: { teamId: team.id, email: user.email, agencyConfirmed: true } }),
+    // Same record as other linked accounts: the agency can never reset this account's password.
+    writeAuditLog({ actorUserId: actor.id, action: "team.candidate_linked", targetType: "user", targetId: user.id, metadataJson: { teamId: team.id, email: user.email, consent: true, via: "agency_direct" } }),
+  ]).catch(() => null);
+  await syncTeamCandidatePro(user.id, team).catch(() => null);
+
+  // No email is sent (the agency's choice); the agency's confirmation is in the audit log above.
+  return { candidateId: candidate.id, name: user.name };
+}
+
+/** The account owner leaves the agency from the email link (only that link's own team membership). */
+export async function leaveByToken(token: string) {
+  const p = readLeaveToken(token);
+  if (!p) throw new TeamInputError("This link is not valid or has expired. Log in and contact support to leave the agency.", 410, "BAD_LINK");
+  const c = await prisma.teamCandidate.findFirst({ where: { id: p.c, userId: p.u }, include: { team: true } });
+  if (!c) return { left: false, teamName: "" };
+  const { removeTeamCandidate } = await import("src/lib/team");
+  await removeTeamCandidate(c.team, { id: c.id, userId: c.userId });
+  await writeAuditLog({ actorUserId: p.u, action: "team.candidate_left_by_link", targetType: "user", targetId: p.u, metadataJson: { teamId: c.teamId } }).catch(() => null);
+  return { left: true, teamName: c.team.brandName || c.team.name };
 }

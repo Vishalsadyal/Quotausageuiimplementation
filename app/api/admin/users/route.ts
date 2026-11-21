@@ -92,8 +92,28 @@ export async function GET(req: Request) {
   const activity = (["online", "today", "week", "inactive"] as const).find((a) => a === activityParam) ?? null;
   const onboarding = (["done", "in_progress", "not_started"] as const).find((o) => o === onboardingParam) ?? null;
   const now = Date.now();
+  // Tabs: "users" = people who signed up themselves; "team" = accounts an agency added (candidates) or its staff.
+  const source = url.searchParams.get("source") === "team" ? "team" : "users";
+  // Accounts an agency created (Team > Add candidates) stay in the agency tab even after the agency removed them.
+  const createdRows = await prisma.auditLog.findMany({
+    where: { action: "team.candidate_added", targetId: { not: null } },
+    select: { targetId: true, metadataJson: true },
+  });
+  const createdByTeam = new Map<string, string>(); // userId -> teamId that created it
+  for (const r of createdRows) if (r.targetId && !createdByTeam.has(r.targetId)) createdByTeam.set(r.targetId, String((r.metadataJson as { teamId?: string } | null)?.teamId || ""));
+  const createdIds = [...createdByTeam.keys()];
+  const fromTeam: Prisma.UserWhereInput = {
+    OR: [{ teamCandidate: { isNot: null } }, { teamMembership: { isNot: null } }, ...(createdIds.length ? [{ id: { in: createdIds } }] : [])],
+  };
+  const notFromTeam: Prisma.UserWhereInput = {
+    teamCandidate: { is: null },
+    teamMembership: { is: null },
+    ...(createdIds.length ? { id: { notIn: createdIds } } : {}),
+  };
+  const base = source === "team" ? fromTeam : notFromTeam;
+  const inTab = (extra: Prisma.UserWhereInput | null): Prisma.UserWhereInput => (extra ? { AND: [base, extra] } : base);
 
-  const filters: Prisma.UserWhereInput[] = [];
+  const filters: Prisma.UserWhereInput[] = [base];
   if (search) {
     filters.push({
       OR: [
@@ -107,9 +127,9 @@ export async function GET(req: Request) {
   if (byActivity) filters.push(byActivity);
   const byOnboarding = onboardingWhere(onboarding);
   if (byOnboarding) filters.push(byOnboarding);
-  const where: Prisma.UserWhereInput = filters.length ? { AND: filters } : {};
+  const where: Prisma.UserWhereInput = { AND: filters };
 
-  const [users, total, allUsers, onlineNow, activeToday, onboardingDone, onboardingInProgress] = await Promise.all([
+  const [users, total, allUsers, onlineNow, activeToday, onboardingDone, onboardingInProgress, usersTab, teamTab] = await Promise.all([
     prisma.user.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -126,6 +146,7 @@ export async function GET(req: Request) {
         quotaUsed: true,
         quotaTotal: true,
         quotaResetTime: true,
+        planExpiresAt: true,
         hireBalance: true,
         hireSpent: true,
         hirePurchased: true,
@@ -141,11 +162,13 @@ export async function GET(req: Request) {
       },
     }),
     prisma.user.count({ where }),
-    prisma.user.count(),
-    prisma.user.count({ where: activityWhere("online", now)! }),
-    prisma.user.count({ where: activityWhere("today", now)! }),
-    prisma.user.count({ where: onboardingWhere("done")! }),
-    prisma.user.count({ where: onboardingWhere("in_progress")! }),
+    prisma.user.count({ where: base }),
+    prisma.user.count({ where: inTab(activityWhere("online", now)) }),
+    prisma.user.count({ where: inTab(activityWhere("today", now)) }),
+    prisma.user.count({ where: inTab(onboardingWhere("done")) }),
+    prisma.user.count({ where: inTab(onboardingWhere("in_progress")) }),
+    prisma.user.count({ where: notFromTeam }),
+    prisma.user.count({ where: fromTeam }),
   ]);
 
   const ids = users.map((u) => u.id);
@@ -166,6 +189,10 @@ export async function GET(req: Request) {
     apps.set(row.userId, a);
   }
   const teamOf = new Map(memberships.map((m) => [m.userId, m.team]));
+  // Created by a team but no longer in it: which team removed them.
+  const removedTeamIds = [...new Set(ids.filter((id) => !teamOf.has(id) && createdByTeam.get(id)).map((id) => createdByTeam.get(id)!))];
+  const removedTeams = removedTeamIds.length ? await prisma.team.findMany({ where: { id: { in: removedTeamIds } }, select: { id: true, name: true } }) : [];
+  const teamName = new Map(removedTeams.map((t) => [t.id, t.name]));
 
   return ok("Users fetched", {
     users: users.map((u) => {
@@ -184,9 +211,18 @@ export async function GET(req: Request) {
           const t = teamOf.get(u.id);
           return t ? { id: t.id, name: t.name, free: !t.planExpiresAt, status: t.status } : null;
         })(),
+        removedFromTeam: (() => {
+          if (teamOf.has(u.id)) return null;
+          const tid = createdByTeam.get(u.id);
+          return tid ? { id: tid, name: teamName.get(tid) || "an agency" } : null;
+        })(),
+        // A timed plan that already ended reads as Free (it switches for real at their next login).
+        planEnded: u.plan !== "free" && Boolean(u.planExpiresAt && u.planExpiresAt.getTime() <= now),
       };
     }),
     summary: { total: allUsers, onlineNow, activeToday, onboardingDone, onboardingInProgress },
+    tabs: { users: usersTab, team: teamTab },
+    source,
     pagination: {
       page,
       limit,

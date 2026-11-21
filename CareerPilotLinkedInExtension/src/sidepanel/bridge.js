@@ -404,13 +404,18 @@
     applyMode();
     watchPanel();
     // Sites add / remove their sidebar as the page changes (Naukri, Upwork).
-    setInterval(() => {
+    const syncSidepanel = () => {
+      if (document.hidden) return;
       watchPanel();
       if (active()) keepPanelOpen();
       else openSidebarHere();
       renderOpenButton();
       renderInPageSwitch();
-    }, 1000);
+    };
+    setInterval(syncSidepanel, 1500);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) syncSidepanel();
+    });
   }
 
   void start();

@@ -147,3 +147,60 @@ body {
   text-overflow: ellipsis !important;
   max-width: 100% !important;
 }
+
+/* Campaign mode (campaign.js): slim card on top; expands while a candidate is running. */
+.cp-cw {
+  flex: 0 0 auto;
+  margin: 8px 8px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  font-size: 12px;
+}
+.cp-cw[data-state="running"],
+.cp-cw[data-state="starting"] {
+  border-color: #a7f3d0;
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+}
+.cp-cw[data-state="idle"] { border-color: #bae6fd; background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 100%); }
+.cp-cw[data-state="blocked"],
+.cp-cw[data-state="error"] { border-color: #fecaca; background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%); }
+.cp-cw-row { display: flex; align-items: center; gap: 10px; }
+.cp-cw-dot { width: 10px; height: 10px; border-radius: 999px; background: #9ca3af; flex: 0 0 auto; }
+.cp-cw[data-state="running"] .cp-cw-dot { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2); animation: cp-cw-pulse 1.6s infinite; }
+.cp-cw[data-state="idle"] .cp-cw-dot,
+.cp-cw[data-state="starting"] .cp-cw-dot { background: #0ea5e9; }
+.cp-cw[data-state="blocked"] .cp-cw-dot,
+.cp-cw[data-state="error"] .cp-cw-dot { background: #ef4444; }
+@keyframes cp-cw-pulse { 50% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); } }
+.cp-cw-main { min-width: 0; flex: 1 1 auto; }
+.cp-cw-title { font-weight: 700; font-size: 13px; color: #111827; display: flex; align-items: center; gap: 6px; }
+.cp-cw-pill { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; padding: 1px 7px; border-radius: 999px; background: #e5e7eb; color: #374151; }
+.cp-cw[data-state="running"] .cp-cw-pill { background: #d1fae5; color: #065f46; }
+.cp-cw[data-state="idle"] .cp-cw-pill { background: #e0f2fe; color: #075985; }
+.cp-cw[data-state="blocked"] .cp-cw-pill,
+.cp-cw[data-state="error"] .cp-cw-pill { background: #fee2e2; color: #991b1b; }
+.cp-cw-line { color: #4b5563; margin-top: 2px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cp-cw-btn { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 7px 14px; font-weight: 700; font-size: 12px; color: #fff; cursor: pointer; background: linear-gradient(135deg, #047857 0%, #0d9488 100%); }
+.cp-cw-btn:hover { filter: brightness(0.95); }
+.cp-cw-btn:disabled { opacity: 0.6; cursor: wait; }
+.cp-cw[data-state="running"] .cp-cw-btn,
+.cp-cw[data-state="idle"] .cp-cw-btn,
+.cp-cw[data-state="starting"] .cp-cw-btn,
+.cp-cw[data-state="blocked"] .cp-cw-btn,
+.cp-cw[data-state="error"] .cp-cw-btn { background: #fff; color: #b91c1c; border: 1px solid #fecaca; }
+.cp-cw-current { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid #d1fae5; }
+.cp-cw-current[hidden] { display: none; }
+.cp-cw-cand { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.cp-cw-cand span { font-weight: 800; color: #065f46; font-variant-numeric: tabular-nums; }
+.cp-cw-bar { margin-top: 6px; height: 6px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
+.cp-cw-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #10b981 0%, #14b8a6 100%); transition: width 0.4s ease; }
+.cp-cw-actions { display: flex; gap: 6px; margin-top: 8px; }
+.cp-cw-actions button { flex: 1 1 0; border: 1px solid #d1d5db; background: #fff; border-radius: 7px; padding: 5px 8px; font-size: 11px; font-weight: 600; color: #374151; cursor: pointer; }
+.cp-cw-actions button:hover { background: #f9fafb; }
+.cp-cw-log { margin-top: 8px; }
+.cp-cw-log summary { cursor: pointer; color: #6b7280; font-size: 11px; font-weight: 600; }
+.cp-cw-log ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 140px; overflow-y: auto; }
+.cp-cw-log li { padding: 3px 0; border-top: 1px solid #f3f4f6; color: #374151; line-height: 1.35; }
+.cp-cw-log time { color: #9ca3af; font-variant-numeric: tabular-nums; margin-right: 4px; }

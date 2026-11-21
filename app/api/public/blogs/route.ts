@@ -3,9 +3,23 @@ import { fail, handleApiError, ok, parsePagination } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
 import { STATIC_BLOG_POSTS } from "src/content/blogPosts";
 import { withCacheControl } from "src/lib/http-cache";
+import { cacheGet, cacheSet } from "src/lib/cache";
 
 export async function GET(req: Request) {
   const { page, limit, skip } = parsePagination(req, { defaultLimit: 12, maxLimit: 100 });
+  const isDefaultPage = page === 1 && limit === 12;
+
+  if (isDefaultPage) {
+    const cached = await cacheGet<any>("blog:list:default");
+    if (cached) {
+      return withCacheControl(ok("Public blog posts fetched", cached), {
+        maxAge: 120,
+        sMaxAge: 300,
+        staleWhileRevalidate: 600,
+      });
+    }
+  }
+
   const now = new Date();
 
   try {
@@ -66,7 +80,7 @@ export async function GET(req: Request) {
       });
     }
 
-    return withCacheControl(ok("Public blog posts fetched", {
+    const responseData = {
       posts,
       pagination: {
         page,
@@ -74,7 +88,17 @@ export async function GET(req: Request) {
         total,
         totalPages: Math.ceil(total / limit),
       },
-    }), { maxAge: 120, staleWhileRevalidate: 600 });
+    };
+
+    if (isDefaultPage) {
+      await cacheSet("blog:list:default", responseData, 600);
+    }
+
+    return withCacheControl(ok("Public blog posts fetched", responseData), {
+      maxAge: 120,
+      sMaxAge: 300,
+      staleWhileRevalidate: 600,
+    });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

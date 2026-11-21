@@ -52,10 +52,11 @@ function findOpenModalDialog() {
 function startTopLayerWatch() {
   if (topLayerWatchTimer) return;
   topLayerWatchTimer = setInterval(() => {
+    if (document.hidden) return;
     const dlg = findOpenModalDialog();
     if (dlg && dlg !== lastSeenModalDialog) promotePanelElementsToTopLayer();
     lastSeenModalDialog = dlg;
-  }, 400);
+  }, 500);
 }
 
 /**

@@ -10,6 +10,29 @@
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
+  <!-- Campaign mode (campaign.js): this Chrome profile as one campaign worker. -->
+  <section id="cp-cw" class="cp-cw" data-state="off">
+    <div class="cp-cw-row">
+      <span class="cp-cw-dot" aria-hidden="true"></span>
+      <div class="cp-cw-main">
+        <div class="cp-cw-title">Campaign mode <span id="cp-cw-state" class="cp-cw-pill">Off</span></div>
+        <div id="cp-cw-line" class="cp-cw-line">Runs your team's automatic campaigns in this Chrome.</div>
+      </div>
+      <button type="button" id="cp-cw-toggle" class="cp-cw-btn">Start</button>
+    </div>
+    <div id="cp-cw-current" class="cp-cw-current" hidden>
+      <div class="cp-cw-cand"><b id="cp-cw-name"></b><span id="cp-cw-count"></span></div>
+      <div class="cp-cw-bar"><i id="cp-cw-fill"></i></div>
+      <div class="cp-cw-actions">
+        <button type="button" id="cp-cw-show">Show window</button>
+        <button type="button" id="cp-cw-skip">Skip candidate</button>
+      </div>
+    </div>
+    <details class="cp-cw-log">
+      <summary>Activity</summary>
+      <ol id="cp-cw-log"></ol>
+    </details>
+  </section>
   <div id="cp-linkedin-copilot-panel" hidden></div>
   <main id="cp-sp-empty">
     <img src="../../icons/icon128.png" alt="" width="56" height="56" />
@@ -27,5 +50,6 @@
     <button type="button" id="cp-sp-in-page">Show in the page instead</button>
   </footer>
   <script src="sidepanel.js"></script>
+  <script src="campaign.js"></script>
 </body>
 </html>

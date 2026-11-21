@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router';
-import { Check, FileText, Minus, ShieldCheck, Tags, UserMinus, Users } from 'lucide-react';
-import { fmtRelative, type TeamCandidateRow } from './teamApi';
+import { Check, FileText, FileUp, Loader2, Minus, ShieldCheck, Sparkles, Tags, UserMinus, Users } from 'lucide-react';
+import { fmtRelative, setupMissing, type TeamCandidateRow } from './teamApi';
 import { CandidateLoginButton } from './teamExtension';
 import { Avatar } from './ui';
 
@@ -10,12 +10,12 @@ function SetupChip({ ok, label, icon: Icon }: { ok: boolean; label: string; icon
   return (
     <span
       title={ok ? `${label}: done` : `${label}: missing`}
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
-        ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200'
+      aria-label={ok ? `${label}: done` : `${label}: missing`}
+      className={`grid h-6 w-6 place-items-center rounded-md ${
+        ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200'
       }`}
     >
-      <Icon className="h-3 w-3" />
-      {label}
+      <Icon className="h-3.5 w-3.5" />
     </span>
   );
 }
@@ -47,12 +47,17 @@ export function CandidateTable({
   selection,
   showAssigned = false,
   onRemove,
+  onUploadCv,
+  uploadingId,
 }: {
   rows: TeamCandidateRow[];
   emptyText: string;
   selection?: Selection;
   showAssigned?: boolean;
   onRemove?: (row: TeamCandidateRow) => void;
+  /** "Upload CV" in the Setup column for candidates without one. */
+  onUploadCv?: (row: TeamCandidateRow) => void;
+  uploadingId?: string | null;
 }) {
   const navigate = useNavigate();
   if (!rows.length) {
@@ -136,9 +141,26 @@ export function CandidateTable({
                 )}
                 <td className="px-4 py-3">
                   <div className="flex gap-1 whitespace-nowrap">
-                    <SetupChip ok={c.hasResume} label="CV" icon={FileText} />
+                    {!c.hasResume && onUploadCv ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUploadCv(c);
+                        }}
+                        disabled={uploadingId === c.id}
+                        title={uploadingId === c.id ? 'Reading CV…' : "Upload CV (fills their profile and finishes onboarding)"}
+                        aria-label="Upload CV"
+                        className="grid h-6 w-6 place-items-center rounded-md bg-amber-100 text-amber-800 ring-1 ring-inset ring-amber-300 hover:bg-amber-200 disabled:opacity-60"
+                      >
+                        {uploadingId === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
+                      </button>
+                    ) : (
+                      <SetupChip ok={c.hasResume} label="CV" icon={FileText} />
+                    )}
                     <SetupChip ok={c.onboarded} label="Onboarding" icon={Tags} />
                     <SetupChip ok={c.consent} label="Consent" icon={ShieldCheck} />
+                    <SetupChip ok={Boolean(c.naukriOptimizedAt)} label="Naukri profile optimized" icon={Sparkles} />
                   </div>
                 </td>
                 <td className="px-4 py-3 text-right">
@@ -165,7 +187,7 @@ export function CandidateTable({
                 </td>
                 <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-1">
-                    <CandidateLoginButton candidateId={c.id} name={c.name} compact />
+                    <CandidateLoginButton candidateId={c.id} name={c.name} compact notReady={setupMissing(c)} />
                     {onRemove && (
                       <button
                         onClick={() => onRemove(c)}

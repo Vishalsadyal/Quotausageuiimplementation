@@ -756,6 +756,7 @@ model Team {
   owner          User            @relation("teamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   candidates     TeamCandidate[]
   members        TeamMember[]
+  campaigns      Campaign[]
 }
 
 // A candidate an agency manages. userId is the candidate's own account (their applications, resume, answers).
@@ -939,3 +940,55 @@ model FeatureSuggestion {
   @@index([status, createdAt])
   @@index([userId, createdAt])
 }
+
+// Campaign Manager (Team > Campaigns): many candidates x platforms, each with its own target of CONFIRMED submissions.
+// Progress is counted from Application rows (status "submitted") of that candidate on that platform while the task
+// runs, so the numbers always come from real results, never from a manual tick.
+model Campaign {
+  id            String         @id @default(cuid())
+  teamId        String
+  name          String
+  // draft | ready | running | pausing | paused | stopping | completed | completed_with_errors | failed | cancelled
+  status        String         @default("draft")
+  runMode       String         @default("manual") // manual = recruiter starts each worker; auto = extension workers (phase 2)
+  maxConcurrent Int            @default(3)
+  createdById   String
+  startedAt     DateTime?
+  pausedAt      DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  team          Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tasks         CampaignTask[]
+
+  @@index([teamId, status])
+}
+
+model CampaignTask {
+  id              String    @id @default(cuid())
+  campaignId      String
+  candidateId     String    // TeamCandidate id
+  userId          String    // the candidate's account (applications are counted on it)
+  platform        String    // linkedin | naukri | indeed
+  target          Int
+  // pending | running | paused | completed | stopped | failed
+  status          String    @default("pending")
+  // Confirmed counts so far (submitted / skipped / failed), kept in step with the Application rows.
+  submitted       Int       @default(0)
+  skipped         Int       @default(0)
+  failed          Int       @default(0)
+  workerId        String?   // phase 2: the browser worker (Chrome profile) running it
+  lastHeartbeatAt DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  lastError       String    @default("")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId, platform])
+  @@index([userId, platform, status])
+}
+

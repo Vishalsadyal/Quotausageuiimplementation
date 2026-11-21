@@ -111,8 +111,8 @@ function announceBridgeReady() {
 function ensureBridgeHeartbeat() {
   if (!BRIDGE_ENABLED) return;
   if (bridgeHeartbeatTimer) return;
-  bridgeHeartbeatTimer = window.setInterval(() => {
-    if (!BRIDGE_ENABLED) return;
+  const sendBeat = () => {
+    if (!BRIDGE_ENABLED || document.hidden) return;
     markDomBridgeReady();
     safePost({
       type: "CP_WEB_BRIDGE_HEARTBEAT",
@@ -122,14 +122,18 @@ function ensureBridgeHeartbeat() {
       bridge: bridgeMeta(),
       ts: nowIso(),
     });
-  }, 10000);
+  };
+  bridgeHeartbeatTimer = window.setInterval(sendBeat, 10000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) sendBeat();
+  });
 }
 
 async function hydrateDynamicAllowlist() {
   try {
     const res = await fetch(`${window.location.origin}/api/public/extension-config`, {
       method: "GET",
-      cache: "no-store",
+      cache: "default",
       credentials: "omit",
     });
     if (!res.ok) return;
@@ -643,6 +647,8 @@ window.addEventListener("message", (event) => {
     CP_WEB_FOCUS_PRIVATE: () => ({ type: "CP_FOCUS_PRIVATE_WINDOW", candidateId: String(data.candidateId || "") }),
     // Opens chrome://extensions for this extension ("Allow in Incognito" switch).
     CP_WEB_OPEN_EXT_SETTINGS: () => ({ type: "CP_OPEN_EXTENSION_SETTINGS" }),
+    // Campaign automatic mode: start / stop / status of this Chrome profile's worker, from the campaign page.
+    CP_WEB_CAMPAIGN_WORKER: () => ({ type: "CP_CAMPAIGN_WORKER", action: ["start", "stop", "skip", "status"].includes(data.action) ? data.action : "status" }),
   };
   if (!data || !MAP[data.type]) return;
   const requestId = String(data.requestId || "");

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import App from "../../src/app/App";
@@ -5,6 +6,7 @@ import { OG_IMAGE, canonicalForPath, resolveSeo, withBrand } from "../../src/app
 import { blogSlugFromPath, isKnownAppPath, prerenderedAppPaths } from "../../src/app/seo/routes";
 import { STATIC_BLOG_POSTS, STATIC_BLOG_POSTS_BY_SLUG } from "../../src/content/blogPosts";
 import { prisma } from "../../src/lib/prisma";
+import { cacheGetOrSet } from "../../src/lib/cache";
 
 // Build every public page and bundled blog post ahead of time so they are
 // served from cache. Other paths (database posts, dashboard) render on demand.
@@ -17,25 +19,60 @@ export function generateStaticParams() {
 // Re-render cached pages at most hourly, e.g. after a database post changes.
 export const revalidate = 3600;
 
+/**
+ * Fetches and validates a database blog post.
+ * Cached per request via React cache() so generateMetadata() and CatchAllPage()
+ * share a single database lookup instead of executing duplicate queries.
+ */
+const getDatabaseBlogPost = cache(async (slug: string) => {
+  if (!slug || STATIC_BLOG_POSTS_BY_SLUG[slug]) return null;
+  // Strictly validate slug format: only lowercase alphanumeric and hyphens.
+  // Immediately rejects malformed crawler/bot URLs with ZERO database calls.
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
+
+  try {
+    return await cacheGetOrSet(`blog:meta:${slug}`, 3600, async () => {
+      const post = await prisma.blogPost.findUnique({
+        where: { slug },
+        select: {
+          id: true,
+          title: true,
+          excerpt: true,
+          coverImage: true,
+          metaTitle: true,
+          metaDescription: true,
+          canonicalUrl: true,
+          category: true,
+          keywordsJson: true,
+          noindex: true,
+          status: true,
+          publishedAt: true,
+          updatedAt: true,
+          author: { select: { name: true } },
+        },
+      });
+      if (!post || post.status !== "published" || (post.publishedAt && post.publishedAt > new Date())) {
+        return null;
+      }
+      return post;
+    });
+  } catch {
+    return null;
+  }
+});
+
 async function isPublishedBlogSlug(slug: string): Promise<boolean> {
   if (STATIC_BLOG_POSTS_BY_SLUG[slug]) return true;
-  try {
-    const post = await prisma.blogPost.findUnique({
-      where: { slug },
-      select: { status: true, publishedAt: true },
-    });
-    return Boolean(post && post.status === "published" && (!post.publishedAt || post.publishedAt <= new Date()));
-  } catch {
-    // If the database is unreachable, keep serving the page rather than
-    // dropping a real post from the index.
-    return true;
-  }
+  const post = await getDatabaseBlogPost(slug);
+  return Boolean(post);
 }
 
 async function routeExists(pathname: string): Promise<boolean> {
   if (isKnownAppPath(pathname)) return true;
   const slug = blogSlugFromPath(pathname);
-  return slug ? isPublishedBlogSlug(slug) : false;
+  // Unknown route that does not match /blog/:slug -> immediately false, 0 DB queries
+  if (!slug) return false;
+  return isPublishedBlogSlug(slug);
 }
 
 type PageSeo = ReturnType<typeof resolveSeo> & { canonical?: string; image?: string };
@@ -47,54 +84,35 @@ type PageSeo = ReturnType<typeof resolveSeo> & { canonical?: string; image?: str
 async function databaseBlogSeo(pathname: string): Promise<PageSeo | null> {
   const slug = blogSlugFromPath(pathname);
   if (!slug || STATIC_BLOG_POSTS_BY_SLUG[slug]) return null;
-  try {
-    const post = await prisma.blogPost.findUnique({
-      where: { slug },
-      select: {
-        title: true,
-        excerpt: true,
-        coverImage: true,
-        metaTitle: true,
-        metaDescription: true,
-        canonicalUrl: true,
-        category: true,
-        keywordsJson: true,
-        noindex: true,
-        publishedAt: true,
-        updatedAt: true,
-        author: { select: { name: true } },
-      },
-    });
-    if (!post) return null;
-    const title = withBrand((post.metaTitle || post.title).trim());
-    const description = (post.metaDescription || post.excerpt || post.title).trim().slice(0, 170);
-    const canonical = post.canonicalUrl || canonicalForPath(pathname);
-    const image = post.coverImage ? new URL(post.coverImage, "https://www.autoapplycv.in").toString() : undefined;
-    const keywords = Array.isArray(post.keywordsJson) ? post.keywordsJson.map(String) : [];
-    return {
-      title,
+  const post = await getDatabaseBlogPost(slug);
+  if (!post) return null;
+
+  const title = withBrand((post.metaTitle || post.title).trim());
+  const description = (post.metaDescription || post.excerpt || post.title).trim().slice(0, 170);
+  const canonical = post.canonicalUrl || canonicalForPath(pathname);
+  const image = post.coverImage ? new URL(post.coverImage, "https://www.autoapplycv.in").toString() : undefined;
+  const keywords = Array.isArray(post.keywordsJson) ? post.keywordsJson.map(String) : [];
+  return {
+    title,
+    description,
+    index: !post.noindex,
+    canonical,
+    image,
+    structuredData: {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: post.metaTitle || post.title,
       description,
-      index: !post.noindex,
-      canonical,
-      image,
-      structuredData: {
-        "@context": "https://schema.org",
-        "@type": "Article",
-        headline: post.metaTitle || post.title,
-        description,
-        ...(image ? { image } : {}),
-        datePublished: (post.publishedAt || post.updatedAt).toISOString(),
-        dateModified: post.updatedAt.toISOString(),
-        mainEntityOfPage: canonical,
-        ...(post.category ? { articleSection: post.category } : {}),
-        ...(keywords.length ? { keywords: keywords.join(", ") } : {}),
-        author: post.author?.name ? { "@type": "Person", name: post.author.name } : { "@type": "Organization", name: "AutoApply CV" },
-        publisher: { "@type": "Organization", name: "AutoApply CV" },
-      },
-    };
-  } catch {
-    return null; // database unreachable: fall back to the generic page SEO
-  }
+      ...(image ? { image } : {}),
+      datePublished: (post.publishedAt || post.updatedAt).toISOString(),
+      dateModified: post.updatedAt.toISOString(),
+      mainEntityOfPage: canonical,
+      ...(post.category ? { articleSection: post.category } : {}),
+      ...(keywords.length ? { keywords: keywords.join(", ") } : {}),
+      author: post.author?.name ? { "@type": "Person", name: post.author.name } : { "@type": "Organization", name: "AutoApply CV" },
+      publisher: { "@type": "Organization", name: "AutoApply CV" },
+    },
+  };
 }
 
 async function pageSeo(pathname: string): Promise<PageSeo> {

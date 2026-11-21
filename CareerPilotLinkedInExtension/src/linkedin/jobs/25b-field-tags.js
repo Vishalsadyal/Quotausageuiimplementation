@@ -197,6 +197,9 @@ function startFieldTags() {
   fieldTagsEnabled = readFieldTagsPref();
   fieldTagsTimer = setInterval(() => {
     try {
+      if (document.hidden) return;
+      const modal = findOpenModalDialog();
+      if (!modal && !document.querySelector(`[${FIELD_TAG_ATTR}]`)) return;
       refreshFieldTags();
     } catch {
       // Tags are a visual aid only; never let them break a run.

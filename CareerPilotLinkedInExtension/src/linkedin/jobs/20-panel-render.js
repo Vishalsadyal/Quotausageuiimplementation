@@ -280,8 +280,12 @@ function describeHiresState(quota) {
   const quotaUsed = Number(q.quotaUsed ?? NaN);
   const quotaTotal = Number(q.quotaTotal ?? NaN);
   const spendable = Number(q.spendable ?? NaN);
+  const isUnlimited = Boolean(q.unlimited) || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || (Number.isFinite(spendable) && spendable >= 1000000);
   const hasFree = Number.isFinite(quotaUsed) && Number.isFinite(quotaTotal);
   const freeLeft = hasFree ? Math.max(0, quotaTotal - quotaUsed) : 0;
+  if (isUnlimited) {
+    return { quotaUsed, quotaTotal, hasFree, freeLeft: Infinity, hires: Infinity, out: false, unlimited: true };
+  }
   // Paid Hires: the explicit balance, else whatever is spendable beyond the free allowance.
   const hires = Number.isFinite(hireBalance)
     ? Math.max(0, hireBalance)
@@ -289,7 +293,7 @@ function describeHiresState(quota) {
       ? Math.max(0, spendable - freeLeft)
       : null;
   const out = Number.isFinite(spendable) ? spendable <= 0 : hires !== null && hasFree && hires <= 0 && freeLeft <= 0;
-  return { quotaUsed, quotaTotal, hasFree, freeLeft, hires, out };
+  return { quotaUsed, quotaTotal, hasFree, freeLeft, hires, out, unlimited: false };
 }
 
 function renderState(state) {
@@ -339,9 +343,11 @@ function renderState(state) {
 
   const walletTextEl = panelEl.querySelector("#cp-wallet-text");
   if (walletTextEl) {
-    const { quotaUsed, quotaTotal, hasFree, hires, out } = describeHiresState(lastPortalQuota);
+    const { quotaUsed, quotaTotal, hasFree, hires, out, unlimited } = describeHiresState(lastPortalQuota);
 
-    if (hires === null && !hasFree) {
+    if (unlimited) {
+      walletTextEl.textContent = "Unlimited (Pro)";
+    } else if (hires === null && !hasFree) {
       walletTextEl.textContent = "Quota Active";
     } else {
       const hiresText = hires === null ? "-- Hires" : `${hires} ${hires === 1 ? "Hire" : "Hires"}`;

@@ -3,6 +3,7 @@ import { prisma } from "src/lib/prisma";
 import { requireAdmin } from "src/lib/guards";
 import { fail, handleApiError, ok, parsePagination } from "src/lib/api";
 import { writeAuditLog } from "src/lib/audit";
+import { cacheDel } from "src/lib/cache";
 import { normalizeBlogKeywords, slugifyBlogTitle, stripHtmlToText, blogSeoData, blogSeoFieldsSchema, resolvePublishedAt } from "src/lib/blog";
 import { syncFacebookPublishState } from "src/lib/facebook";
 
@@ -141,6 +142,8 @@ export async function POST(req: Request) {
         facebookPostError: post.facebookPostError,
       },
     });
+
+    await cacheDel("blog:list:default").catch(() => null);
 
     const message =
       facebookSync.result.attempted && facebookSync.result.ok

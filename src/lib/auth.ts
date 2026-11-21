@@ -120,8 +120,64 @@ export async function createSessionAndTokens(user: AuthUser, options?: { imperso
   return { accessToken, refreshToken, sessionId: session.id };
 }
 
-export async function rotateRefreshToken(rawRefreshToken: string) {
+// Several requests often renew at the same moment (a page loading 3 APIs, the extension's background calls, a
+// dashboard tab) with the same refresh token. Rotation makes that token invalid, so the 2nd request used to fail and
+// clear the cookies: the person was logged out and every call returned 401. Now:
+//  - requests in this server process that renew with the same token share ONE rotation (in-flight map);
+//  - the token just replaced stays usable for ROTATION_GRACE_MS and gets the same new pair (memory + shared cache,
+//    so another server instance can answer too).
+const ROTATION_GRACE_MS = 60_000;
+type Rotated = { accessToken: string; refreshToken: string; user: Awaited<ReturnType<typeof rotateOnce>>["user"]; sessionId: string };
+const rotating = new Map<string, Promise<Rotated>>();
+const recentlyRotated = new Map<string, { at: number; refreshToken: string; sessionId: string }>();
+
+export async function rotateRefreshToken(rawRefreshToken: string): Promise<Rotated> {
   const hashed = hashToken(rawRefreshToken);
+  const inFlight = rotating.get(hashed);
+  if (inFlight) return inFlight;
+  const p = (async () => {
+    try {
+      const result = await rotateOnce(rawRefreshToken, hashed);
+      recentlyRotated.set(hashed, { at: Date.now(), refreshToken: result.refreshToken, sessionId: result.sessionId });
+      const { cacheSet } = await import("./cache");
+      await cacheSet(`auth:rotated:${hashed}`, { refreshToken: result.refreshToken, sessionId: result.sessionId }, Math.ceil(ROTATION_GRACE_MS / 1000)).catch(() => null);
+      for (const [k, v] of recentlyRotated) if (Date.now() - v.at > ROTATION_GRACE_MS) recentlyRotated.delete(k);
+      return result;
+    } catch (error) {
+      // Already rotated a moment ago (by a parallel request): hand out that same new session.
+      const again = await graceRotation(hashed);
+      if (again) return again;
+      throw error;
+    }
+  })();
+  rotating.set(hashed, p);
+  try {
+    return await p;
+  } finally {
+    rotating.delete(hashed);
+  }
+}
+
+async function graceRotation(oldHash: string): Promise<Rotated | null> {
+  let hit = recentlyRotated.get(oldHash);
+  if (hit && Date.now() - hit.at > ROTATION_GRACE_MS) hit = undefined;
+  if (!hit) {
+    const { cacheGet } = await import("./cache");
+    const shared = await cacheGet<{ refreshToken: string; sessionId: string }>(`auth:rotated:${oldHash}`).catch(() => null);
+    if (shared?.refreshToken) hit = { at: Date.now(), ...shared };
+  }
+  if (!hit) return null;
+  const session = await prisma.session.findFirst({
+    where: { id: hit.sessionId, refreshTokenHash: hashToken(hit.refreshToken), status: "active" },
+    include: { user: true },
+  });
+  if (!session || session.expiresAt.getTime() <= Date.now()) return null;
+  const accessToken = signAccessToken({ id: session.user.id, email: session.user.email, role: session.user.role, sessionId: session.id, tokenType: "access" });
+  return { accessToken, refreshToken: hit.refreshToken, user: session.user, sessionId: session.id };
+}
+
+async function rotateOnce(rawRefreshToken: string, hashed: string) {
+  void rawRefreshToken;
   const session = await prisma.session.findFirst({
     where: { refreshTokenHash: hashed, status: "active" },
     include: { user: true },

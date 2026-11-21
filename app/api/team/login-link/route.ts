@@ -36,11 +36,19 @@ export async function GET(req: NextRequest) {
     targetId: payload.n,
     metadataJson: { teamId: payload.t, candidateUserId: payload.u },
   });
-  const user = await prisma.user.findUnique({ where: { id: payload.u }, select: { id: true, email: true, role: true } });
+  const user = await prisma.user.findUnique({ where: { id: payload.u }, select: { id: true, email: true, role: true, name: true } });
   if (!user || user.role !== "user") return page(REASON_TEXT.not_allowed, 410);
 
   const { accessToken, refreshToken } = await createSessionAndTokens({ id: user.id, email: user.email, role: user.role });
-  const response = NextResponse.redirect(`${req.nextUrl.origin}/dashboard`);
+  // ?to=site (extension opening a job site next): a tiny "Signed in" page instead of the whole dashboard, so the
+  // private window is ready at once; the extension then sends this same tab to Naukri / LinkedIn / Indeed.
+  const toSite = req.nextUrl.searchParams.get("to") === "site";
+  const response = toSite
+    ? new NextResponse(
+        `<!doctype html><html><head><meta charset="utf-8"><title>Signed in</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#F4F6F2;color:#16201C"><p>Signed in as <b>${String(user.name || "").replace(/[<>&"]/g, "")}</b>. Opening the job site…</p></body></html>`,
+        { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+      )
+    : NextResponse.redirect(`${req.nextUrl.origin}/dashboard`);
   const isProd = process.env.NODE_ENV === "production";
   response.cookies.set("cp_access_token", accessToken, { httpOnly: true, sameSite: "lax", secure: isProd, path: "/", maxAge: Number(process.env.ACCESS_TOKEN_TTL_SECONDS || 15 * 60) });
   response.cookies.set("cp_refresh_token", refreshToken, { httpOnly: true, sameSite: "lax", secure: isProd, path: "/", maxAge: Number(process.env.REFRESH_TOKEN_TTL_SECONDS || 30 * 24 * 60 * 60) });

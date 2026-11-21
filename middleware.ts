@@ -4,6 +4,7 @@ import { posthogCspOrigins } from "./src/lib/posthog-config";
 // POST routes the Chrome extension's service worker calls from its chrome-extension:// origin.
 // Each still requires the signed-in user's session.
 const EXTENSION_WRITE_PATHS = new Set([
+  "/api/extension/naukri-profile", // "Optimize profile" on Naukri: records which fields were filled
   "/api/ai/call-copilot",
   "/api/ai/answer", // screening-question answers while applying
   // Answers typed in the LinkedIn panel. Was missing: every save got a 404 and the extension's
@@ -13,6 +14,7 @@ const EXTENSION_WRITE_PATHS = new Set([
   "/api/user/outreach/charge", // 1 Hire per WhatsApp / email / comment
   "/api/user/hr-contacts/wa-status", // "on WhatsApp" result of a real send
   "/api/extension/tester-report", // tester mode: applied / failed results with the step log
+  "/api/extension/campaign-worker", // campaign automatic mode: claim / heartbeat / release a task
 ]);
 
 // Vulnerability scanners probe thousands of WordPress / PHP / secret-file paths. Without this they fall
@@ -134,7 +136,22 @@ export function middleware(req: NextRequest) {
 
   if (path.startsWith("/api/")) {
     res.headers.set("x-robots-tag", "noindex, nofollow, noarchive");
-    res.headers.set("cache-control", "no-store");
+
+    // Public GET endpoints that serve non-user-specific, cacheable content at the Vercel Edge CDN.
+    // Their route handlers define their own Cache-Control headers (with s-maxage / stale-while-revalidate).
+    const isPublicCacheableGet =
+      req.method === "GET" &&
+      (path === "/api/public/announcement" ||
+        path === "/api/public/extension-selectors" ||
+        path === "/api/public/extension-config" ||
+        path.startsWith("/api/public/blogs"));
+
+    if (!isPublicCacheableGet) {
+      // All authenticated, sensitive, user-specific, or state-mutating API routes
+      // must strictly never be cached by any intermediary proxy or CDN.
+      res.headers.set("cache-control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      res.headers.set("pragma", "no-cache");
+    }
   }
 
   return res;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "src/lib/prisma";
+import { cacheGetOrSet } from "src/lib/cache";
 
 /**
  * The promo bar at the top of the public site, edited in Admin > Promotions. Saved as an audit-log
@@ -35,13 +36,15 @@ export const DEFAULT_ANNOUNCEMENT: SiteAnnouncement = {
 };
 
 export async function getAnnouncementConfig(): Promise<SiteAnnouncement> {
-  const latest = await prisma.auditLog.findFirst({
-    where: { action: ANNOUNCEMENT_ACTION },
-    orderBy: { createdAt: "desc" },
-    select: { metadataJson: true },
+  return cacheGetOrSet("site:announcement", 300, async () => {
+    const latest = await prisma.auditLog.findFirst({
+      where: { action: ANNOUNCEMENT_ACTION },
+      orderBy: { createdAt: "desc" },
+      select: { metadataJson: true },
+    });
+    const parsed = announcementSchema.safeParse(latest?.metadataJson);
+    return parsed.success ? parsed.data : DEFAULT_ANNOUNCEMENT;
   });
-  const parsed = announcementSchema.safeParse(latest?.metadataJson);
-  return parsed.success ? parsed.data : DEFAULT_ANNOUNCEMENT;
 }
 
 /** The announcement to show right now, or null when it is off or outside its dates. */

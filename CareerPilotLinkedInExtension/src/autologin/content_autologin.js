@@ -36,7 +36,8 @@
   // ── What kind of page is this? ──────────────────────────────────────────
   function loginUrl() {
     const p = location.pathname.toLowerCase();
-    if (SITE === "naukri") return p.includes("/nlogin") || p.includes("/login");
+    // Naukri: the login page, or the login drawer the header "Login" opens on any page (.login-layer form).
+    if (SITE === "naukri") return p.includes("/nlogin") || p.includes("/login") || Boolean(document.querySelector('.login-layer input[type="password"], .naukri-drawer input[type="password"]'));
     if (SITE === "linkedin") return /^\/(login|uas\/login|checkpoint\/lg\/login|signup\/cold-join)/.test(p) || p === "/" && !document.querySelector("#global-nav");
     return host.startsWith("secure.") && (p.startsWith("/auth") || p.includes("/account/login"));
   }
@@ -177,6 +178,7 @@
       if (recentTries().length >= 2) {
         filledThisPage = true;
         note(`The saved ${LABEL} login didn't work twice. Check the password on the team dashboard (Candidate > Job site logins), or log in by hand.`, "bad");
+        chrome.runtime.sendMessage({ type: "CP_CAMPAIGN_EVENT", event: "login_failed", detail: `The saved ${LABEL} login didn't work. Check the password on the candidate's page.` }).catch(() => {});
         return;
       }
       filledThisPage = true;
@@ -185,6 +187,8 @@
       if (pw) setValue(pw, creds.password);
       addTry();
       note(`Logging in to ${LABEL}${creds.name ? ` as ${creds.name}` : ""} with the saved login…`);
+      // Campaign worker (if this is its window): show the step in the side panel.
+      chrome.runtime.sendMessage({ type: "CP_CAMPAIGN_EVENT", event: "step", detail: `Campaign: filled the saved ${LABEL} login${creds.name ? ` for ${creds.name}` : ""}, logging in…` }).catch(() => {});
       const btn = submitButton(pw || user);
       setTimeout(() => {
         if (btn) btn.click();
@@ -207,13 +211,19 @@
   setTimeout(() => observer.disconnect(), WATCH_MS);
   // Single-page navigation (LinkedIn checkpoint, Indeed steps).
   let lastUrl = location.href;
-  setInterval(() => {
+  const onUrlChange = () => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       filledThisPage = false;
       otpNotified = false;
       schedule();
     }
-  }, 1000);
+  };
+  window.addEventListener("popstate", onUrlChange);
+  window.addEventListener("hashchange", onUrlChange);
+  setInterval(() => {
+    if (document.hidden) return;
+    onUrlChange();
+  }, 2500);
   schedule();
 })();

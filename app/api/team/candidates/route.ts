@@ -12,12 +12,18 @@ const addSchema = z.object({
   email: emailSchema,
   phone: z.string().trim().min(10, "WhatsApp number is required").max(20),
   city: z.string().trim().max(120).default(""),
-  targetRoles: z.string().trim().max(500).default(""),
-  experienceYears: z.string().trim().max(20).default(""),
+  targetRoles: z.string().trim().min(1, "Job titles are required").max(500),
+  experienceYears: z.string().trim().min(1, "Experience is required").max(20),
   note: z.string().trim().max(1000).default(""),
+  // Optional onboarding details (Add candidates > Details / CSV columns).
+  noticePeriod: z.string().trim().min(1, "Notice period is required").max(60),
+  currentCtc: z.string().trim().min(1, "Current CTC is required (0 for freshers)").max(40),
+  expectedCtc: z.string().trim().min(1, "Expected CTC is required").max(40),
+  workMode: z.string().trim().min(1, "Work mode is required").max(40),
+  preferredCities: z.string().trim().min(1, "Preferred cities are required").max(300),
   consent: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 });
-const FIELDS = ["name", "email", "phone", "city", "targetRoles", "experienceYears", "note", "consent"] as const;
+const FIELDS = ["name", "email", "phone", "city", "targetRoles", "experienceYears", "note", "noticePeriod", "currentCtc", "expectedCtc", "workMode", "preferredCities", "consent"] as const;
 
 /** POST /api/team/candidates (multipart: fields above + resume?) : adds one candidate with a new account. */
 export async function POST(req: NextRequest) {

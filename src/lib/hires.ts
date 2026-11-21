@@ -2,6 +2,11 @@ import { Prisma, type User } from "@prisma/client";
 import { prisma } from "./prisma";
 import { isUnlimitedPlan, type UserPlanName } from "./plans";
 import { expirePlanIfDue } from "./plan-access";
+import { cacheDel } from "./cache";
+
+function invalidateUserQuota(userId: string) {
+  cacheDel(`user:quota:${userId}`).catch(() => null);
+}
 
 export const MIN_TOPUP_RUPEES = 49;
 
@@ -41,6 +46,7 @@ export async function ensureHireWindow(userId: string, loaded?: User | null) {
   const shouldReset = now >= user.dailyHireResetTime;
   const clampedUsed = Math.max(0, Math.min(targetCap, user.dailyHireUsed));
   if (shouldReset || user.dailyHireCap !== targetCap) {
+    invalidateUserQuota(user.id);
     return prisma.user.update({
       where: { id: user.id },
       data: {
@@ -54,6 +60,7 @@ export async function ensureHireWindow(userId: string, loaded?: User | null) {
 
   // If cap is unchanged but used drifted above cap due to older bugs, clamp it.
   if (user.dailyHireUsed !== clampedUsed) {
+    invalidateUserQuota(user.id);
     return prisma.user.update({
       where: { id: user.id },
       data: { dailyHireUsed: clampedUsed },
@@ -187,7 +194,10 @@ export async function creditHires(input: {
         idempotencyKey: input.idempotencyKey,
       });
     })
-  );
+  ).then((res) => {
+    invalidateUserQuota(input.userId);
+    return res;
+  });
 }
 
 export async function creditBonusHires(input: {
@@ -227,7 +237,10 @@ export async function creditBonusHires(input: {
         idempotencyKey: input.idempotencyKey,
       });
     })
-  );
+  ).then((res) => {
+    invalidateUserQuota(input.userId);
+    return res;
+  });
 }
 
 /** Signup bonus for WhatsApp / email outreach only (outreachBonusHires, not hireBalance). */
@@ -318,7 +331,10 @@ export async function consumeHiresForOutreach(input: {
       if (isDuplicateTxnKey(error)) return alreadyCharged;
       throw error;
     })
-    .then((result) => result ?? consumeHiresForApplies({ ...input, count: 1 }));
+    .then((result) => {
+      invalidateUserQuota(input.userId);
+      return result ?? consumeHiresForApplies({ ...input, count: 1 });
+    });
 }
 
 export async function adjustHiresByAdmin(input: {
@@ -352,6 +368,9 @@ export async function adjustHiresByAdmin(input: {
       referenceId: input.referenceId,
       metadataJson: input.metadataJson,
     });
+  }).then((res) => {
+    invalidateUserQuota(input.userId);
+    return res;
   });
 }
 
@@ -443,7 +462,14 @@ export async function consumeHiresForApplies(input: {
         paid: paidNow,
       },
     };
-  }).catch((error) => {
+  })
+    .then((res) => {
+      if (res && "ok" in res && res.ok && res.consumed > 0) {
+        invalidateUserQuota(user.id);
+      }
+      return res;
+    })
+    .catch((error) => {
     // A parallel request wrote this charge first; this one rolled back, so nothing was taken twice.
     if (isDuplicateTxnKey(error)) return alreadyCharged;
     throw error;
@@ -486,5 +512,8 @@ export async function refundHires(input: {
         idempotencyKey: input.idempotencyKey,
       });
     })
-  );
+  ).then((res) => {
+    invalidateUserQuota(input.userId);
+    return res;
+  });
 }

@@ -93,7 +93,7 @@ function EditMemberDialog({ member, onClose, onSaved }: { member: Member; onClos
   };
 
   return createPortal(
-    <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => !busy && onClose()}>
+    <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={() => !busy && onClose()}>
       <form onSubmit={save} role="dialog" aria-modal="true" aria-label="Edit staff member" className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-gray-900">Edit staff member</h2>
@@ -261,7 +261,7 @@ function AddMemberDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (
   );
 
   return createPortal(
-    <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
+    <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 backdrop-blur-sm p-4" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Add a team member" className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
           <h2 className="text-lg font-bold text-gray-900">Add a team member</h2>
@@ -659,7 +659,7 @@ export default function TeamMembers() {
       {adding && <AddMemberDialog onClose={() => setAdding(false)} onAdded={() => void Promise.all([load(), reload()])} />}
       {result &&
         createPortal(
-          <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => setResult(null)}>
+          <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={() => setResult(null)}>
             <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
               <ResultPanel result={result} onDone={() => setResult(null)} />
             </div>

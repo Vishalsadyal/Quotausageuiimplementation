@@ -1,6 +1,7 @@
 import { requireAdmin } from "src/lib/guards";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { writeAuditLog } from "src/lib/audit";
+import { cacheDel } from "src/lib/cache";
 import { ANNOUNCEMENT_ACTION, announcementSchema, getAnnouncementConfig } from "src/lib/site-announcement";
 
 /** GET /api/admin/settings/announcement: current promo bar settings. */
@@ -32,6 +33,7 @@ export async function PUT(req: Request) {
       targetId: "announcement",
       metadataJson: value,
     });
+    await cacheDel("site:announcement");
     return ok("Announcement saved", { announcement: value });
   } catch (error) {
     return handleApiError(error, "Failed to save announcement settings");

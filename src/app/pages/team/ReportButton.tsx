@@ -67,7 +67,7 @@ export function ReportButton({ memberId = '' }: { memberId?: string }) {
       </button>
       {open &&
         createPortal(
-          <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => setOpen(false)}>
+          <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={() => setOpen(false)}>
             <div role="dialog" aria-modal="true" aria-label="Download report" className="w-full max-w-md rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
                 <h2 className="text-lg font-bold text-gray-900">Download report</h2>

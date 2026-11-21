@@ -32,7 +32,9 @@ function createPrisma() {
 export const prisma =
   globalForPrisma.prisma ?? createPrisma();
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// Cache on globalThis across all environments (including warm serverless containers in production)
+// to prevent redundant client and adapter re-initialization.
+globalForPrisma.prisma = prisma;
 
 export async function closePrisma() {
   try {

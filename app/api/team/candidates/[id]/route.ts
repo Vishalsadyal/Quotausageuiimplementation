@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "src/lib/prisma";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { writeAuditLog } from "src/lib/audit";
+import { isFreeTeam } from "src/lib/team-core";
 import { candidateScope, candidateStatsWhere, removeTeamCandidate, requireTeamAccess, saveCandidateExperience, saveCandidateRoles, syncTeamCandidatePro, type TeamRole } from "src/lib/team";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,9 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
         hasResume: Boolean(c.user.resumeFileName),
         resumeFileName: c.user.resumeFileName,
         dailyApplyCap: c.dailyApplyCap,
-        teamDailyApplyCap: result.team.dailyApplyCap,
+        // Free agency plan: the candidate's own 3 applications a day.
+        teamDailyApplyCap: isFreeTeam(result.team) ? 3 : result.team.dailyApplyCap,
+        freePlan: isFreeTeam(result.team),
         assignedMemberId: c.assignedMemberId,
         createdAt: c.createdAt,
         applied: stats,
@@ -137,8 +140,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     // Resumed: Pro again until the team plan ends.
     if (input.status === "active") await syncTeamCandidatePro(c.userId, result.team).catch(() => null);
     // Keep the extension's search terms in step with what the agency typed.
-    if (input.targetRoles && input.targetRoles !== c.targetRoles) await saveCandidateRoles(c.userId, input.targetRoles);
-    if (input.experienceYears && input.experienceYears !== c.experienceYears) await saveCandidateExperience(c.userId, input.experienceYears);
+    // Saved every time (also when unchanged): an older candidate may have the field but not the answer yet.
+    if (input.targetRoles) await saveCandidateRoles(c.userId, input.targetRoles);
+    if (input.experienceYears) await saveCandidateExperience(c.userId, input.experienceYears);
 
     await writeAuditLog({
       actorUserId: result.auth.user.id,

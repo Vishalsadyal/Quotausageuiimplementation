@@ -68,6 +68,8 @@ const ACTION_LABEL: Record<string, string> = {
   'team.candidate_added': 'Candidate added',
   'team.candidate_linked': 'Existing account linked',
   'team.candidate_join_requested': 'Join request sent to an existing account',
+  'team.candidate_added_existing': 'Existing account added (agency confirmed)',
+  'team.candidate_left_by_link': 'Candidate left via the email link',
   'team.candidate_updated': 'Candidate edited',
   'team.candidate_login_reset': 'Login details sent',
   'team.candidate_login_link_created': 'Private-window login opened',

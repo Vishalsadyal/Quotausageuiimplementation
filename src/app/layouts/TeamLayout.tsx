@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
+import { CvUploadBar } from '../pages/team/CvUploadBar';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
-import { Settings, LifeBuoy, UserCog, Lightbulb, LayoutDashboard, Loader2, LogOut, Menu, UserPlus, Users, X, ArrowLeftRight } from 'lucide-react';
+import { Settings, LifeBuoy, UserCog, Lightbulb, LayoutDashboard, Loader2, LogOut, Menu, Rocket, UserPlus, Users, X, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, fmtDate, teamApi, type TeamData } from '../pages/team/teamApi';
 import { ExtensionChip } from '../pages/team/teamExtension';
@@ -15,6 +16,7 @@ import { useBrandedTab } from '../hooks/useBrandedTab';
 const NAV = [
   { name: 'Overview', href: '/team', icon: LayoutDashboard },
   { name: 'Candidates', href: '/team/candidates', icon: Users },
+  { name: 'Campaigns', href: '/team/campaigns', icon: Rocket, staffManagers: true },
   { name: 'Members', href: '/team/members', icon: UserCog, staffManagers: true },
   { name: 'Settings', href: '/team/settings', icon: Settings },
 ];
@@ -46,6 +48,11 @@ export default function TeamLayout() {
   useEffect(() => {
     document.body.classList.add('cp-in-dashboard');
     return () => document.body.classList.remove('cp-in-dashboard');
+  }, []);
+  // Smaller text on every team page and its pop-ups (src/styles/index.css: body.cp-team).
+  useEffect(() => {
+    document.body.classList.add('cp-team');
+    return () => document.body.classList.remove('cp-team');
   }, []);
 
   useEffect(() => setSidebarOpen(false), [location.pathname]);
@@ -112,8 +119,13 @@ export default function TeamLayout() {
   const limit = data.team.candidateLimit;
   const usedPct = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
   const daysLeft = data.team.planExpiresAt ? Math.max(0, Math.ceil((new Date(data.team.planExpiresAt).getTime() - Date.now()) / 86400000)) : null;
+  // Free plan: today's applications across the team, out of 3 for each active candidate.
+  const appliesToday = data.totals.appliedToday;
+  const appliesTarget = data.totals.targetToday;
+  const appliesPct = appliesTarget ? Math.min(100, Math.round((appliesToday / appliesTarget) * 100)) : 0;
   return (
-    <div className="dashboard-compact min-h-screen bg-[#F5F7F4]">
+    <div className="dashboard-compact team-gradient min-h-screen">
+      <CvUploadBar />
       {sidebarOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
 
       <aside
@@ -193,7 +205,7 @@ export default function TeamLayout() {
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 border-b border-gray-200/70 bg-[#F5F7F4]/85 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-white/60 bg-white/55 backdrop-blur-md">
           <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-8">
             <div className="flex min-w-0 items-center gap-2">
               <button onClick={() => setSidebarOpen(true)} className="-ml-2 p-2 text-gray-700 lg:hidden" aria-label="Open menu">
@@ -211,21 +223,58 @@ export default function TeamLayout() {
                 title={daysLeft === null ? 'Free agency plan' : daysLeft === 0 ? 'Plan ended' : `Plan until ${fmtDate(data.team.planExpiresAt)}`}
                 className="hidden items-center gap-3 rounded-xl px-3 py-1.5 hover:bg-gray-50 md:flex"
               >
-                <div className="flex items-center gap-2 text-[11px]">
-                  <span className="font-semibold text-gray-500">Candidates</span>
-                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100">
-                    <div className={`h-full rounded-full ${usedPct >= 90 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${usedPct}%` }} />
+                {daysLeft === null ? (
+                  // Free plan: candidates and today's applications for the whole team, side by side.
+                  <div className="flex items-center gap-3 text-[13px]">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-gray-500">Candidates</span>
+                      <div className="h-2 w-14 overflow-hidden rounded-full bg-gray-100">
+                        <div className={`h-full rounded-full ${usedPct >= 100 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${usedPct}%` }} />
+                      </div>
+                      <span className="font-bold tabular-nums text-gray-900">
+                        {used}/{limit}
+                      </span>
+                    </div>
+                    <span className="h-4 w-px bg-gray-200" aria-hidden="true" />
+                    <div className="flex items-center gap-2" title="3 applications a day for each candidate on the free plan; resets at midnight India time">
+                      <span className="font-semibold text-gray-500">Applies today</span>
+                      {appliesTarget > 0 ? (
+                        <>
+                          <div className="h-2 w-14 overflow-hidden rounded-full bg-gray-100">
+                            <div className={`h-full rounded-full ${appliesPct >= 100 ? 'bg-amber-500' : 'bg-sky-500'}`} style={{ width: `${appliesPct}%` }} />
+                          </div>
+                          <span className="font-bold tabular-nums text-gray-900">
+                            {appliesToday}/{appliesTarget}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="font-semibold text-gray-400">3 each</span>
+                      )}
+                    </div>
                   </div>
-                  <span className="font-bold tabular-nums text-gray-900">
-                    {used}/{limit}
-                  </span>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-[13px]">
+                    <span className="font-semibold text-gray-500">Candidates</span>
+                    <div className="h-2 w-16 overflow-hidden rounded-full bg-gray-100">
+                      <div className={`h-full rounded-full ${usedPct >= 90 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${usedPct}%` }} />
+                    </div>
+                    <span className="font-bold tabular-nums text-gray-900">
+                      {used}/{limit}
+                    </span>
+                  </div>
+                )}
                 <span
-                  className={`whitespace-nowrap text-[11px] font-semibold ${
+                  className={`whitespace-nowrap text-[13px] font-semibold ${
                     daysLeft === null ? 'text-emerald-700' : daysLeft <= 5 ? 'text-amber-700' : 'text-gray-500'
                   }`}
                 >
-                  {daysLeft === null ? 'Free · Upgrade' : daysLeft === 0 ? 'Plan ended' : `${daysLeft} days left`}
+                  {daysLeft === null
+                    ? appliesTarget > 0 && appliesToday >= appliesTarget
+                      ? 'Upgrade for unlimited'
+                      : 'Free · Upgrade'
+                    : daysLeft === 0
+                      ? 'Plan ended'
+                      : `${daysLeft} days left`}
                 </span>
               </Link>
               <ExtensionChip />

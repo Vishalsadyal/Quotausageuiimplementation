@@ -1768,6 +1768,7 @@
     // Live timers: countdowns tick every second; the timers bar redraws every 3 s (checks done, jobs moving lanes).
     let tick = 0;
     setInterval(() => {
+      if (document.hidden) return;
       tick += 1;
       if (tick % 3 === 0) renderTimers();
       for (const el of document.querySelectorAll("[data-cpuw-due]")) {
@@ -1794,7 +1795,7 @@
 
     // Upwork moves between pages without reloading: follow it.
     let lastPath = location.pathname;
-    setInterval(() => {
+    const checkPath = () => {
       if (location.pathname === lastPath) return;
       const wasSearch = /^\/nx\/(search\/jobs|find-work)/i.test(lastPath);
       lastPath = location.pathname;
@@ -1803,7 +1804,12 @@
       if (isJobPage() || isApplyPage()) void openJobPage();
       else render();
       void confirmSubmit();
-    }, 1000);
+    };
+    window.addEventListener("popstate", checkPath);
+    setInterval(() => {
+      if (document.hidden) return;
+      checkPath();
+    }, 2000);
   }
 
   async function openJobPage() {

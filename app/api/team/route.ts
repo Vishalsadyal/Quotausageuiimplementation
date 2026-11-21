@@ -3,6 +3,11 @@ import { NextRequest } from "next/server";
 import { prisma } from "src/lib/prisma";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { candidateScope, candidateStats, istDayStart, requireTeamAccess, requireTeamOwner, teamIsActive, teamSeats } from "src/lib/team";
+import { isFreeTeam } from "src/lib/team-core";
+import { naukriOptimizedAt } from "src/lib/naukri-profile";
+
+// Free agency plan: candidates keep their own free allowance of 3 applications a day (no Team Pro).
+const FREE_DAILY_APPLIES = 3;
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +17,12 @@ export async function GET() {
     const result = await requireTeamAccess();
     if ("error" in result) return result.error;
     const { team } = result;
+    const freeTeam = isFreeTeam(team);
 
     const candidates = await prisma.teamCandidate.findMany({
       where: candidateScope(result),
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true, resumeFileName: true, onboardingCompleted: true } },
+        user: { select: { id: true, name: true, email: true, phone: true, resumeFileName: true, onboardingCompleted: true, plan: true } },
         assignedMember: { select: { id: true, name: true, email: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -26,7 +32,7 @@ export async function GET() {
     const from = new Date(today.getTime() - 6 * DAY);
     const userIds = candidates.map((c) => c.userId);
     // One round for the rest (each trip to the database counts when it is far away).
-    const [stats, recent, staffCount, staff] = await Promise.all([
+    const [stats, recent, staffCount, staff, naukriDone] = await Promise.all([
       candidateStats(userIds),
       userIds.length
         ? prisma.application.findMany({ where: { userId: { in: userIds }, status: "submitted", submittedAt: { gte: from } }, select: { submittedAt: true } })
@@ -35,6 +41,8 @@ export async function GET() {
       result.role === "recruiter"
         ? Promise.resolve([] as { id: string; name: string; email: string; role: string }[])
         : prisma.teamMember.findMany({ where: { teamId: team.id, status: "active" }, select: { id: true, name: true, email: true, role: true }, orderBy: { createdAt: "asc" } }),
+      // When the extension last filled each candidate's Naukri profile.
+      naukriOptimizedAt(userIds),
     ]);
 
     const rows = candidates.map((c) => {
@@ -51,7 +59,9 @@ export async function GET() {
         consent: Boolean(c.consentAt),
         hasResume: Boolean(c.user.resumeFileName),
         onboarded: c.user.onboardingCompleted,
-        dailyCap: c.dailyApplyCap ?? team.dailyApplyCap,
+        naukriOptimizedAt: naukriDone.get(c.userId)?.toISOString() ?? null,
+        // Free team: 3 a day each, unless the candidate pays for their own plan.
+        dailyCap: freeTeam && c.user.plan === "free" ? FREE_DAILY_APPLIES : c.dailyApplyCap ?? team.dailyApplyCap,
         assignedTo: c.assignedMember ? { id: c.assignedMember.id, name: c.assignedMember.name || c.assignedMember.email } : null,
         applied: { today: s.today, week: s.week, total: s.total, lastAppliedAt: s.lastAppliedAt },
         createdAt: c.createdAt,

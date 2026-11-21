@@ -19,7 +19,9 @@ export default function AdminLogin() {
     setErrorMessage('');
     try {
       await login(email, password, 'admin');
-      navigate('/admin');
+      // Back to the admin page that sent here (only /admin paths), else the admin home.
+      const next = new URLSearchParams(window.location.search).get('next') || '';
+      navigate(/^\/admin(\/|$)/.test(next) && !next.startsWith('/admin/login') ? next : '/admin');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Admin login failed');
     } finally {

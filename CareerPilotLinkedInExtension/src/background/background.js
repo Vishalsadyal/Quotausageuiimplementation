@@ -389,6 +389,9 @@ function getPortalQuota() {
 
 function portalSpendable() {
   const q = portalQuotaCache?.data;
+  if (q?.unlimited || q?.plan === "pro" || q?.plan === "connect" || q?.plan === "coach" || Number(q?.spendable) >= 1000000) {
+    return 1000000;
+  }
   const spendable = Number(q?.spendable ?? NaN);
   if (Number.isFinite(spendable)) return Math.max(0, spendable);
   const bal = Number(q?.hireBalance ?? NaN);
@@ -780,6 +783,7 @@ async function reportPendingQuestionsToPortal(questions) {
 async function saveAnswerToPortal({ questionKey, questionLabel, answer, answerType }) {
   const preferred = getPortalOrigin();
   const candidates = preferred ? [preferred, ...(await detectPortalOriginsFromTabs()).filter((o) => o !== preferred)] : await detectPortalOriginsFromTabs();
+  let authError = false;
   for (const origin of candidates) {
     try {
       const res = await fetch(`${origin}/api/user/screening/answers`, {
@@ -795,48 +799,81 @@ async function saveAnswerToPortal({ questionKey, questionLabel, answer, answerTy
           source: "extension_capture",
         }),
       });
-      if (res.status === 401 || res.status === 403) continue;
+      if (res.status === 401 || res.status === 403) {
+        authError = true;
+        continue;
+      }
       if (res.ok) {
         setPreferredPortalOrigin(origin, { resetFailures: true });
-        return true;
+        return { ok: true, authError: false };
       }
     } catch {
       // try the next origin
     }
   }
-  return false;
+  return { ok: false, authError };
 }
 
 // Answers typed in the panel wait here until the account has them, so a failed upload (offline, not
 // logged in to the dashboard, service worker restarted) is retried instead of lost.
 const ANSWER_UPLOAD_QUEUE_KEY = "cpAnswerUploadQueue";
 const ANSWER_UPLOAD_ALARM = "cpAnswerUploadRetry";
+const ANSWER_UPLOAD_AUTH_PAUSE_KEY = "cpAnswerUploadAuthPauseUntil";
+const MAX_ANSWER_UPLOAD_ATTEMPTS = 5;
 
 async function queueAnswerUpload(item) {
   const snap = await chrome.storage.local.get(ANSWER_UPLOAD_QUEUE_KEY);
   const queue = Array.isArray(snap[ANSWER_UPLOAD_QUEUE_KEY]) ? snap[ANSWER_UPLOAD_QUEUE_KEY] : [];
-  const next = [...queue.filter((q) => q.questionKey !== item.questionKey), item].slice(-100);
-  await chrome.storage.local.set({ [ANSWER_UPLOAD_QUEUE_KEY]: next });
+  const next = [...queue.filter((q) => q.questionKey !== item.questionKey), { ...item, attempts: 0 }].slice(-100);
+  await chrome.storage.local.set({ [ANSWER_UPLOAD_QUEUE_KEY]: next, [ANSWER_UPLOAD_AUTH_PAUSE_KEY]: 0 });
 }
 
 async function flushAnswerUploads() {
-  const snap = await chrome.storage.local.get(ANSWER_UPLOAD_QUEUE_KEY);
+  const snap = await chrome.storage.local.get([ANSWER_UPLOAD_QUEUE_KEY, ANSWER_UPLOAD_AUTH_PAUSE_KEY]);
+  const pauseUntil = Number(snap[ANSWER_UPLOAD_AUTH_PAUSE_KEY] || 0);
+  if (Date.now() < pauseUntil) {
+    return 0; // Paused due to 401/403: avoid hammering the server while logged out
+  }
+
   const queue = Array.isArray(snap[ANSWER_UPLOAD_QUEUE_KEY]) ? snap[ANSWER_UPLOAD_QUEUE_KEY] : [];
   if (!queue.length) {
     try { chrome.alarms.clear(ANSWER_UPLOAD_ALARM); } catch { /* alarms unavailable */ }
     return 0;
   }
   const failed = [];
+  let hadAuthError = false;
+
   for (const item of queue) {
-    if (!(await saveAnswerToPortal(item))) failed.push(item);
+    const res = await saveAnswerToPortal(item);
+    if (res.ok) continue;
+    if (res.authError) hadAuthError = true;
+
+    const attempts = (Number(item.attempts) || 0) + 1;
+    if (attempts < MAX_ANSWER_UPLOAD_ATTEMPTS) {
+      failed.push({ ...item, attempts });
+    } else {
+      console.warn("[AutoApplyCV] Dropping answer upload after 5 failed attempts:", item.questionKey);
+    }
   }
-  // Keep anything queued while this ran, drop what was uploaded.
+
+  // Keep anything queued while this ran, drop what was uploaded or exceeded attempts limit.
   const latest = await chrome.storage.local.get(ANSWER_UPLOAD_QUEUE_KEY);
   const current = Array.isArray(latest[ANSWER_UPLOAD_QUEUE_KEY]) ? latest[ANSWER_UPLOAD_QUEUE_KEY] : [];
-  const stillQueued = current.filter((q) => failed.some((f) => f.questionKey === q.questionKey) || !queue.some((o) => o.questionKey === q.questionKey));
+  const stillQueued = current
+    .filter((q) => !queue.some((o) => o.questionKey === q.questionKey))
+    .concat(failed);
   await chrome.storage.local.set({ [ANSWER_UPLOAD_QUEUE_KEY]: stillQueued });
+
+  if (hadAuthError) {
+    // 30 minute cooldown when unauthenticated / 401: don't hammer the portal continuously
+    const authPauseMs = 30 * 60 * 1000;
+    await chrome.storage.local.set({ [ANSWER_UPLOAD_AUTH_PAUSE_KEY]: Date.now() + authPauseMs });
+    try { chrome.alarms.clear(ANSWER_UPLOAD_ALARM); } catch {}
+    return queue.length - failed.length;
+  }
+
   try {
-    if (stillQueued.length) chrome.alarms.create(ANSWER_UPLOAD_ALARM, { periodInMinutes: 2 });
+    if (stillQueued.length) chrome.alarms.create(ANSWER_UPLOAD_ALARM, { periodInMinutes: 5 });
     else chrome.alarms.clear(ANSWER_UPLOAD_ALARM);
   } catch {
     // alarms unavailable: the next saved answer retries the queue
@@ -2974,24 +3011,26 @@ async function getPrivateCandidate() {
 // After the one-time login link has logged the private window in (its tab left /api/team/login-link), open the
 // job site in a new tab of the same window. The auto login script takes it from there (saved site login, OTP).
 async function openSiteAfterLogin(windowId, loginTabId, siteUrl, message) {
+  // Signed in = the link's tiny page loaded (title "Signed in"); an expired or used link shows "Login link" instead.
   const loggedIn = await new Promise((resolve) => {
-    const timer = setTimeout(() => done(false), 20000);
+    const timer = setTimeout(() => done(false), 15000);
     function done(value) {
       clearTimeout(timer);
       chrome.tabs.onUpdated.removeListener(onUpdated);
       resolve(value);
     }
     function onUpdated(tabId, info, tab) {
-      if (tabId !== loginTabId || info.status !== "complete") return;
+      if (tabId !== loginTabId) return;
       const url = String(tab?.url || "");
-      if (url && !url.includes("/api/team/login-link")) done(true);
+      if (tab?.title === "Signed in" || (info.status === "complete" && url && !url.includes("/api/team/login-link"))) done(true);
+      else if (info.status === "complete" && tab?.title === "Login link") done(false);
     }
     chrome.tabs.onUpdated.addListener(onUpdated);
   });
-  // An expired or used link stays on its error page: don't open the site then.
   if (!loggedIn) return;
   try {
-    const tab = await chrome.tabs.create({ windowId, url: siteUrl, active: true });
+    // Same tab goes to the job site (the auto login script takes it from there: saved site login, OTP).
+    const tab = await chrome.tabs.update(loginTabId, { url: siteUrl, active: true }).catch(() => chrome.tabs.create({ windowId, url: siteUrl, active: true }));
     await setPrivateCandidate({
       candidateId: String(message.candidateId || ""),
       name: String(message.name || ""),
@@ -3852,6 +3891,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
+    // Naukri profile optimizer (src/naukri/content_naukri_profile.js): the signed-in account's optimized profile draft,
+    // and "filled and saved" back to the dashboard (Team > Candidates "Naukri" check).
+    if (message.type === "CP_NAUKRI_PROFILE_GET") {
+      sendResponse(await getFromPortal("/api/extension/naukri-profile"));
+      return;
+    }
+    if (message.type === "CP_NAUKRI_PROFILE_DONE") {
+      const fields = Array.isArray(message.fields) ? message.fields.map(String).slice(0, 10) : [];
+      sendResponse(await postToPortal("/api/extension/naukri-profile", { fields }));
+      return;
+    }
+
     // Team dashboard: is the extension here, which version, may it open private windows.
     if (message.type === "CP_EXT_STATUS") {
       let incognitoAllowed = false;
@@ -3912,6 +3963,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } catch {
         siteUrl = "";
       }
+      // With a job site to open, the link shows a tiny "Signed in" page (not the whole dashboard) and this same tab
+      // then goes to the site: one light tab instead of the dashboard plus a second tab.
+      if (siteUrl) target.searchParams.set("to", "site");
       try {
         const win = await chrome.windows.create({ url: target.href, incognito: true, focused: true });
         const loginTabId = win?.tabs?.[0]?.id ?? null;
@@ -4510,4 +4564,312 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   });
 
   return true;
+});
+
+// ── Campaign automatic mode: this Chrome profile as one campaign worker ───────────────────────────────────────
+// Turned on in the side panel ("Campaign mode"). Loop: take a task from the dashboard (the agency's login in the
+// normal window) -> open a private window logged in as that candidate -> the job site (auto login fills the saved
+// login; the Naukri page script starts the run by itself) -> heartbeat every 30 s; the dashboard counts confirmed
+// applications and says stop at the target -> close the window -> next task.
+// Gives a task back (it waits on the dashboard, then is retried) when the site asks for an OTP, no jobs are left,
+// there are no applies left today, the window is closed, or nothing moves for 25 minutes.
+const CW_KEY = "cpCampaignWorker";
+const cwSite = (p) => ({ naukri: "Naukri", linkedin: "LinkedIn", indeed: "Indeed" })[p] || p;
+const CW_ALARM = "cpCampaignWorkerTick";
+const CW_STUCK_MS = 25 * 60 * 1000;
+let cwBusy = false;
+
+async function cwGet() {
+  const saved = (await chrome.storage.local.get(CW_KEY))[CW_KEY] || {};
+  if (!saved.workerId) {
+    saved.workerId = `w-${crypto.randomUUID()}`;
+    await chrome.storage.local.set({ [CW_KEY]: saved });
+  }
+  return saved;
+}
+async function cwSet(patch) {
+  const next = { ...(await cwGet()), ...patch, updatedAt: Date.now() };
+  await chrome.storage.local.set({ [CW_KEY]: next });
+  return next;
+}
+async function cwLog(text) {
+  const s = await cwGet();
+  const log = [...(s.log || []), { at: Date.now(), text: String(text).slice(0, 200) }].slice(-30);
+  await cwSet({ log, message: String(text).slice(0, 200) });
+}
+
+// Calls go out with the normal window's cookies (the agency's dashboard login) and NO bearer token: the saved
+// token can belong to the candidate signed in in the private window.
+async function cwPost(body) {
+  // The dashboard that started the worker first (localhost while testing, the live site otherwise).
+  const startedFrom = (await cwGet()).origin;
+  const preferred = getPortalOrigin();
+  const origins = [...new Set([startedFrom, preferred, ...(await detectPortalOriginsFromTabs().catch(() => [])), ...PORTAL_FALLBACK_ORIGINS].filter(Boolean))];
+  let last = { ok: false, error: "Open the AutoApply CV team dashboard in this Chrome and log in as the agency." };
+  for (const origin of origins) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let res;
+      try {
+        res = await fetch(`${origin}/api/extension/campaign-worker`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(25000),
+        });
+      } catch {
+        break; // not reachable: next origin
+      }
+      if (res.status === 401 && attempt === 0) {
+        const renewed = await fetch(`${origin}/api/auth/refresh`, { method: "POST", credentials: "include" }).catch(() => null);
+        if (renewed?.ok) continue;
+      }
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) return { ok: true, data: json.data, origin };
+      last = { ok: false, status: res.status, error: String(json?.message || (res.status === 401 ? "Log in to the team dashboard in this Chrome." : last.error)) };
+      if (res.status !== 404) return last; // a real answer from the dashboard
+      break;
+    }
+  }
+  return last;
+}
+
+async function cwWindowAlive(windowId) {
+  if (!windowId) return false;
+  try {
+    await chrome.windows.get(windowId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function cwCloseWindow(windowId) {
+  if (!windowId) return;
+  try {
+    await chrome.windows.remove(windowId);
+  } catch {
+    // already closed
+  }
+}
+
+/** Ends the current task here and on the dashboard. */
+async function cwFinish(s, reason, message) {
+  const cur = s.current;
+  if (!cur) return;
+  if (cur.tabId) chrome.tabs.sendMessage(cur.tabId, { type: "CP_CAMPAIGN_STOP", reason: message }).catch(() => null);
+  if (reason !== "done") await cwPost({ action: "release", workerId: s.workerId, taskId: cur.taskId, reason, message: message || "" });
+  await cwCloseWindow(cur.windowId);
+  await cwSet({ current: null, doneCount: (s.doneCount || 0) + (reason === "done" ? 1 : 0) });
+  await cwLog(`${cur.name} · ${cwSite(cur.platform)}: ${message || reason}`);
+}
+
+async function cwTakeNext(s) {
+  let allowed = false;
+  try {
+    allowed = await chrome.extension.isAllowedIncognitoAccess();
+  } catch {
+    allowed = false;
+  }
+  if (!allowed) {
+    await cwSet({ status: "blocked" });
+    await cwLog("Turn on 'Allow in Incognito' for AutoApply CV (chrome://extensions), then campaign mode can open candidates.");
+    return;
+  }
+  const r = await cwPost({ action: "claim", workerId: s.workerId });
+  if (!r.ok) {
+    await cwSet({ status: "error" });
+    await cwLog(r.error);
+    return;
+  }
+  const task = r.data?.task;
+  if (!task) {
+    await cwSet({ status: "idle" });
+    await cwLog(r.data?.reason || "Nothing to do right now.");
+    // Back off alarm to 5 minutes while idle to avoid burning serverless CPU
+    try {
+      chrome.alarms.create(CW_ALARM, { periodInMinutes: 5.0 });
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  // Reset alarm to active cadence (1.0 minute) while running a task
+  try {
+    chrome.alarms.create(CW_ALARM, { periodInMinutes: 1.0 });
+  } catch {
+    // ignore
+  }
+  // One private login per Chrome: close the window of an earlier candidate if it is still open.
+  const prev = await getPrivateCandidate().catch(() => null);
+  if (prev?.open && prev.windowId) await cwCloseWindow(prev.windowId);
+  let win;
+  try {
+    const url = new URL(task.loginUrl);
+    url.searchParams.set("to", "site");
+    win = await chrome.windows.create({ url: url.href, incognito: true, focused: false, width: 1280, height: 900 });
+  } catch (error) {
+    await cwPost({ action: "release", workerId: s.workerId, taskId: task.taskId, reason: "error", message: `Could not open a private window: ${error?.message || error}` });
+    await cwLog(`Could not open a private window: ${error?.message || error}`);
+    return;
+  }
+  const tabId = win?.tabs?.[0]?.id ?? null;
+  await setPrivateCandidate({ candidateId: task.candidateId, name: task.name, windowId: win.id, tabId, at: Date.now() });
+  await cwSet({
+    status: "running",
+    current: { ...task, windowId: win.id, tabId, startedAt: Date.now(), lastProgressAt: Date.now(), flag: null },
+  });
+  await cwLog(`Started ${task.name} · ${cwSite(task.platform)} (${task.submitted}/${task.target}).`);
+  void openSiteAfterLogin(win.id, tabId, task.siteUrl, { candidateId: task.candidateId, name: task.name });
+}
+
+async function cwKeepGoing(s) {
+  const cur = s.current;
+  if (!(await cwWindowAlive(cur.windowId))) return cwFinish(s, "window_closed", "The private window was closed.");
+  if (cur.flag) {
+    const text = {
+      otp: `${cwSite(cur.platform)} asked for an OTP. Retrying in 30 min (or type the OTP in the window first).`,
+      ran_out: "No more matching jobs for now. Retrying in 3 hours.",
+      no_hires: "No applies left today. Retrying later.",
+    }[cur.flag.event] || cur.flag.detail || cur.flag.event;
+    // The OTP case leaves the window open a little for a person to type the code; the task moves on either way.
+    return cwFinish(s, cur.flag.event, text);
+  }
+  const hb = await cwPost({ action: "heartbeat", workerId: s.workerId, taskId: cur.taskId });
+  if (!hb.ok) {
+    await cwLog(hb.error);
+    return;
+  }
+  if (hb.data.stop) return cwFinish(s, "done", hb.data.reason || "Done.");
+  const moved = Number(hb.data.submitted) > Number(cur.submitted);
+  const next = { ...cur, submitted: hb.data.submitted, target: hb.data.target, lastProgressAt: moved ? Date.now() : cur.lastProgressAt };
+  await cwSet({ current: next, status: "running", message: `${cur.name} · ${cwSite(cur.platform)}: ${hb.data.submitted}/${hb.data.target} applied` });
+  if (Date.now() - next.lastProgressAt > CW_STUCK_MS) return cwFinish(await cwGet(), "stuck", "No new application for 25 minutes. Retrying in 10 min.");
+}
+
+async function cwTick() {
+  if (cwBusy) return;
+  cwBusy = true;
+  try {
+    const s = await cwGet();
+    if (!s.enabled) return;
+    if (s.current) await cwKeepGoing(s);
+    else await cwTakeNext(s);
+  } catch (error) {
+    await cwLog(`Worker error: ${error?.message || error}`).catch(() => null);
+  } finally {
+    cwBusy = false;
+  }
+}
+
+async function cwSetEnabled(enabled) {
+  const s = await cwGet();
+  if (enabled) {
+    await cwSet({ enabled: true, status: "starting", doneCount: 0 });
+    chrome.alarms.create(CW_ALARM, { periodInMinutes: 1.0 });
+    await cwLog("Campaign mode on. Looking for a task…");
+    void cwTick();
+  } else {
+    chrome.alarms.clear(CW_ALARM);
+    if (s.current) await cwFinish(s, "stopped", "Campaign mode turned off.");
+    await cwSet({ enabled: false, status: "off", current: null });
+    await cwLog("Campaign mode off.");
+  }
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === CW_ALARM) void cwTick();
+});
+// Chrome drops an extension's alarms when it is reloaded or updated (and after a restart), while the "on" state is
+// kept in storage: then nothing would ever tick again. Re-create the alarm whenever the worker should be running.
+async function cwEnsureAlarm() {
+  const s = await cwGet();
+  if (!s.enabled) return false;
+  const existing = await chrome.alarms.get(CW_ALARM).catch(() => null);
+  if (!existing) {
+    const period = s.current ? 1.0 : (s.status === "idle" ? 5.0 : 1.0);
+    chrome.alarms.create(CW_ALARM, { periodInMinutes: period });
+    // The old private window (if any) did not survive a reload: let the dashboard retry that task.
+    if (s.current && !(await cwWindowAlive(s.current.windowId))) await cwFinish(s, "window_closed", "The extension was reloaded; starting again.");
+    void cwTick();
+  }
+  return true;
+}
+chrome.runtime.onStartup?.addListener(() => void cwEnsureAlarm());
+chrome.runtime.onInstalled?.addListener(() => void cwEnsureAlarm());
+void cwEnsureAlarm();
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const type = message?.type;
+  if (type === "CP_CAMPAIGN_WORKER") {
+    (async () => {
+      // Started from a dashboard page: remember that site (talk to it first).
+      try {
+        const from = sender?.tab?.url ? new URL(sender.tab.url).origin : "";
+        if (from && /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|([a-z0-9-]+\.)*autoapplycv\.in|autoapplycv\.vercel\.app)$/i.test(from)) await cwSet({ origin: from });
+      } catch {
+        // ignore
+      }
+      if (message.action === "start") {
+        try { chrome.alarms.create(CW_ALARM, { periodInMinutes: 1.0 }); } catch {}
+        await cwSetEnabled(true);
+      }
+      else if (message.action === "status") {
+        // The campaign page asks every few seconds: also make sure the worker is really ticking.
+        await cwEnsureAlarm();
+        const now = await cwGet();
+        if (now.enabled && !now.current && Date.now() - Number(now.updatedAt || 0) > 45000) void cwTick();
+      }
+      else if (message.action === "stop") await cwSetEnabled(false);
+      else if (message.action === "skip") {
+        const s = await cwGet();
+        if (s.current) await cwFinish(s, "stuck", "Skipped by you. Retrying in 10 min.");
+        try { chrome.alarms.create(CW_ALARM, { periodInMinutes: 1.0 }); } catch {}
+        void cwTick();
+      }
+      sendResponse({ ok: true, worker: await cwGet() });
+    })();
+    return true;
+  }
+  if (type === "CP_CAMPAIGN_ROLE") {
+    (async () => {
+      const s = await cwGet();
+      const cur = s.enabled ? s.current : null;
+      const mine = Boolean(cur && sender?.tab?.windowId && sender.tab.windowId === cur.windowId);
+      sendResponse(mine ? { auto: true, siteUrl: cur.searchUrl || cur.siteUrl, loginUrl: "https://www.naukri.com/nlogin/login", platform: cur.platform, name: cur.name } : { auto: false });
+    })();
+    return true;
+  }
+  if (type === "CP_CAMPAIGN_EVENT" || type === "CP_LOGIN_OTP_NOTIFY") {
+    (async () => {
+      const s = await cwGet();
+      const cur = s.enabled ? s.current : null;
+      if (!cur || sender?.tab?.windowId !== cur.windowId) return;
+      const event = type === "CP_LOGIN_OTP_NOTIFY" ? "otp" : String(message.event || "");
+      if (event === "step") {
+        const text = String(message.detail || "").slice(0, 160);
+        await cwSet({ current: { ...cur, step: text }, message: `${cur.name} · ${cwSite(cur.platform)}: ${text.replace(/^Campaign:\s*/, "")}` });
+        await cwLog(`${cur.name}: ${text.replace(/^Campaign:\s*/, "")}`);
+        return;
+      }
+      if (event === "login_failed") {
+        await cwSet({ current: { ...cur, flag: { event: "error", detail: String(message.detail || "Login failed") } } });
+        setTimeout(() => void cwTick(), 2000);
+        return;
+      }
+      if (event === "started") {
+        await cwSet({ current: { ...cur, lastProgressAt: Date.now() } });
+        await cwLog(`${cur.name}: applying on ${cwSite(cur.platform)}.`);
+        return;
+      }
+      if (["otp", "ran_out", "no_hires"].includes(event)) {
+        await cwSet({ current: { ...cur, flag: { event, detail: String(message.detail || "") } } });
+        setTimeout(() => void cwTick(), event === "otp" ? 60000 : 2000);
+      }
+    })();
+    // The OTP notification itself is answered by the main listener.
+    if (type === "CP_CAMPAIGN_EVENT") sendResponse({ ok: true });
+    return false;
+  }
+  return false;
 });

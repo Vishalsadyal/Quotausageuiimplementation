@@ -3,6 +3,7 @@ import { requireAdmin } from "src/lib/guards";
 import { ok } from "src/lib/api";
 import { verifyMailConnection } from "src/lib/mail";
 import { queueHealth } from "src/lib/queue";
+import { cacheHealth } from "src/lib/cache";
 
 export async function GET() {
   const authResult = await requireAdmin();
@@ -26,11 +27,12 @@ export async function GET() {
     mailMessage = error instanceof Error ? error.message : "mail health failed";
   }
 
-  const queue = await queueHealth();
+  const [queue, cache] = await Promise.all([queueHealth(), cacheHealth()]);
   return ok("System health", {
     db: { healthy: dbHealthy, message: dbMessage },
     mail: { healthy: mailHealthy, message: mailMessage },
     queue,
+    cache,
     timestamp: new Date().toISOString(),
   });
 }

@@ -218,7 +218,14 @@ const useAuthStore = create<AuthStore>((set, get) => ({
 
   startImpersonation: async (userId: string) => {
     const res = await fetch(`/api/admin/users/${userId}/impersonate`, { method: 'POST', credentials: 'include' });
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    // 401 = the admin login in this browser has ended (the page only remembered it): log in again, then come back.
+    if (res.status === 401) {
+      set({ user: null });
+      writeStoredUser(null);
+      window.location.assign(`/admin/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      throw new Error('Your admin login has ended. Log in again.');
+    }
     if (!res.ok || !data?.success) throw new Error(data?.message || 'Failed to impersonate user');
     const sessionUser = data.data.user as User;
     set({ user: sessionUser });

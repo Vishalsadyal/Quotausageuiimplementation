@@ -1,5 +1,6 @@
 import { ok, handleApiError } from "src/lib/api";
 import { cacheGetOrSet, cacheDel } from "src/lib/cache";
+import { withCacheControl } from "src/lib/http-cache";
 
 const DEFAULT_SELECTORS = {
   version: 1,
@@ -92,7 +93,11 @@ export async function GET() {
     const selectors = await cacheGetOrSet("extension:selectors", 300, async () => {
       return DEFAULT_SELECTORS;
     });
-    return ok("Selectors fetched", selectors);
+    return withCacheControl(ok("Selectors fetched", selectors), {
+      maxAge: 300,
+      sMaxAge: 1800,
+      staleWhileRevalidate: 3600,
+    });
   } catch (error) {
     return handleApiError(error, "Failed to fetch selectors");
   }

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Copy, ExternalLink, KeyRound, Loader2, MessageCircle, Pause, Play } from 'lucide-react';
 import { fmtDate, teamApi, useTeam } from './teamApi';
 import { JobSiteLogins } from './JobSiteLogins';
+import { NaukriProfileCard } from './NaukriProfileCard';
 import { CandidateLoginButton } from './teamExtension';
 import { Avatar, Pager } from './ui';
 import { AppLoader } from '../../components/AppLoader';
@@ -27,6 +28,8 @@ type Candidate = {
   resumeFileName: string | null;
   dailyApplyCap: number | null;
   teamDailyApplyCap: number;
+  /** Free agency plan: the candidate's own 3 applications a day (no Team Pro, limit not editable). */
+  freePlan?: boolean;
   assignedMemberId?: string | null;
   createdAt: string;
   applied: { today: number; week: number; total: number; lastAppliedAt: string | null };
@@ -171,7 +174,7 @@ export default function TeamCandidate() {
   }
   if (!c) return <AppLoader />;
 
-  const cap = c.dailyApplyCap ?? c.teamDailyApplyCap;
+  const cap = c.freePlan ? c.teamDailyApplyCap : c.dailyApplyCap ?? c.teamDailyApplyCap;
   const field = (key: keyof typeof form, label: string, placeholder = '') => (
     <label className="block space-y-1">
       <span className="text-xs font-semibold text-gray-600">{label}</span>
@@ -245,7 +248,11 @@ export default function TeamCandidate() {
               ))}
             </select>
           )}
-          <CandidateLoginButton candidateId={c.id} name={c.name} />
+          <CandidateLoginButton
+            candidateId={c.id}
+            name={c.name}
+            notReady={[!c.hasResume && 'CV', !c.targetRoles && 'Target roles', !c.consent && 'Consent'].filter(Boolean) as string[]}
+          />
           <button
             onClick={() => setConfirmLogin(true)}
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
@@ -336,7 +343,14 @@ export default function TeamCandidate() {
             {field('targetRoles', 'Target roles', 'Sales Executive, Business Development')}
             {field('city', 'City')}
             {field('experienceYears', 'Years of experience')}
-            {field('dailyApplyCap', `Daily limit (empty = team default ${c.teamDailyApplyCap})`)}
+            {c.freePlan ? (
+              <div className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                <span className="font-semibold text-gray-800">Daily limit: 3 applications.</span> On the free agency plan each candidate uses their own 3 free applications a day.{' '}
+                <Link to="/team/settings#plan" className="font-semibold text-emerald-700 hover:underline">Upgrade for unlimited</Link>
+              </div>
+            ) : (
+              field('dailyApplyCap', `Daily limit (empty = team default ${c.teamDailyApplyCap})`)
+            )}
           </div>
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-gray-600">Note (only your team sees this)</span>
@@ -361,7 +375,7 @@ export default function TeamCandidate() {
           <h2 className="font-bold text-gray-900">Ready to apply?</h2>
           <ul className="space-y-2 text-sm">
             <li className={c.hasResume ? 'text-emerald-800' : 'text-amber-800'}>
-              {c.hasResume ? '✓' : '•'} CV {c.hasResume ? `uploaded (${c.resumeFileName})` : 'missing: the candidate can upload it after logging in'}
+              {c.hasResume ? '✓' : '•'} CV {c.hasResume ? `uploaded (${c.resumeFileName})` : 'missing: upload it on the Candidates page'}
             </li>
             <li className={c.targetRoles ? 'text-emerald-800' : 'text-amber-800'}>
               {c.targetRoles ? '✓' : '•'} Target roles {c.targetRoles ? 'set' : 'missing'}
@@ -385,6 +399,7 @@ export default function TeamCandidate() {
       </div>
 
       <JobSiteLogins candidateId={c.id} candidateName={c.name} />
+      <NaukriProfileCard candidateId={c.id} hasResume={c.hasResume} />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

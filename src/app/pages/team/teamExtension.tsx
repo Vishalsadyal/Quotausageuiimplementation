@@ -107,7 +107,7 @@ async function runSharedCheck() {
   return sharedChecking;
 }
 const onSharedFocus = () => void runSharedCheck();
-function useSharedExtensionStatus() {
+export function useSharedExtensionStatus() {
   const [, force] = useState(0);
   useEffect(() => {
     const l = () => force((n) => n + 1);
@@ -151,7 +151,7 @@ export function AllowPrivateDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Portal>
-    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 backdrop-blur-sm p-4" onClick={onClose}>
       <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="relative shrink-0 bg-gradient-to-br from-[#0F2A22] to-[#0E6B57] px-5 py-4 text-white">
           <button onClick={onClose} className="absolute right-3 top-3 rounded p-1 text-white/70 hover:text-white" aria-label="Close">
@@ -246,6 +246,19 @@ export function ExtensionChip() {
   const [ask, setAsk] = useState(false);
   if (status.state === 'checking') return null;
   const good = status.state === 'ready' && status.incognitoAllowed && status.upToDate;
+  // Connected and ready: just the extension icon with a green tick. The full chip only appears when something needs fixing.
+  if (good && status.state === 'ready') {
+    return (
+      <span
+        title={`AutoApply CV extension ${status.version} connected`}
+        aria-label="Extension connected"
+        className="relative hidden h-8 w-8 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 md:inline-flex"
+      >
+        <Puzzle className="h-4 w-4" />
+        <CheckCircle2 className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-white text-emerald-600" />
+      </span>
+    );
+  }
   const text =
     status.state === 'stale'
       ? 'Extension updated: reload page'
@@ -272,6 +285,71 @@ export function ExtensionChip() {
       </button>
       {ask && <AllowPrivateDialog onClose={() => setAsk(false)} />}
     </>
+  );
+}
+
+/** What stops campaigns from running in this Chrome (null = all good, 'checking' = not known yet). */
+export function extensionProblem(status: ExtensionStatus): null | 'checking' | 'missing' | 'stale' | 'old' | 'private' {
+  if (status.state === 'checking') return 'checking';
+  if (status.state === 'missing') return 'missing';
+  if (status.state === 'stale') return 'stale';
+  if (!status.upToDate) return 'old';
+  if (!status.incognitoAllowed) return 'private';
+  return null;
+}
+
+/** One row for checklists: extension found, up to date, private windows allowed; with the fix for each case. */
+export function ExtensionCheckRow() {
+  const { status, recheck } = useSharedExtensionStatus();
+  const [ask, setAsk] = useState(false);
+  const problem = extensionProblem(status);
+  const text =
+    problem === 'checking'
+      ? 'Checking the AutoApply CV extension…'
+      : problem === 'missing'
+        ? 'The AutoApply CV extension is not installed in this Chrome.'
+        : problem === 'stale'
+          ? 'The extension was updated: reload this page.'
+          : problem === 'old'
+            ? `Extension ${status.state === 'ready' ? status.version : ''} is too old: update it to ${NEEDED_VERSION} or newer.`
+            : problem === 'private'
+              ? 'Private windows are off for the extension, so it cannot open candidates.'
+              : `Extension ${status.state === 'ready' ? status.version : ''} connected, private windows allowed.`;
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-2 rounded-xl px-3 py-2.5 text-sm ${
+        problem === null ? 'bg-emerald-50 text-emerald-900' : problem === 'checking' ? 'bg-gray-50 text-gray-600' : 'bg-amber-50 text-amber-900'
+      }`}
+    >
+      {problem === null ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : problem === 'checking' ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Puzzle className="h-4 w-4 shrink-0" />}
+      <span className="min-w-0 flex-1">{text}</span>
+      {problem === 'missing' && (
+        <>
+          <a href={CHROME_STORE_URL} target="_blank" rel="noreferrer" className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700">
+            Install
+          </a>
+          <button type="button" onClick={() => void recheck()} className="rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-semibold hover:bg-amber-100">
+            Check again
+          </button>
+        </>
+      )}
+      {problem === 'old' && (
+        <a href={CHROME_STORE_URL} target="_blank" rel="noreferrer" className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700">
+          Update
+        </a>
+      )}
+      {problem === 'stale' && (
+        <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700">
+          Reload page
+        </button>
+      )}
+      {problem === 'private' && (
+        <button type="button" onClick={() => setAsk(true)} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700">
+          Fix
+        </button>
+      )}
+      {ask && <AllowPrivateDialog onClose={() => setAsk(false)} />}
+    </div>
   );
 }
 
@@ -425,7 +503,8 @@ function lastTarget(): LoginTarget {
 }
 
 /** Login button: opens the candidate's account in a private window (or shows a link to paste in one). */
-export function CandidateLoginButton({ candidateId, name, compact = false }: { candidateId: string; name: string; compact?: boolean }) {
+/** notReady: setup steps still open (CV, onboarding, consent). Login stays off until they are all done. */
+export function CandidateLoginButton({ candidateId, name, compact = false, notReady = [] }: { candidateId: string; name: string; compact?: boolean; notReady?: string[] }) {
   const [busy, setBusy] = useState(false);
   const [fallback, setFallback] = useState<{ url: string; reason: string } | null>(null);
   const [askPrivate, setAskPrivate] = useState(false);
@@ -557,18 +636,20 @@ export function CandidateLoginButton({ candidateId, name, compact = false }: { c
     <>
       <button
         onClick={toggleMenu}
-        disabled={busy}
+        disabled={busy || notReady.length > 0}
         aria-haspopup="menu"
         aria-expanded={Boolean(menu)}
         title={
-          priv.open && priv.name
+          notReady.length
+            ? `Finish ${name}'s setup first: ${notReady.join(', ')}`
+            : priv.open && priv.name
             ? `Log in as ${name} in the private window (it is logged in as ${priv.name} now; that switches to ${name})`
             : `Log in as ${name} in a private window`
         }
         className={
           compact
-            ? 'inline-flex items-center gap-1 rounded-md border border-emerald-700/30 bg-white px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50'
-            : 'inline-flex items-center gap-2 rounded-lg border border-emerald-700/30 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50'
+            ? 'inline-flex items-center gap-1 rounded-md border border-emerald-700/30 bg-white px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400 disabled:hover:bg-white'
+            : 'inline-flex items-center gap-2 rounded-lg border border-emerald-700/30 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400 disabled:hover:bg-white'
         }
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogIn className="h-3.5 w-3.5" />} Login
@@ -674,7 +755,7 @@ export function CandidateLoginButton({ candidateId, name, compact = false }: { c
       )}
       {fallback && (
         <Portal>
-        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={(e) => { e.stopPropagation(); setFallback(null); }}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 backdrop-blur-sm p-4" onClick={(e) => { e.stopPropagation(); setFallback(null); }}>
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-lg font-bold text-gray-900">Open {name} in a private window</h2>
@@ -723,5 +804,113 @@ export function CandidateLoginButton({ candidateId, name, compact = false }: { c
         />
       )}
     </>
+  );
+}
+
+// ── Campaign automatic mode: this Chrome profile's worker, started from the campaign page ─────────────────────
+type WorkerState = {
+  enabled?: boolean;
+  status?: string;
+  message?: string;
+  updatedAt?: number;
+  current?: { name: string; platform: string; submitted?: number; target: number } | null;
+};
+
+/**
+ * "Run in this Chrome": starts / stops the extension's campaign worker in this Chrome profile and shows what it
+ * is doing (polled every 5 s). An older extension without campaign mode doesn't answer: then it says to reload it.
+ */
+export function CampaignWorkerCard() {
+  const { status } = useSharedExtensionStatus();
+  const problem = extensionProblem(status);
+  const [worker, setWorker] = useState<WorkerState | null>(null);
+  const [noSupport, setNoSupport] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const ask = useCallback(async (action: 'status' | 'start' | 'stop' | 'skip') => {
+    const res = await askExtension<{ worker?: WorkerState }>('CP_WEB_CAMPAIGN_WORKER', { action }, action === 'status' ? 2500 : 8000);
+    if (!res) {
+      setNoSupport(true);
+      return null;
+    }
+    setNoSupport(false);
+    setWorker(res.worker || {});
+    return res.worker || {};
+  }, []);
+
+  useEffect(() => {
+    if (problem) return;
+    void ask('status');
+    const t = window.setInterval(() => void ask('status'), 5000);
+    return () => window.clearInterval(t);
+  }, [ask, problem]);
+
+  const toggle = async (action: 'start' | 'stop') => {
+    setBusy(true);
+    const w = await ask(action);
+    setBusy(false);
+    if (!w) toast.error('The extension did not answer. Reload it on chrome://extensions, then reload this page.');
+    else if (action === 'start') toast.success('Worker started in this Chrome. It opens the first candidate in a private window.');
+  };
+
+  if (problem && problem !== 'checking') return <ExtensionCheckRow />;
+  if (problem === 'checking') return null;
+
+  const on = Boolean(worker?.enabled);
+  const cur = on ? worker?.current : null;
+  const tone = !on ? 'border-gray-200 bg-white' : worker?.status === 'error' || worker?.status === 'blocked' ? 'border-rose-200 bg-rose-50/60' : 'border-emerald-200 bg-emerald-50/60';
+  return (
+    <div className={`rounded-2xl border p-4 ${tone}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${on ? (cur ? 'animate-pulse bg-emerald-500' : 'bg-sky-500') : 'bg-gray-300'}`} />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold text-gray-900">
+            Worker in this Chrome: {on ? (cur ? 'applying' : worker?.status === 'idle' ? 'waiting' : worker?.status === 'error' || worker?.status === 'blocked' ? 'needs attention' : 'starting') : 'off'}
+          </div>
+          <div className="truncate text-xs text-gray-600">
+            {noSupport
+              ? 'This extension has no campaign mode yet: reload it on chrome://extensions (or update it), then reload this page.'
+              : on
+                ? `${worker?.message || 'Looking for a candidate…'}${worker?.updatedAt ? ` · checked ${Math.max(0, Math.round((Date.now() - worker.updatedAt) / 1000))}s ago` : ''}`
+                : 'Start it to open candidates here one by one: private window, Naukri login, apply until the target.'}
+          </div>
+        </div>
+        {!noSupport && (
+          <div className="flex items-center gap-2">
+            {cur && (
+              <button type="button" onClick={() => void ask('skip')} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                Skip candidate
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void toggle(on ? 'stop' : 'start')}
+              disabled={busy}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-60 ${
+                on ? 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50' : 'bg-emerald-700 text-white hover:bg-emerald-800'
+              }`}
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {on ? 'Stop worker' : 'Start worker in this Chrome'}
+            </button>
+          </div>
+        )}
+      </div>
+      {cur && (
+        <div className="mt-3 rounded-xl bg-white px-3 py-2 ring-1 ring-emerald-100">
+          <div className="flex justify-between text-xs font-semibold text-gray-800">
+            <span>
+              {cur.name} · {cur.platform === 'naukri' ? 'Naukri' : cur.platform}
+            </span>
+            <span className="tabular-nums text-emerald-800">
+              {cur.submitted || 0}/{cur.target}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, Math.round(((cur.submitted || 0) / Math.max(1, cur.target)) * 100))}%` }} />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -33,6 +33,10 @@ type AdminUser = {
   applications?: { submitted: number; skipped: number; failed: number };
   /** Candidate in an agency team (their Pro can come from that team). */
   candidateOfTeam?: { id: string; name: string; free: boolean; status: string } | null;
+  /** Created by an agency team, then removed from it (account kept). */
+  removedFromTeam?: { id: string; name: string } | null;
+  /** Timed plan already over: shown as Free (Pro ended). */
+  planEnded?: boolean;
 };
 
 type UsersSummary = { total: number; onlineNow: number; activeToday: number; onboardingDone: number; onboardingInProgress: number };
@@ -153,6 +157,9 @@ export default function Users() {
   const [search, setSearch] = useState("");
   const [activity, setActivity] = useState("");
   const [onboarding, setOnboarding] = useState("");
+  // Tabs: people who signed up themselves vs accounts added by an agency team (candidates and staff).
+  const [source, setSource] = useState<"users" | "team">("users");
+  const [tabCounts, setTabCounts] = useState<{ users: number; team: number } | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalMatching, setTotalMatching] = useState(0);
@@ -204,11 +211,13 @@ export default function Users() {
       if (search.trim()) params.set("search", search.trim());
       if (activity) params.set("activity", activity);
       if (onboarding) params.set("onboarding", onboarding);
+      if (source === "team") params.set("source", "team");
       const res = await fetch(`/api/admin/users?${params.toString()}`, { credentials: "include" });
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || "Failed to fetch users");
       setUsers(data?.data?.users || []);
       setSummary(data?.data?.summary || null);
+      setTabCounts(data?.data?.tabs || null);
       setTotalPages(Math.max(1, data?.data?.pagination?.totalPages || 1));
       setTotalMatching(data?.data?.pagination?.total || 0);
       void loadTeams();
@@ -239,7 +248,7 @@ export default function Users() {
   useEffect(() => {
     void loadUsers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, activity, onboarding]);
+  }, [page, activity, onboarding, source]);
 
   const openSessions = async (user: AdminUser) => {
     setSessionsUser(user);
@@ -484,6 +493,34 @@ export default function Users() {
         </div>
       </div>
 
+      <div role="tablist" aria-label="Which users" className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+        {(
+          [
+            { key: "users", label: "Users", hint: "Signed up themselves" },
+            { key: "team", label: "Added by agencies", hint: "Team candidates and agency staff" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={source === t.key}
+            title={t.hint}
+            onClick={() => {
+              setSource(t.key);
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              source === t.key ? (t.key === "team" ? "bg-emerald-700 text-white shadow" : "bg-indigo-600 text-white shadow") : "text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            {t.label}
+            {tabCounts ? (
+              <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${source === t.key ? "bg-white/20" : "bg-gray-100 text-gray-600"}`}>{tabCounts[t.key]}</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm md:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -641,9 +678,27 @@ export default function Users() {
                       })()}
                     </td>
                     <td className="px-4 py-4">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold uppercase ${planBadgeClass[u.plan]}`}>
-                        {u.plan}
-                      </span>
+                      {u.planEnded ? (
+                        <span
+                          title={`Their ${u.plan} plan has ended. It switches to Free the next time they log in.`}
+                          className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${planBadgeClass.free}`}
+                        >
+                          FREE <span className="ml-1 font-medium normal-case text-gray-500">({u.plan === 'pro' ? 'Pro' : u.plan === 'connect' ? 'Pro Connect' : u.plan === 'coach' ? 'Coach' : u.plan} ended)</span>
+                        </span>
+                      ) : (
+                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold uppercase ${planBadgeClass[u.plan]}`}>
+                          {u.plan}
+                        </span>
+                      )}
+                      {u.removedFromTeam ? (
+                        <a
+                          href={`/admin/teams/${u.removedFromTeam.id}`}
+                          title="Added by this agency, then removed from its team (the account was kept)"
+                          className="mt-1 block max-w-[160px] truncate text-[11px] font-semibold text-rose-700 hover:underline"
+                        >
+                          Removed from {u.removedFromTeam.name}
+                        </a>
+                      ) : null}
                       {u.candidateOfTeam ? (
                         <a
                           href={`/admin/teams/${u.candidateOfTeam.id}`}

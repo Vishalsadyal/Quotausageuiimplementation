@@ -10,6 +10,8 @@ export type TeamCandidateRow = {
   targetRoles: string;
   /** Finished their own onboarding (roles, city, experience, answers). */
   onboarded: boolean;
+  /** When the extension last filled their Naukri profile (null = not yet). */
+  naukriOptimizedAt?: string | null;
   city: string;
   experienceYears: string;
   status: 'active' | 'paused';
@@ -70,13 +72,33 @@ export class ApiError extends Error {
   }
 }
 
+// The login session (access cookie) runs out after a while. On a 401 the session is renewed once and the request
+// is sent again. One renewal at a time for every caller: the refresh token rotates, so two parallel renewals (e.g.
+// 4 CV uploads hitting 401 together) would make the second one fail and log the user out.
+let refreshing: Promise<boolean> | null = null;
+function renewSession() {
+  if (!refreshing) {
+    refreshing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+      .then((r) => r.ok)
+      .catch(() => false)
+      .finally(() => {
+        // Let requests that started just before the renewal reuse it, then allow a new one later.
+        window.setTimeout(() => (refreshing = null), 5000);
+      });
+  }
+  return refreshing;
+}
+
 export async function teamApi<T>(url: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData;
-  const res = await fetch(url, {
-    credentials: 'include',
-    ...(isForm ? {} : { headers: { 'Content-Type': 'application/json' } }),
-    ...init,
-  });
+  const send = () =>
+    fetch(url, {
+      credentials: 'include',
+      ...(isForm ? {} : { headers: { 'Content-Type': 'application/json' } }),
+      ...init,
+    });
+  let res = await send();
+  if (res.status === 401 && !url.startsWith('/api/auth/') && (await renewSession())) res = await send();
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.success) throw new ApiError(body?.message || 'Request failed', res.status, body?.errorCode);
   return body.data as T;
@@ -96,5 +118,8 @@ export const fmtRelative = (iso: string | null | undefined) => {
   return days === 1 ? 'Yesterday' : `${days} days ago`;
 };
 
+/** Setup steps still open, by name (Login waits for all of them). */
+export const setupMissing = (c: Pick<TeamCandidateRow, 'hasResume' | 'onboarded' | 'consent'>) =>
+  [!c.hasResume && 'CV', !c.onboarded && 'Onboarding', !c.consent && 'Consent'].filter(Boolean) as string[];
 export const needsSetup = (c: Pick<TeamCandidateRow, 'hasResume' | 'onboarded' | 'consent'>) =>
   !c.hasResume || !c.onboarded || !c.consent;

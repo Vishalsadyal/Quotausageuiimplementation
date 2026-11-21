@@ -112,11 +112,16 @@ const TeamOverview = lazy(() => import('./pages/team/TeamOverview'));
 const TeamCandidates = lazy(() => import('./pages/team/TeamCandidates'));
 const TeamCandidate = lazy(() => import('./pages/team/TeamCandidate'));
 const TeamAdd = lazy(() => import('./pages/team/TeamAdd'));
+const TeamCvs = lazy(() => import('./pages/team/TeamCvs'));
 const TeamPlanner = lazy(() => import('./pages/team/TeamPlanner'));
 const TeamSettings = lazy(() => import('./pages/team/TeamSettings'));
 const TeamMembers = lazy(() => import('./pages/team/TeamMembers'));
+const TeamCampaigns = lazy(() => import('./pages/team/TeamCampaigns'));
+const TeamCampaignNew = lazy(() => import('./pages/team/TeamCampaignNew'));
+const TeamCampaign = lazy(() => import('./pages/team/TeamCampaign'));
 const TeamJoin = lazy(() => import('./pages/TeamJoin'));
 const TeamCandidateJoin = lazy(() => import('./pages/TeamCandidateJoin'));
+const TeamLeave = lazy(() => import('./pages/TeamLeave'));
 
 // SEO (lightweight - keep eager)
 const SeoManager = lazy(() => import('./components/SeoManager').then(m => ({ default: m.SeoManager })));
@@ -226,6 +231,7 @@ const routes = createRoutesFromElements(
     <Route path="/agency-signup" element={<Suspense fallback={<PageLoader />}><AgencySignup /></Suspense>} />
     <Route path="/team/join" element={<Suspense fallback={<PageLoader />}><TeamJoin /></Suspense>} />
     <Route path="/team/candidate-join" element={<Suspense fallback={<PageLoader />}><TeamCandidateJoin /></Suspense>} />
+    <Route path="/team/leave" element={<Suspense fallback={<PageLoader />}><TeamLeave /></Suspense>} />
 
     {/* Dashboard */}
     <Route
@@ -315,8 +321,12 @@ const routes = createRoutesFromElements(
       <Route path="candidates" element={<Suspense fallback={<PageLoader />}><TeamCandidates /></Suspense>} />
       <Route path="candidates/:id" element={<Suspense fallback={<PageLoader />}><TeamCandidate /></Suspense>} />
       <Route path="add" element={<TeamAdd />} />
+      <Route path="cvs" element={<Suspense fallback={<PageLoader />}><TeamCvs /></Suspense>} />
       <Route path="planner" element={<Navigate to="/team/settings#planner" replace />} />
       <Route path="members" element={<Suspense fallback={<PageLoader />}><TeamMembers /></Suspense>} />
+      <Route path="campaigns" element={<Suspense fallback={<PageLoader />}><TeamCampaigns /></Suspense>} />
+      <Route path="campaigns/new" element={<Suspense fallback={<PageLoader />}><TeamCampaignNew /></Suspense>} />
+      <Route path="campaigns/:id" element={<Suspense fallback={<PageLoader />}><TeamCampaign /></Suspense>} />
       <Route path="settings" element={<Suspense fallback={<PageLoader />}><TeamSettings /></Suspense>} />
       <Route path="tickets" element={<Suspense fallback={<PageLoader />}><Tickets /></Suspense>} />
     </Route>

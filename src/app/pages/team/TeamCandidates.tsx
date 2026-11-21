@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CV_ACCEPT } from './cvBulk';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { createPortal } from 'react-dom';
-import { Loader2, Pause, Play, Search, ShieldCheck, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
+import { FileSpreadsheet, FileText, FileUp, Loader2, Pause, Play, Search, ShieldCheck, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { ReportButton } from './ReportButton';
 import { CandidateTable } from './CandidateTable';
@@ -53,6 +54,66 @@ export default function TeamCandidates() {
       setRemoveBusy(false);
     }
   };
+  // CVs: one row's "Upload CV", or many CVs at once matched to candidates by the email / phone in them.
+  // Each CV fills the profile and finishes the candidate's onboarding (server: src/lib/team-resume.ts).
+  const singleCvRef = useRef<HTMLInputElement>(null);
+  const bulkCvRef = useRef<HTMLInputElement>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
+  const [cvFor, setCvFor] = useState<TeamCandidateRow | null>(null);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [bulkCv, setBulkCv] = useState<{ done: number; total: number; results: Array<{ file: string; ok: boolean; text: string }> } | null>(null);
+  const postCv = async (url: string, file: File) => {
+    const fd = new FormData();
+    fd.append('resume', file);
+    fd.append('finishOnboarding', 'true');
+    return teamApi<{ matched?: boolean; name?: string; onboarded: boolean; missing?: string[]; emails?: string[]; phones?: string[] }>(url, { method: 'POST', body: fd });
+  };
+  const uploadOne = async (file: File) => {
+    const row = cvFor;
+    if (!row) return;
+    setUploadingId(row.id);
+    try {
+      const r = await postCv(`/api/team/candidates/${row.id}/resume`, file);
+      toast.success(r.onboarded ? `${row.name}: CV saved and onboarding done` : `${row.name}: CV saved${r.missing?.length ? ` (still missing ${r.missing.join(', ')})` : ''}`);
+      await reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not read this CV');
+    } finally {
+      setUploadingId(null);
+      setCvFor(null);
+    }
+  };
+  const uploadMany = async (files: File[]) => {
+    // A spreadsheet here means "add these people": hand it to Add candidates (column matching, rows to check).
+    const sheet = files.find((f) => /\.csv$/i.test(f.name));
+    if (sheet) {
+      try {
+        sessionStorage.setItem('cpPendingCsv', JSON.stringify({ name: sheet.name, text: await sheet.text() }));
+      } catch {
+        toast.error('This file is too big to pass on. Open Add candidates and import it there.');
+        return;
+      }
+      navigate('/team/add');
+      return;
+    }
+    files = files.filter((f) => /\.(pdf|docx)$/i.test(f.name));
+    if (!files.length) return toast.error('Pick CVs (PDF or DOCX) or a CSV spreadsheet');
+    setBulkCv({ done: 0, total: files.length, results: [] });
+    for (const file of files) {
+      let res: { file: string; ok: boolean; text: string };
+      try {
+        const r = await postCv('/api/team/candidates/resume-match', file);
+        res = r.matched
+          ? { file: file.name, ok: true, text: `${r.name}${r.onboarded ? ': onboarding done' : r.missing?.length ? `: missing ${r.missing.join(', ')}` : ''}` }
+          : { file: file.name, ok: false, text: `No candidate with ${[...(r.emails || []), ...(r.phones || [])].slice(0, 2).join(' / ') || 'the email or phone in this CV'}` };
+      } catch (e) {
+        res = { file: file.name, ok: false, text: e instanceof Error ? e.message : 'Could not read this CV' };
+      }
+      setBulkCv((b) => (b ? { ...b, done: b.done + 1, results: [...b.results, res] } : b));
+    }
+    await reload();
+  };
+
   // Bulk pause / resume / consent for the ticked rows.
   const [bulkBusy, setBulkBusy] = useState<string | null>(null);
   const bulk = async (action: 'pause' | 'resume' | 'consent') => {
@@ -144,6 +205,43 @@ export default function TeamCandidates() {
         <h1 className="text-2xl font-extrabold text-gray-900">Candidates</h1>
         <div className="flex flex-wrap items-center gap-2">
         <ReportButton memberId={member} />
+        <button
+          onClick={() => navigate('/team/cvs')}
+          title="Upload a folder of CVs: each is matched to its candidate and attached (runs in the background)"
+          className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 shadow-sm hover:bg-gray-50"
+        >
+          <FileText className="h-4 w-4" /> Upload CVs
+        </button>
+        <button
+          onClick={() => csvRef.current?.click()}
+          title="Add many candidates from a spreadsheet (you match the columns next)"
+          className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 shadow-sm hover:bg-gray-50"
+        >
+          <FileSpreadsheet className="h-4 w-4" /> Import CSV
+        </button>
+        <input
+          ref={csvRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files || []);
+            e.target.value = '';
+            void uploadMany(files);
+          }}
+        />
+        <input
+          ref={singleCvRef}
+          type="file"
+          accept={CV_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void uploadOne(f);
+            else setCvFor(null);
+          }}
+        />
         <Link
           to="/team/add"
           className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
@@ -261,9 +359,36 @@ export default function TeamCandidates() {
           </button>
         </div>
       )}
+      {bulkCv && (
+        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-bold text-gray-900">
+              {bulkCv.done < bulkCv.total ? `Reading CVs: ${bulkCv.done} of ${bulkCv.total}` : `CVs done: ${bulkCv.results.filter((r) => r.ok).length} matched, ${bulkCv.results.filter((r) => !r.ok).length} not matched`}
+            </div>
+            {bulkCv.done >= bulkCv.total && (
+              <button onClick={() => setBulkCv(null)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.round((bulkCv.done / Math.max(1, bulkCv.total)) * 100)}%` }} />
+          </div>
+          <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto text-xs">
+            {bulkCv.results.map((r, i) => (
+              <li key={i} className={`flex items-start gap-2 rounded-lg px-2 py-1 ${r.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+                <span className="w-44 shrink-0 truncate font-semibold" title={r.file}>
+                  {r.file}
+                </span>
+                <span>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {removing &&
         createPortal(
-          <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => !removeBusy && setRemoving(null)}>
+          <div className="dashboard-compact fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={() => !removeBusy && setRemoving(null)}>
             <div role="dialog" aria-modal="true" aria-label="Remove from team" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-start gap-3">
                 <div className="rounded-xl bg-rose-50 p-2 text-rose-700">
@@ -305,6 +430,11 @@ export default function TeamCandidates() {
         emptyText={q || filter !== 'all' || member ? 'No candidates match.' : 'No candidates yet.'}
         showAssigned={canAssign && staff.length > 0}
         onRemove={canAssign ? (row) => setRemoving([row]) : undefined}
+        uploadingId={uploadingId}
+        onUploadCv={(row) => {
+          setCvFor(row);
+          singleCvRef.current?.click();
+        }}
         selection={
           canAssign
             ? {

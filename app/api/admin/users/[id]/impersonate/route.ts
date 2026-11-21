@@ -4,6 +4,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { writeAuditLog } from "src/lib/audit";
 import {
   createSessionAndTokens,
+  clearImpersonatorCookie,
   readImpersonatorCookie,
   revokeSessionById,
   setAuthCookies,
@@ -24,9 +25,9 @@ export async function POST(_req: Request, context: RouteParams) {
     const { id } = await context.params;
     if (!id) return fail("User id is required", 400, "VALIDATION_ERROR");
     if (id === admin.id) return fail("You cannot impersonate yourself", 400, "SELF_IMPERSONATE_FORBIDDEN");
-    if (await readImpersonatorCookie()) {
-      return fail("Already impersonating a user. Return to admin first.", 409, "ALREADY_IMPERSONATING");
-    }
+    // This request is signed in as the admin, so an impersonation marker still here is left over from an earlier
+    // "view as user" that ended without "Return to admin" (e.g. logging in again). Clear it instead of blocking.
+    if (await readImpersonatorCookie()) await clearImpersonatorCookie();
 
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) return fail("User not found", 404, "USER_NOT_FOUND");

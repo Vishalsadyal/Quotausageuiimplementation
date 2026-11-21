@@ -546,7 +546,7 @@ let naukriQuota = naukriRead(sessionStorage, NAUKRI_QUOTA_KEY, null);
 function setNaukriQuota(data, setAt = Date.now()) {
   if (!data) return;
   const lastApplied = Number(loadNaukriRun()?.lastAppliedAt || 0);
-  if (lastApplied && naukriQuota && !data.unlimited && Number(data.spendable) > Number(naukriQuota.spendable)) {
+  if (lastApplied && naukriQuota && !data.unlimited && data.plan !== "pro" && data.plan !== "connect" && Number(data.spendable) < 1000000 && Number(data.spendable) > Number(naukriQuota.spendable)) {
     const freshFromPortal = Number(setAt) > lastApplied && !data._extEstimatedAt;
     if (!freshFromPortal) return;
   }
@@ -588,7 +588,7 @@ async function naukriHasHires() {
   });
   if (!cached?.portalQuota?.data || cached.portalQuota.stale) await Promise.race([refresh, naukriSleep(6000)]);
   const q = naukriQuota;
-  if (!q || q.unlimited) return true;
+  if (!q || q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return true;
   const spendable = Number(q.spendable);
   return !Number.isFinite(spendable) || spendable > 0;
 }
@@ -597,7 +597,7 @@ async function naukriHasHires() {
 function naukriHiresLabel() {
   const q = naukriQuota;
   if (!q) return "checking Hires…";
-  if (q.unlimited) return "Unlimited (Pro)";
+  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
   const free = Number(q.freeRemaining);
   const hires = Number(q.hireBalance);
   if (Number.isFinite(free) && Number.isFinite(hires)) {
@@ -616,6 +616,7 @@ function naukriHiresLabel() {
 let naukriQuotaReadAt = 0;
 let naukriQuotaRefreshAt = 0;
 function pollNaukriQuota() {
+  if (document.hidden && loadNaukriRun()?.status !== "running") return;
   const now = Date.now();
   const justApplied = now - Number(loadNaukriRun()?.lastAppliedAt || 0) < 30000;
   if (now - naukriQuotaReadAt < (justApplied ? 2000 : 10000)) return;
@@ -816,6 +817,7 @@ async function startNaukriRun() {
   if (!isNaukriJobsListPage()) return;
   if (!(await naukriHasHires())) {
     addNaukriFeed(ICONS.alert, NAUKRI_OUT_OF_HIRES_HTML);
+    naukriCampaignEvent("no_hires", "No applies left today");
     return;
   }
   const settings = await loadNaukriUserSettings();
@@ -965,6 +967,7 @@ function finishNaukriRun() {
     ICONS.check,
     `Run finished: <strong>${count("applied")}</strong> applied, ${count("skipped")} skipped, ${count("failed")} failed. Every job title from your dashboard was searched.`
   );
+  naukriCampaignEvent("ran_out", `Searched every job title: ${count("applied")} applied`);
 }
 
 function recordNaukriResult(run, job, outcome, detail) {
@@ -2122,18 +2125,23 @@ function unmountNaukriPanel() {
 }
 
 // ------------------------------------------------------------------ init
-// Naukri is a single-page app: keep the sidebar in step with the URL, and drive the run every second.
+// Naukri is a single-page app: keep the sidebar in step with the URL, and drive the run adaptively.
 (() => {
   let lastUrl = "";
   // Re-reading every card each second is wasted work while nothing changes: track page changes instead.
   let pageChanged = true;
   let lastPageRead = 0;
+  let syncTimer = null;
   new MutationObserver((records) => {
+    if (document.hidden) return;
     if (records.some((r) => !(r.target?.nodeType === 1 && r.target.closest?.(`#${PANEL_ID}, .cp-naukri-flag, .cp-naukri-spot`)))) pageChanged = true;
   }).observe(document.documentElement, { childList: true, subtree: true });
+
   const sync = () => {
     const run = loadNaukriRun();
     const runActive = run?.status === "running" || run?.status === "paused";
+    if (document.hidden && !runActive) return;
+
     // The sidebar shows on list pages, and on job / confirmation pages while a run is working on them.
     const wantPanel = isNaukriJobsListPage() || ((isNaukriJobPage() || isNaukriApplyConfirmationPage()) && runActive);
     if (location.href !== lastUrl) {
@@ -2157,13 +2165,32 @@ function unmountNaukriPanel() {
     keepNaukriOverlaysVisible();
     void naukriRunTick();
   };
+
+  const scheduleSync = (delayMs = 1000) => {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      sync();
+      const run = loadNaukriRun();
+      const runActive = run?.status === "running" || run?.status === "paused";
+      const nextDelay = document.hidden ? (runActive ? 2000 : 15000) : (runActive ? 1000 : 4000);
+      scheduleSync(nextDelay);
+    }, delayMs);
+  };
   sync();
-  setInterval(sync, 1000);
+  scheduleSync(1000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      pageChanged = true;
+      scheduleSync(0);
+    }
+  });
 
   // Stuck watchdog (like the LinkedIn module's no-progress recovery): nothing logged for minutes while
   // online means a step hung. Job page: record it for a manual check and go back; results: reload.
   let recovering = false;
   setInterval(() => {
+    if (document.hidden) return;
     const run = loadNaukriRun();
     if (recovering || !run || run.status !== "running" || navigator.onLine === false) return;
     const idleMs = Date.now() - Number(run.progressAt || Date.now());
@@ -2182,4 +2209,91 @@ function unmountNaukriPanel() {
       naukriGoTo(run.returnUrl);
     }
   }, 15000);
+})();
+
+// ------------------------------------------------------------------ campaign automatic mode
+// In the private window a campaign worker opened (background "Campaign worker"), this page starts the run by
+// itself: results page -> Start; any other Naukri page after the login -> the candidate's search page. The worker
+// stops it when the server says the target is met. Login pages are left to the auto login script.
+function naukriCampaignEvent(event, detail) {
+  void naukriMessage({ type: "CP_CAMPAIGN_EVENT", event, detail: String(detail || "").slice(0, 200) }, 3000);
+}
+
+(() => {
+  let role = null;
+  let lastNav = 0;
+  let campaignTimer = null;
+  // On a login form now: the login page, or a VISIBLE password field (Naukri keeps the drawer's form in the page
+  // even while it is closed, so a hidden one doesn't count).
+  const visiblePassword = () => [...document.querySelectorAll('input[type="password"]')].some((el) => el.offsetParent !== null && el.getBoundingClientRect().width > 0);
+  const loginPage = () => /\/(nlogin|login)/i.test(location.pathname) || visiblePassword();
+  // What the worker is doing, shown in the Naukri panel's status and the side panel's Campaign mode card.
+  let lastStep = "";
+  const step = (text) => {
+    setNaukriStatus(text);
+    if (text === lastStep) return;
+    lastStep = text;
+    naukriCampaignEvent("step", text);
+  };
+  // Logged out on a normal Naukri page: the header shows "Login" and "Register" (jobseeker) buttons.
+  const loggedOut = () => {
+    if (document.querySelector("#login_Layer, a[title='Jobseeker Login']")) return true;
+    const labels = [...document.querySelectorAll("header a, header button, .nI-gNb-header a, .nI-gNb-header button")]
+      .filter((el) => el.offsetParent !== null)
+      .map((el) => (el.textContent || "").trim().toLowerCase());
+    return labels.includes("login") && labels.includes("register");
+  };
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type !== "CP_CAMPAIGN_STOP") return;
+    stopNaukriRun(message.reason || "Campaign: this candidate's target is reached.");
+    sendResponse({ ok: true });
+  });
+
+  async function check() {
+    if (!role) {
+      const r = await naukriMessage({ type: "CP_CAMPAIGN_ROLE" }, 4000);
+      role = r?.auto ? r : { auto: false };
+    }
+    if (!role.auto) {
+      if (campaignTimer) {
+        clearInterval(campaignTimer);
+        campaignTimer = null;
+      }
+      return;
+    }
+    const run = loadNaukriRun();
+    if (run?.status === "running") return;
+    if (loginPage()) return void step(`Campaign: logging in to Naukri${role.name ? ` as ${role.name}` : ""}…`);
+    if (isNaukriJobPage() || isNaukriApplyConfirmationPage()) return;
+    // Not logged in to Naukri yet: click the header "Login". It opens a login drawer on this same page, which the
+    // auto login script fills with the saved login (probe 2026-11-10: logged in after ~4 s, page stays here).
+    if (loggedOut()) {
+      step(`Campaign: opening Naukri login${role.name ? ` for ${role.name}` : ""}…`);
+      if (Date.now() - lastNav > 30000) {
+        lastNav = Date.now();
+        const btn = document.querySelector("#login_Layer, a[title='Jobseeker Login']");
+        if (btn) btn.click();
+        else location.href = role.loginUrl || "https://www.naukri.com/nlogin/login";
+      }
+      return;
+    }
+    if (isNaukriJobsListPage()) {
+      if (run?.status === "paused") return void resumeNaukriRun();
+      if (run?.status === "done" || run?.status === "stopped") return; // the worker decides what's next
+      step("Campaign: logged in, starting to apply…");
+      await startNaukriRun();
+      if (loadNaukriRun()?.status === "running") naukriCampaignEvent("started");
+      else step("Campaign: logged in, but the run didn't start (see the Activity tab).");
+      return;
+    }
+    // Logged in, somewhere else on Naukri (home, profile): go to the candidate's search.
+    if (role.siteUrl && Date.now() - lastNav > 60000) {
+      lastNav = Date.now();
+      step("Campaign: logged in, going to the job search…");
+      location.href = role.siteUrl;
+    }
+  }
+  setTimeout(() => void check(), 3000);
+  campaignTimer = setInterval(() => void check(), 8000);
 })();

@@ -174,6 +174,16 @@ const PROBES = [
  * the URL code it adds. JOB page: job details + experience lines. Downloads ONE .json. Stop: cpFiltersStop().`,
   },
   {
+    out: "naukri-profile-probe.js",
+    body: "bodies/naukri-profile.js",
+    modules: [],
+    where: "https://www.naukri.com/mnjuser/profile, logged in",
+    title: "Naukri profile probe - sections, edit buttons and editor fields for Optimize profile",
+    about: `Read-only, never clicks or types. Lists the profile sections and their edit (pencil) buttons, then WATCHES while you
+ * open each editor yourself (headline, key skills, summary, career profile) and close it without saving.
+ * Records fields and buttons only (no values). Downloads ONE .json file; also kept in window.__cpNaukriProfile.`,
+  },
+  {
     out: "naukri-job-probe.js",
     body: "bodies/naukri-job.js",
     modules: [],

@@ -532,6 +532,8 @@
   setInterval(() => {
     if (!document.hidden) void refreshTesterFlag();
   }, 15 * 60 * 1000);
-  setInterval(() => void runPrechecks(), 2 * 60 * 1000);
+  setInterval(() => {
+    if (!document.hidden && isTester) void runPrechecks();
+  }, 2 * 60 * 1000);
   void refreshTesterFlag();
 })();

@@ -1,6 +1,7 @@
 import { fail, handleApiError, ok } from "src/lib/api";
 import { requireAuth } from "src/lib/guards";
 import { getWalletSummary } from "src/lib/hires";
+import { isUnlimitedPlan } from "src/lib/plans";
 import { cacheGetOrSet } from "src/lib/cache";
 import { clearAuthCookies } from "src/lib/auth";
 import { managingTeam, teamCoverage } from "src/lib/team-core";
@@ -22,6 +23,7 @@ export async function GET() {
     const quotaUsedRaw = Math.max(0, Number(summary.user.dailyHireUsed || 0));
     const quotaUsed = Math.min(quotaTotal, quotaUsedRaw);
     const tester = Boolean(summary.user.isTester);
+    const unlimited = tester || isUnlimitedPlan(summary.user.plan);
     const brand = managed?.whiteLabel ? { name: managed.name, color: managed.color, logoUrl: managed.logoUrl } : null;
     return ok("Hires wallet fetched", {
       quotaUsed,
@@ -40,7 +42,7 @@ export async function GET() {
       brand,
       // Tester pre-checks: answers are weaker without a resume on the dashboard.
       ...(tester ? { hasResume: Boolean(summary.user.resumeFileName || summary.user.resumeText) } : {}),
-      ...(tester ? { unlimited: true } : {}),
+      ...(unlimited ? { unlimited: true } : {}),
     });
   } catch (error) {
     if (error instanceof Error && error.message === "User not found") {

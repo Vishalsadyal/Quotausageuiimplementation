@@ -4,6 +4,7 @@ node_modules/
 # next.js build output
 .next/
 .next-buildtest/
+.next-test/
 .next_cache_backup_*/
 .next_cache_bak_*/
 out/
@@ -36,3 +37,7 @@ Untitled-*.xml
 
 # Local database backups (real user data: never commit)
 dbbackup/
+
+# Local utility scripts
+git-push.bat
+commit_msg.txt

@@ -8,6 +8,8 @@ import { requireAuth } from "src/lib/guards";
 import { createUserAccount } from "src/lib/account";
 import { writeAuditLog } from "src/lib/audit";
 import { parseResumeFile } from "src/lib/resume-parser";
+import { readCvFacts } from "src/lib/resume-rules";
+import { smartJobTitles } from "src/lib/job-titles-smart";
 import { parseResumeWithAi } from "src/lib/resume-ai-parser";
 import { mergeResumeFields, saveResumeForUser } from "src/lib/resume-store";
 import { generateSearchProfileForUser } from "src/lib/search-profile";
@@ -137,19 +139,28 @@ export async function readResumeFile(file: File) {
   return parsed;
 }
 
-/** Pre-fill for the Add candidate form. AI extraction is optional; the regex fields still work without it. */
+/**
+ * Pre-fill for an Add candidates row, read by our own rules (src/lib/resume-rules.ts). Job titles: rules, and a
+ * tiny cached AI call only when the rules find too few (src/lib/job-titles-smart.ts). Fields it can't find stay empty (the page then offers safe defaults, marked auto).
+ */
 export async function readResumeProfile(file: File) {
   const parsed = await readResumeFile(file);
-  const ai = await parseResumeWithAi(parsed.text).catch(() => null);
-  const merged = mergeResumeFields(parsed, ai);
-  const years = Number(String(ai?.yearsOfExperience ?? "").replace(/[^\d.]/g, ""));
+  const facts = readCvFacts(parsed.text, file.name);
+  const titles = await smartJobTitles({ cvTitle: facts.jobTitle, skills: facts.skills, years: facts.experienceYears, cvText: parsed.text });
+  const name = String(parsed.extracted.name || "").trim();
   return {
-    name: String(merged.name || "").trim(),
-    email: String(merged.email || "").trim().toLowerCase(),
-    phone: String(merged.phone || "").trim(),
-    city: String(ai?.city || parsed.extracted.currentCity || "").trim(),
-    targetRoles: (Array.isArray(ai?.jobTitles) ? ai.jobTitles.filter(Boolean).slice(0, 3) : []).join(", "),
-    experienceYears: Number.isFinite(years) && String(ai?.yearsOfExperience ?? "").trim() ? String(Math.round(years)) : "",
+    // CVs often have the name in capitals: "VIDYARAMAN TANGIRALA" -> "Vidyaraman Tangirala".
+    name: name === name.toUpperCase() ? name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : name,
+    email: String(parsed.extracted.email || "").trim().toLowerCase(),
+    phone: String(parsed.extracted.phone || "").replace(/[^\d+]/g, "").replace(/^\+?91(?=\d{10}$)/, ""),
+    city: facts.city,
+    targetRoles: titles.titles.join(", ") || facts.jobTitle,
+    experienceYears: facts.experienceYears,
+    preferredCities: facts.city,
+    noticePeriod: facts.noticePeriod,
+    currentCtc: facts.currentCtc,
+    expectedCtc: facts.expectedCtc,
+    workMode: facts.workMode,
   };
 }
 
@@ -165,8 +176,76 @@ async function saveAnswer(userId: string, questionKey: string, questionLabel: st
 }
 
 export async function saveCandidateRoles(userId: string, roles: string) {
-  await saveAnswer(userId, "preferred_job_titles", "Preferred Job Titles / Search Terms", roles, "multiselect");
-  await saveAnswer(userId, "cp_pref_search_terms", "Preferred Job Titles / Search Terms", roles, "multiselect");
+  await Promise.all([
+    saveAnswer(userId, "preferred_job_titles", "Preferred Job Titles / Search Terms", roles, "multiselect"),
+    saveAnswer(userId, "cp_pref_search_terms", "Preferred Job Titles / Search Terms", roles, "multiselect"),
+  ]);
+  invalidateUserAnswersCache(userId);
+}
+
+/**
+ * Onboarding answers the agency can give when adding a candidate (Add candidates > Details, or CSV columns), saved
+ * under the same keys the onboarding and the extension's screening answers use. Empty values are skipped.
+ */
+export type CandidateDetails = { noticePeriod?: string; currentCtc?: string; expectedCtc?: string; workMode?: string; preferredCities?: string };
+export async function saveCandidateDetails(userId: string, d: CandidateDetails) {
+  const v = (s?: string) => String(s || "").trim();
+  // Different keys, so they are written at the same time (one round trip instead of up to six).
+  const writes: Promise<unknown>[] = [];
+  if (v(d.noticePeriod)) writes.push(saveAnswer(userId, "notice_period", "Notice Period", v(d.noticePeriod), "text"));
+  if (v(d.currentCtc)) writes.push(saveAnswer(userId, "current_ctc", "Current CTC (per year)", v(d.currentCtc), "text"));
+  if (v(d.expectedCtc)) {
+    writes.push(saveAnswer(userId, "expected_salary", "Expected Salary / CTC", v(d.expectedCtc), "text"));
+    const lakhs = Number(v(d.expectedCtc).replace(/[^\d.]/g, ""));
+    if (Number.isFinite(lakhs) && lakhs > 0) writes.push(saveAnswer(userId, "cp_pref_salary_min", "Salary Range Min", String(lakhs < 200 ? Math.round(lakhs * 100000) : Math.round(lakhs)), "number"));
+  }
+  const mode = v(d.workMode).toLowerCase();
+  const modeLabel = /remote|wfh|home/.test(mode) ? "Remote" : /hybrid/.test(mode) ? "Hybrid" : /onsite|on-site|office/.test(mode) ? "Onsite" : /any|flex/.test(mode) ? "Remote, Hybrid, Onsite" : "";
+  if (modeLabel) writes.push(saveAnswer(userId, "cp_pref_work_mode", "Remote / Onsite / Hybrid", modeLabel, "choice"));
+  if (v(d.preferredCities)) writes.push(saveAnswer(userId, "cp_pref_search_locations", "Preferred Locations", v(d.preferredCities).replace(/\s*;\s*/g, ", "), "multiselect"));
+  await Promise.all(writes);
+  invalidateUserAnswersCache(userId);
+}
+
+/** Which of these answer keys the user already has (any value). */
+export async function answeredKeys(userId: string, keys: string[]) {
+  const rows = await prisma.auditLog.findMany({
+    where: { actorUserId: userId, action: "user.screening_answer_saved", targetId: { in: keys } },
+    select: { targetId: true },
+    distinct: ["targetId"],
+  });
+  return new Set(rows.map((r) => r.targetId || ""));
+}
+
+/**
+ * Details from the agency's sheet (or our defaults) for an account that may already have its own answers: only the
+ * ones it doesn't have yet are saved, so a person's own preferences are never overwritten.
+ */
+export async function fillMissingCandidateDetails(userId: string, d: CandidateDetails & { targetRoles?: string; experienceYears?: string }) {
+  const has = await answeredKeys(userId, ["notice_period", "current_ctc", "expected_salary", "cp_pref_work_mode", "cp_pref_search_locations", "cp_pref_search_terms", "years_of_experience"]);
+  const details = saveCandidateDetails(userId, {
+    noticePeriod: has.has("notice_period") ? "" : d.noticePeriod,
+    currentCtc: has.has("current_ctc") ? "" : d.currentCtc,
+    expectedCtc: has.has("expected_salary") ? "" : d.expectedCtc,
+    workMode: has.has("cp_pref_work_mode") ? "" : d.workMode,
+    preferredCities: has.has("cp_pref_search_locations") ? "" : d.preferredCities,
+  });
+  await Promise.all([
+    details,
+    d.targetRoles?.trim() && !has.has("cp_pref_search_terms") ? saveCandidateRoles(userId, d.targetRoles.trim()) : null,
+    d.experienceYears?.trim() && !has.has("years_of_experience") ? saveCandidateExperience(userId, d.experienceYears.trim()) : null,
+  ]);
+  return has;
+}
+
+/** Skills read from the CV, saved where the extension's job matching reads them. */
+export async function saveCandidateSkills(userId: string, skills: string[]) {
+  const list = skills.filter(Boolean).slice(0, 40).join(", ");
+  if (!list) return;
+  await Promise.all([
+    saveAnswer(userId, "core_skills", "Technical Skills & Competencies", list, "multiselect"),
+    saveAnswer(userId, "skills", "Technical Skills & Competencies", list, "multiselect"),
+  ]);
   invalidateUserAnswersCache(userId);
 }
 
@@ -239,7 +318,7 @@ export async function isLinkedAccount(userId: string) {
   return Boolean(linked);
 }
 
-export type NewCandidate = {
+export type NewCandidate = CandidateDetails & {
   name: string;
   email: string;
   phone: string;
@@ -308,21 +387,17 @@ export async function addTeamCandidate(team: Team, actorUserId: string, input: N
 
   if (input.targetRoles) await saveCandidateRoles(user.id, input.targetRoles);
   if (input.experienceYears) await saveCandidateExperience(user.id, input.experienceYears);
+  await saveCandidateDetails(user.id, { ...input, preferredCities: input.preferredCities || input.city });
   // Pro until the team plan ends (the team pays), so the candidate works like a paying user.
   await syncTeamCandidatePro(user.id, team).catch(() => null);
 
   if (resume && parsed) {
     const fileInfo = { name: resume.name, size: resume.size };
+    // Same as Team > Candidates "Upload CV": profile from the CV, and onboarding finished when it has enough.
     after(async () => {
       try {
-        const ai = await parseResumeWithAi(parsed.text).catch(() => null);
-        await saveResumeForUser(user.id, fileInfo, parsed, mergeResumeFields(parsed, ai));
-        // The resume read above replaces the search terms; the agency's roles win.
-        if (input.targetRoles) await saveCandidateRoles(user.id, input.targetRoles);
-        await generateSearchProfileForUser(
-          user.id,
-          input.targetRoles ? { saveOnly: ["one_word_keywords", "two_words_keywords", "core_skills", "skills", "bad_words", "exclude_keywords"] } : undefined,
-        );
+        const { applyCandidateResume } = await import("src/lib/team-resume");
+        await applyCandidateResume(candidate, fileInfo, parsed, { actorUserId, teamId: team.id, finishOnboarding: true });
       } catch (error) {
         console.error("team candidate resume processing failed:", error);
       }

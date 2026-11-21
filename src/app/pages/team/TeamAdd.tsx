@@ -1,8 +1,9 @@
-import { Fragment, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CheckCircle2, ChevronDown, ChevronUp, Download, Eye, EyeOff, FileCheck2, FileSpreadsheet, FileUp, KeyRound, Link2, Loader2, Lock, Mail, ShieldCheck, Sparkles, Trash2, UploadCloud, UserCheck, XCircle } from 'lucide-react';
 import { Checkbox } from './CandidateTable';
+import { CsvMapper, guessCell, guessMapping, GUESS_FALLBACK, rememberedMapping, type MapField, type Mapping } from './CsvMapper';
 import { ApiError, teamApi, useTeam } from './teamApi';
 import { TeamUpgrade, isFreePlan } from './TeamUpgrade';
 
@@ -19,7 +20,20 @@ const SITES: Array<{ site: Site; label: string }> = [
 type SiteLogin = { username: string; password: string };
 // exists = the email already has an AutoApply CV account; linking = checking that account's password.
 type RowStatus = 'reading' | 'ready' | 'adding' | 'added' | 'error' | 'exists' | 'linking';
-type Profile = { name: string; email: string; phone: string; targetRoles: string; city: string; experienceYears: string };
+type Profile = {
+  name: string;
+  email: string;
+  phone: string;
+  // Optional onboarding details (Details panel / CSV); the CV fills the rest.
+  targetRoles: string;
+  city: string;
+  experienceYears: string;
+  noticePeriod: string;
+  currentCtc: string;
+  expectedCtc: string;
+  workMode: string;
+  preferredCities: string;
+};
 type Row = Profile & {
   key: string;
   file: File | null;
@@ -31,19 +45,39 @@ type Row = Profile & {
   open: boolean;
   // AutoApply CV password of an existing account, typed to link it (only checked, never changed or kept).
   linkPassword: string;
+  /** Fields we filled ourselves (shown with an "auto" mark until edited). */
+  auto?: string[];
   /** Join request sent instead of a password (existing accounts). */
   request?: { url: string; message: string; whatsappUrl: string | null; emailed: boolean; sending?: boolean };
 };
 
-const EMPTY: Profile = { name: '', email: '', phone: '', targetRoles: '', city: '', experienceYears: '' };
+const EMPTY: Profile = { name: '', email: '', phone: '', targetRoles: '', city: '', experienceYears: '', noticePeriod: '', currentCtc: '', expectedCtc: '', workMode: '', preferredCities: '' };
+const DETAIL_KEYS = ['targetRoles', 'experienceYears', 'preferredCities', 'noticePeriod', 'currentCtc', 'expectedCtc', 'workMode'] as const;
+const DETAIL_LABEL: Record<(typeof DETAIL_KEYS)[number], { label: string; placeholder: string }> = {
+  targetRoles: { label: 'Job titles', placeholder: 'Java Developer, Backend Engineer' },
+  experienceYears: { label: 'Experience (years)', placeholder: '5' },
+  preferredCities: { label: 'Preferred cities', placeholder: 'Hyderabad, Bengaluru' },
+  noticePeriod: { label: 'Notice period', placeholder: 'Immediate / 30 days' },
+  currentCtc: { label: 'Current CTC (LPA)', placeholder: '8' },
+  expectedCtc: { label: 'Expected CTC (LPA)', placeholder: '12' },
+  workMode: { label: 'Work mode', placeholder: 'Remote / Hybrid / Onsite / Any' },
+};
+const detailCount = (r: Profile) => DETAIL_KEYS.filter((k) => r[k].trim()).length;
 const emptyLogins = (): Record<Site, SiteLogin> => ({ naukri: { username: '', password: '' }, linkedin: { username: '', password: '' }, indeed: { username: '', password: '' } });
-const REQUIRED: Array<keyof Profile> = ['name', 'email', 'phone'];
+// Every field is required: each one is used when applying (search, screening answers, salary and notice questions).
+const REQUIRED: Array<keyof Profile> = ['name', 'email', 'phone', 'targetRoles', 'experienceYears', 'preferredCities', 'noticePeriod', 'currentCtc', 'expectedCtc', 'workMode'];
 const COLUMNS: Array<{ key: keyof Profile; label: string; width: string; placeholder?: string }> = [
   { key: 'name', label: 'Name', width: 'w-48', placeholder: 'Full name' },
   { key: 'email', label: 'Email', width: 'w-64', placeholder: 'name@example.com' },
   { key: 'phone', label: 'WhatsApp', width: 'w-40', placeholder: '98765 43210' },
-  // Target roles, city and experience are asked in the candidate's own onboarding (values read from a CV or an
-  // older CSV are still sent along as a head start, but not asked here).
+  // Optional: the same columns as the sample CSV. With the CV they complete the candidate's onboarding.
+  { key: 'targetRoles', label: 'Job titles', width: 'w-56', placeholder: 'Java Developer' },
+  { key: 'experienceYears', label: 'Exp (yrs)', width: 'w-20', placeholder: '5' },
+  { key: 'preferredCities', label: 'Preferred cities', width: 'w-44', placeholder: 'Hyderabad, Pune' },
+  { key: 'noticePeriod', label: 'Notice period', width: 'w-32', placeholder: 'Immediate' },
+  { key: 'currentCtc', label: 'Current CTC (LPA)', width: 'w-24', placeholder: '8' },
+  { key: 'expectedCtc', label: 'Expected CTC (LPA)', width: 'w-24', placeholder: '12' },
+  { key: 'workMode', label: 'Work mode', width: 'w-32', placeholder: 'Hybrid' },
 ];
 const MAX_FILES = 200;
 const MAX_CSV_ROWS = 1000;
@@ -51,14 +85,57 @@ const MAX_CSV_ROWS = 1000;
 // The sample file: header + two example rows. Site columns are optional; leave them empty to add logins later.
 const CSV_HEADERS = [
   'name', 'email', 'whatsapp', 'consent',
+  'job_titles', 'experience_years', 'preferred_cities', 'notice_period', 'current_ctc', 'expected_ctc', 'work_mode',
   'naukri_username', 'naukri_password', 'linkedin_username', 'linkedin_password', 'indeed_username', 'indeed_password',
 ];
 const CSV_EXAMPLES = [
-  ['Rahul Sharma', 'rahul.sharma@example.com', '9876543210', 'yes', 'rahul.sharma@example.com', 'NaukriPass123', 'rahul.sharma@example.com', 'LinkedInPass123', 'rahul.sharma@example.com', 'IndeedPass123'],
-  ['Priya Verma', 'priya.verma@example.com', '9123456780', 'yes', '9123456780', 'NaukriPass456', '', '', '', ''],
+  ['Rahul Sharma', 'rahul.sharma@example.com', '9876543210', 'yes', 'Sales Executive; Business Development', '3', 'Pune; Mumbai', '30 days', '4.5', '6', 'Hybrid', 'rahul.sharma@example.com', 'NaukriPass123', 'rahul.sharma@example.com', 'LinkedInPass123', 'rahul.sharma@example.com', 'IndeedPass123'],
+  ['Priya Verma', 'priya.verma@example.com', '9123456780', 'yes', '', '', '', 'Immediate', '', '', '', '9123456780', 'NaukriPass456', '', '', '', ''],
 ];
 
 const missing = (r: Row) => REQUIRED.filter((k) => !r[k].trim());
+
+// Auto-fill: safe defaults for empty fields, marked "auto" so the agency can check them. Never made-up salaries or
+// experience: those answers go to employers, so CTC gets honest words and experience / job titles stay for a person.
+const AUTO_DEFAULTS: Partial<Record<keyof Profile, (r: Profile) => string>> = {
+  noticePeriod: () => 'Immediate',
+  workMode: () => 'Any',
+  preferredCities: (r) => r.city.trim() || 'India',
+  expectedCtc: () => 'Negotiable',
+  currentCtc: () => 'Not disclosed',
+};
+function withDefaults<T extends Profile & { auto?: string[] }>(r: T): T {
+  const auto = new Set(r.auto || []);
+  const next = { ...r };
+  for (const [k, make] of Object.entries(AUTO_DEFAULTS) as Array<[keyof Profile, (r: Profile) => string]>) {
+    if (!String(next[k] || '').trim()) {
+      (next as Profile)[k] = make(next);
+      auto.add(k);
+    }
+  }
+  return { ...next, auto: [...auto] };
+}
+
+// Our fields for "Match your columns" (CsvMapper).
+const MAP_FIELDS: MapField[] = [
+  { key: 'name', label: 'Name', required: true, hint: 'e.g. Rahul Sharma' },
+  { key: 'email', label: 'Email', required: true, hint: 'e.g. rahul@gmail.com' },
+  { key: 'phone', label: 'WhatsApp', required: true, hint: 'e.g. 9876543210' },
+  { key: 'targetRoles', label: 'Job titles', required: true, hint: 'e.g. Java Developer' },
+  { key: 'experienceYears', label: 'Experience (years)', required: true, hint: 'e.g. 5' },
+  { key: 'preferredCities', label: 'Preferred cities', required: true, hint: 'e.g. Hyderabad' },
+  { key: 'noticePeriod', label: 'Notice period', required: true, hint: 'e.g. Immediate' },
+  { key: 'currentCtc', label: 'Current CTC (LPA)', required: true, hint: 'e.g. 8' },
+  { key: 'expectedCtc', label: 'Expected CTC (LPA)', required: true, hint: 'e.g. 12' },
+  { key: 'workMode', label: 'Work mode', required: true, hint: 'e.g. Hybrid' },
+  { key: 'consent', label: 'Consent (yes/no)', hint: 'e.g. yes' },
+  { key: 'naukri_username', label: 'Naukri email / username' },
+  { key: 'naukri_password', label: 'Naukri password', secret: true },
+  { key: 'linkedin_username', label: 'LinkedIn email / username' },
+  { key: 'linkedin_password', label: 'LinkedIn password', secret: true },
+  { key: 'indeed_username', label: 'Indeed email / username' },
+  { key: 'indeed_password', label: 'Indeed password', secret: true },
+];
 const loginCount = (r: Row) => SITES.filter(({ site }) => r.logins[site].username.trim() && r.logins[site].password).length;
 // A site half filled (username without password or the other way round) is not saved; flag it.
 const halfLogins = (r: Row) => SITES.filter(({ site }) => Boolean(r.logins[site].username.trim()) !== Boolean(r.logins[site].password)).map((s) => s.label);
@@ -127,6 +204,41 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
   const [consentAll, setConsentAll] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [showLinkPw, setShowLinkPw] = useState(false);
+  // "Add N candidates" progress: bar with time left (average time per candidate so far x remaining).
+  const [progress, setProgress] = useState<{ done: number; total: number; added: number; existing: number; errors: number; startedAt: number; existingLeft?: number } | null>(null);
+  // Shown when "Add N candidates" finishes; the added rows are cleared so the page is back to its start.
+  const [summary, setSummary] = useState<{ added: number; existing: number; errors: number; seconds: number } | null>(null);
+  const navigate = useNavigate();
+  const [showUpload, setShowUpload] = useState(false);
+  // A CSV picked on Team > Candidates ("Upload CVs") arrives here and is imported (column matching first).
+  useEffect(() => {
+    let pending: { name: string; text: string } | null = null;
+    try {
+      const raw = sessionStorage.getItem('cpPendingCsv');
+      if (raw) {
+        sessionStorage.removeItem('cpPendingCsv');
+        pending = JSON.parse(raw);
+      }
+    } catch {
+      pending = null;
+    }
+    if (pending?.text) void importCsv(new File([pending.text], pending.name || 'candidates.csv', { type: 'text/csv' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [mapper, setMapper] = useState<{ fileName: string; table: string[][]; initial: Mapping; resolve: (m: Mapping | null) => void } | null>(null);
+  // Fill every empty field we safely can, on all rows that are not added yet.
+  const autoFillAll = () => {
+    let n = 0;
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.status !== 'ready' && r.status !== 'error') return r;
+        const next = withDefaults(r);
+        n += (next.auto?.length || 0) - (r.auto?.length || 0);
+        return next;
+      }),
+    );
+    setTimeout(() => toast.success(n ? `Filled ${n} empty field${n === 1 ? '' : 's'}. They're marked "auto"; check them.` : 'Nothing left to auto-fill. Job titles and experience need a person.'), 0);
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const csvInput = useRef<HTMLInputElement>(null);
   const slotsLeft = Math.max(0, data.team.candidateLimit - data.totals.candidates);
@@ -154,7 +266,7 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
           const fd = new FormData();
           fd.append('resume', row.file!);
           const { profile } = await teamApi<{ profile: Profile }>('/api/team/candidates/parse-resume', { method: 'POST', body: fd });
-          patch(row.key, { ...profile, status: 'ready', message: '' });
+          setRows((prev) => prev.map((r) => (r.key === row.key ? withDefaults({ ...r, ...profile, status: 'ready', message: '' }) : r)));
         } catch (e) {
           patch(row.key, { status: 'ready', message: e instanceof Error ? `${e.message} Fill the details in by hand.` : 'Could not read this CV.' });
         }
@@ -175,46 +287,57 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
       toast.error(`${file.name} has no candidate rows. Use the sample file as a template.`);
       return;
     }
-    const header = table[0].map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
-    const col = (...names: string[]) => header.findIndex((h) => names.includes(h));
-    const idx = {
-      name: col('name', 'full_name', 'candidate_name'),
-      email: col('email', 'email_id'),
-      phone: col('whatsapp', 'phone', 'mobile', 'whatsapp_number', 'phone_number'),
-      targetRoles: col('target_roles', 'roles', 'target_role', 'job_titles'),
-      city: col('city', 'location'),
-      experienceYears: col('experience_years', 'experience', 'exp', 'years_of_experience'),
-      consent: col('consent', 'agreed'),
+    // Let the agency match their columns to ours (guessed; remembered for the same headers).
+    const headers = table[0].map((h) => h.trim());
+    const initial = rememberedMapping(headers) || guessMapping(headers, MAP_FIELDS);
+    const mapping = await new Promise<Mapping | null>((resolve) => setMapper({ fileName: file.name, table, initial, resolve }));
+    setMapper(null);
+    if (!mapping) return;
+    const mappedCols = new Set(Object.values(mapping).map((v) => v.col).filter((c) => c >= 0));
+    // Values we filled (same-for-everyone or guessed) are marked "auto" on the row so the agency checks them.
+    let guessedKeys: string[] = [];
+    const value = (r: string[], key: string) => {
+      const m = mapping[key];
+      if (!m) return '';
+      const cellValue = m.col >= 0 ? (r[m.col] || '').trim() : '';
+      if (cellValue) return cellValue;
+      if (m.fill.trim()) return m.fill.trim();
+      if (m.guess) {
+        const g = guessCell(r, key, mappedCols) || GUESS_FALLBACK[key] || '';
+        if (g) guessedKeys.push(key);
+        return g;
+      }
+      return '';
     };
-    if (idx.name < 0 || idx.email < 0) {
-      toast.error(`${file.name} needs at least "name" and "email" columns. Download the sample to see the format.`);
-      return;
-    }
-    const get = (r: string[], i: number) => (i >= 0 ? (r[i] || '').trim() : '');
-    const body = table.slice(1, MAX_CSV_ROWS + 1);
+    const body = table.slice(1, MAX_CSV_ROWS + 1).filter((r) => r.some((c) => c.trim()));
     const fresh: Row[] = body.map((r) => {
       const logins = emptyLogins();
-      for (const { site } of SITES) {
-        logins[site] = { username: get(r, col(`${site}_username`, `${site}_email`, `${site}_user`)), password: get(r, col(`${site}_password`, `${site}_pass`)) };
-      }
-      const consentCell = get(r, idx.consent).toLowerCase();
-      return {
+      for (const { site } of SITES) logins[site] = { username: value(r, `${site}_username`), password: value(r, `${site}_password`) };
+      const consentCell = value(r, 'consent').toLowerCase();
+      guessedKeys = [];
+      const row: Row = {
         key: newKey(),
         file: null,
-        source: 'csv',
-        status: 'ready',
+        source: 'csv' as const,
+        status: 'ready' as RowStatus,
         message: '',
-        name: get(r, idx.name),
-        email: get(r, idx.email).toLowerCase(),
-        phone: get(r, idx.phone),
-        targetRoles: get(r, idx.targetRoles).replace(/\s*;\s*/g, ', '),
-        city: get(r, idx.city),
-        experienceYears: get(r, idx.experienceYears).replace(/[^\d.]/g, ''),
-        consent: idx.consent >= 0 ? YES.has(consentCell) : consentAll,
+        name: value(r, 'name').replace(/\s+/g, ' '),
+        email: value(r, 'email').toLowerCase(),
+        phone: value(r, 'phone'),
+        targetRoles: value(r, 'targetRoles').replace(/\s*;\s*/g, ', '),
+        city: '',
+        experienceYears: (value(r, 'experienceYears').match(/\d+(?:\.\d+)?/) || [/fresher/i.test(value(r, 'experienceYears')) ? '0' : ''])[0],
+        noticePeriod: value(r, 'noticePeriod'),
+        currentCtc: value(r, 'currentCtc'),
+        expectedCtc: value(r, 'expectedCtc'),
+        workMode: value(r, 'workMode'),
+        preferredCities: value(r, 'preferredCities').replace(/\s*;\s*/g, ', '),
+        consent: mapping.consent && (mapping.consent.col >= 0 || mapping.consent.fill) ? YES.has(consentCell) : consentAll,
         logins,
         open: false,
         linkPassword: '',
       };
+      return withDefaults({ ...row, auto: [...guessedKeys] });
     });
     setRows((prev) => [...prev, ...fresh]);
     toast.success(`${fresh.length} row${fresh.length === 1 ? '' : 's'} imported from ${file.name}${table.length - 1 > MAX_CSV_ROWS ? ` (first ${MAX_CSV_ROWS})` : ''}`);
@@ -240,10 +363,60 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
     setBusy(true);
     let added = 0;
     let existing = 0;
-    for (const row of valid) {
+    let errors = 0;
+    const existingRows: typeof valid = [];
+    const startedAt = Date.now();
+    setProgress({ done: 0, total: valid.length, added: 0, existing: 0, errors: 0, startedAt });
+    const sheetRows = valid.filter((r) => !r.file);
+    for (let i = 0; i < sheetRows.length; i += 100) {
+      const batch = sheetRows.slice(i, i + 100);
+      batch.forEach((r) => patch(r.key, { status: 'adding', message: 'Adding…' }));
+      try {
+        const { results } = await teamApi<{ results: Array<{ key: string; ok: boolean; code?: string; message?: string; loginsFailed?: string[] }> }>('/api/team/candidates/bulk-add', {
+          method: 'POST',
+          body: JSON.stringify({
+            candidates: batch.map((r) => ({
+              key: r.key,
+              name: r.name.trim(),
+              email: r.email.trim(),
+              phone: r.phone.trim(),
+              targetRoles: r.targetRoles.trim(),
+              experienceYears: r.experienceYears.trim(),
+              preferredCities: r.preferredCities.trim(),
+              noticePeriod: r.noticePeriod.trim(),
+              currentCtc: r.currentCtc.trim(),
+              expectedCtc: r.expectedCtc.trim(),
+              workMode: r.workMode.trim(),
+              city: r.city.trim(),
+              consent: r.consent,
+              logins: r.logins,
+            })),
+          }),
+        });
+        for (const res of results) {
+          if (res.ok) {
+            added += 1;
+            const failed = (res.loginsFailed || []).map((s) => SITES.find((x) => x.site === s)?.label || s);
+            patch(res.key, { status: 'added', logins: emptyLogins(), message: failed.length ? `Added. ${failed.join(', ')} login not saved: add it on the candidate page.` : 'Added' });
+          } else if (res.code === 'EMAIL_EXISTS') {
+            const row = batch.find((r) => r.key === res.key);
+            if (row) existingRows.push(row);
+          } else {
+            errors += 1;
+            patch(res.key, { status: 'error', message: res.message || 'Could not add' });
+          }
+        }
+      } catch (e) {
+        errors += batch.length;
+        batch.forEach((r) => patch(r.key, { status: 'error', message: e instanceof Error ? e.message : 'Could not add' }));
+      }
+      const waiting = batch.filter((r) => existingRows.includes(r)).length;
+      setProgress((p) => (p ? { ...p, done: p.done + batch.length - waiting, added, existing, errors } : p));
+    }
+    for (const row of valid.filter((r) => r.file)) {
       patch(row.key, { status: 'adding', message: 'Adding…' });
       const fd = new FormData();
-      for (const k of ['name', 'email', 'phone', 'targetRoles', 'city', 'experienceYears'] as const) fd.append(k, row[k].trim());
+      for (const k of ['name', 'email', 'phone', 'targetRoles', 'city', 'experienceYears', 'noticePeriod', 'currentCtc', 'expectedCtc', 'workMode', 'preferredCities'] as const) fd.append(k, row[k].trim());
       fd.append('consent', row.consent ? 'true' : 'false');
       if (row.file) fd.append('resume', row.file);
       try {
@@ -259,26 +432,109 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
       } catch (e) {
         // The email already has an account: offer to link it with that account's password (not changed).
         if (e instanceof ApiError && e.code === 'EMAIL_EXISTS') {
-          existing += 1;
-          patch(row.key, { status: 'exists', message: '', linkPassword: '', open: false });
+          existingRows.push(row);
         } else {
+          errors += 1;
           patch(row.key, { status: 'error', message: e instanceof Error ? e.message : 'Could not add' });
         }
       }
+      if (!existingRows.includes(row)) setProgress((p) => (p ? { ...p, done: p.done + 1, added, existing, errors } : p));
+    }
+    // People who already have an account join the team straight away (no extra step, no email), 10 per request
+    // so the bar keeps moving.
+    existingRows.forEach((r) => patch(r.key, { status: 'adding', message: 'Adding existing account…' }));
+    for (let i = 0; i < existingRows.length; i += 10) {
+      const chunk = existingRows.slice(i, i + 10);
+      const left = existingRows.length - i;
+      setProgress((p) => (p ? { ...p, existingLeft: left } : p));
+      try {
+        const { results } = await teamApi<{ results: Array<{ email: string; ok: boolean; candidateId?: string; message?: string }> }>('/api/team/candidates/add-existing', {
+          method: 'POST',
+          body: JSON.stringify({
+            emails: chunk.map((r) => r.email.trim()),
+            confirmed: true,
+            details: Object.fromEntries(
+              chunk.map((r) => [
+                r.email.trim().toLowerCase(),
+                {
+                  targetRoles: r.targetRoles.trim(),
+                  experienceYears: r.experienceYears.trim(),
+                  city: r.city.trim(),
+                  preferredCities: r.preferredCities.trim(),
+                  noticePeriod: r.noticePeriod.trim(),
+                  currentCtc: r.currentCtc.trim(),
+                  expectedCtc: r.expectedCtc.trim(),
+                  workMode: r.workMode.trim(),
+                },
+              ]),
+            ),
+          }),
+        });
+        for (const r of chunk) {
+          const res = results.find((x) => x.email === r.email.trim().toLowerCase());
+          if (res?.ok && res.candidateId) {
+            added += 1;
+            existing += 1;
+            const failed = await saveRowLogins(res.candidateId, r);
+            patch(r.key, { status: 'added', logins: emptyLogins(), message: failed.length ? `Added. ${failed.join(', ')} login not saved.` : 'Added (existing account)' });
+          } else {
+            errors += 1;
+            patch(r.key, { status: 'error', message: res?.message || 'Could not add' });
+          }
+        }
+      } catch (e) {
+        errors += chunk.length;
+        chunk.forEach((r) => patch(r.key, { status: 'error', message: e instanceof Error ? e.message : 'Could not add' }));
+      }
+      setProgress((p) => (p ? { ...p, done: p.done + chunk.length, added, existing, errors } : p));
     }
     setBusy(false);
-    await reload();
-    // New people are added; people who already have an account wait below for their password.
-    if (existing) {
-      toast.info(
-        `${added ? `${added} added. ` : ''}${existing} already ${existing === 1 ? 'has an account' : 'have accounts'}: enter ${existing === 1 ? 'their password' : 'each password'} below to link ${existing === 1 ? 'it' : 'them'}.`,
-      );
-      window.setTimeout(() => document.getElementById('existing-accounts')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
-    } else if (added) toast.success(`${added} candidate${added === 1 ? '' : 's'} added`);
+    setProgress(null);
+    // Back to the start: added rows go away; rows with a problem stay so they can be fixed.
+    setRows((prev) => prev.filter((r) => r.status !== 'added'));
+    setSummary({ added, existing, errors, seconds: Math.round((Date.now() - startedAt) / 1000) });
+    void reload();
   };
 
   // Link every existing-account row that has a password typed in (one after another).
   const [linkingAll, setLinkingAll] = useState(false);
+  const [confirmExisting, setConfirmExisting] = useState(false);
+  // Existing accounts straight into the team: the agency confirms they asked for it; each person is emailed with a
+  // one-click Leave link (server: addExistingDirect). Their job site logins from the sheet are saved too.
+  const addExistingNow = async () => {
+    const todo = rows.filter((r) => r.status === 'exists');
+    if (!todo.length || !confirmExisting) return;
+    setLinkingAll(true);
+    try {
+      const { results } = await teamApi<{ results: Array<{ email: string; ok: boolean; candidateId?: string; message?: string }> }>('/api/team/candidates/add-existing', {
+        method: 'POST',
+        body: JSON.stringify({ emails: todo.map((r) => r.email.trim()), confirmed: true }),
+      });
+      let n = 0;
+      for (const r of todo) {
+        const res = results.find((x) => x.email === r.email.trim().toLowerCase());
+        if (res?.ok && res.candidateId) {
+          n += 1;
+          const failed = await saveRowLogins(res.candidateId, r);
+          patch(r.key, { status: 'added', logins: emptyLogins(), message: failed.length ? `Added. ${failed.join(', ')} login not saved.` : 'Added (existing account)' });
+        } else patch(r.key, { status: 'error', message: res?.message || 'Could not add' });
+      }
+      await reload();
+      toast.success(`${n} existing account${n === 1 ? '' : 's'} added to your team.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not add them');
+    } finally {
+      setLinkingAll(false);
+    }
+  };
+  // Join request to every existing-account row that hasn't had one yet (one after another).
+  const requestAll = async () => {
+    const todo = rows.filter((r) => r.status === 'exists' && !r.request);
+    if (!todo.length) return;
+    setLinkingAll(true);
+    for (const r of todo) await requestRow(r);
+    setLinkingAll(false);
+  };
   const linkAll = async () => {
     const ready = rows.filter((r) => r.status === 'exists' && r.linkPassword);
     if (!ready.length) return;
@@ -353,8 +609,90 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
     }
   };
 
+  // One drop zone, CSV only. The file goes to the column matcher.
+  const uploadCards = (
+    <div
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        setShowUpload(false);
+        const files = Array.from(e.dataTransfer.files);
+        const csv = files.find((f) => /\.csv$/i.test(f.name) || f.type === 'text/csv');
+        if (csv) void importCsv(csv);
+        else if (files.length) toast.error('Drop a CSV file (save your sheet as CSV first).');
+      }}
+      className="rounded-2xl border-2 border-dashed border-emerald-700/30 bg-white px-6 py-8 text-center space-y-4"
+    >
+      <UploadCloud className="w-10 h-10 mx-auto text-emerald-700" />
+      <div>
+        <div className="font-semibold text-gray-900">Drop a CSV file here, or choose one</div>
+        <div className="mt-1 text-sm text-gray-500">One row per candidate, from Excel or Google Sheets. Naukri, LinkedIn and Indeed logins are optional.</div>
+      </div>
+      <div className="flex flex-wrap justify-center gap-3">
+        <button
+          onClick={() => {
+            setShowUpload(false);
+            csvInput.current?.click();
+          }}
+          className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+        >
+          <FileSpreadsheet className="w-4 h-4" /> Choose CSV
+        </button>
+        <button
+          onClick={() => {
+            setShowUpload(false);
+            addEmptyRow();
+          }}
+          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+        >
+          Add one without a CV
+        </button>
+      </div>
+      <button onClick={downloadSample} className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:underline">
+        <Download className="w-3.5 h-3.5" /> Download the sample CSV
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
+      {summary && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={() => setSummary(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Candidates added" className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <span className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${summary.added ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+              {summary.added ? <CheckCircle2 className="h-8 w-8" /> : <XCircle className="h-8 w-8" />}
+            </span>
+            <h2 className="mt-3 text-xl font-extrabold text-gray-900">
+              {summary.added ? `${summary.added} candidate${summary.added === 1 ? '' : 's'} added` : 'No candidates added'}
+            </h2>
+            <div className="mt-3 space-y-1 text-sm text-gray-600">
+              {summary.existing ? <div>{summary.existing} of them already had an account and joined your team.</div> : null}
+              {summary.errors ? <div className="font-semibold text-rose-700">{summary.errors} row{summary.errors === 1 ? '' : 's'} had a problem and {summary.errors === 1 ? 'is' : 'are'} still on the page to fix.</div> : null}
+              <div className="text-xs text-gray-400">Took {summary.seconds < 60 ? `${summary.seconds} sec` : `${Math.round(summary.seconds / 60)} min`}</div>
+            </div>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              {summary.added > 0 && !embedded && (
+                <button onClick={() => navigate('/team/candidates')} className="flex-1 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+                  View candidates
+                </button>
+              )}
+              <button onClick={() => setSummary(null)} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                {summary.errors ? 'Fix the rest' : 'Add more'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {mapper && (
+        <CsvMapper
+          fileName={mapper.fileName}
+          table={mapper.table}
+          fields={MAP_FIELDS}
+          initial={mapper.initial}
+          onApply={(m) => mapper.resolve(m)}
+          onCancel={() => mapper.resolve(null)}
+        />
+      )}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="space-y-1">
           {!embedded && <h1 className="text-2xl font-extrabold text-gray-900">Add candidates</h1>}
@@ -363,12 +701,6 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
             <span className="font-semibold tabular-nums">{slotsLeft}</span> of {data.team.candidateLimit}.
           </p>
         </div>
-        <button
-          onClick={downloadSample}
-          className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg border border-emerald-700/30 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 md:self-auto"
-        >
-          <Download className="w-4 h-4" /> Download sample CSV
-        </button>
       </div>
 
       {!data.team.active ? (
@@ -385,58 +717,41 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
           <TeamUpgrade />
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              void readFiles(Array.from(e.dataTransfer.files));
-            }}
-            className="rounded-2xl border-2 border-dashed border-emerald-700/30 bg-white px-6 py-8 text-center space-y-3"
-          >
-            <UploadCloud className="w-10 h-10 mx-auto text-emerald-700" />
-            <div className="font-semibold text-gray-900">Drop CVs here, or choose files</div>
-            <div className="text-sm text-gray-500">Up to {MAX_FILES} CVs at once. We read name, email, phone, roles, city and experience.</div>
-            <div className="flex flex-wrap justify-center gap-3">
+        <>
+          {rows.length === 0 ? (
+            uploadCards
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3">
+              <span className="text-sm text-gray-600">
+                <b className="text-gray-900">{rows.length}</b> row{rows.length === 1 ? '' : 's'} below. Check them, then add.
+              </span>
               <button
-                onClick={() => fileInput.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                onClick={() => setShowUpload(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-emerald-700/30 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
               >
-                <FileUp className="w-4 h-4" /> Choose CVs
-              </button>
-              <button onClick={addEmptyRow} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                Add one without a CV
+                <UploadCloud className="h-4 w-4" /> Add more (CVs or spreadsheet)
               </button>
             </div>
-          </div>
-
-          <div className="rounded-2xl border border-emerald-900/10 bg-white px-6 py-6 space-y-3">
-            <div className="flex items-center gap-2 font-semibold text-gray-900">
-              <FileSpreadsheet className="w-5 h-5 text-emerald-700" /> Import a spreadsheet
+          )}
+          {showUpload && rows.length > 0 && (
+            <div className="dashboard-compact fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 backdrop-blur-sm p-3 sm:p-8" onClick={() => setShowUpload(false)}>
+              <div role="dialog" aria-modal="true" aria-label="Add more candidates" className="w-full max-w-2xl rounded-2xl bg-[#F5F7F4] p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-gray-900">Add more candidates</h2>
+                  <button onClick={() => setShowUpload(false)} aria-label="Close" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-200">
+                    <XCircle className="h-5 w-5" />
+                  </button>
+                </div>
+                {uploadCards}
+              </div>
             </div>
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600">
-              <li>Download the sample CSV.</li>
-              <li>Fill one row per candidate in Excel or Google Sheets. Naukri, LinkedIn and Indeed logins are optional.</li>
-              <li>Save as CSV and import it here.</li>
-            </ol>
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => csvInput.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#13201B] px-4 py-2 text-sm font-semibold text-white hover:bg-black"
-              >
-                <FileSpreadsheet className="w-4 h-4" /> Import CSV
-              </button>
-              <button onClick={downloadSample} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                <Download className="w-4 h-4" /> Sample
-              </button>
-            </div>
-          </div>
+          )}
           <input
             id="team-cv-files"
             ref={fileInput}
             type="file"
             multiple
-            accept=".pdf,.doc,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            accept=".pdf,.doc,.docx,.rtf,application/pdf,application/msword,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             className="hidden"
             onChange={(e) => {
               void readFiles(Array.from(e.target.files || []));
@@ -455,11 +770,44 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
               e.target.value = '';
             }}
           />
-        </div>
+        </>
       )}
 
+      {progress && (
+        <div className="sticky top-16 z-20 rounded-2xl border border-emerald-200 bg-white px-4 py-3 shadow-lg shadow-emerald-900/5">
+          {(() => {
+            const pct = Math.round((progress.done / Math.max(1, progress.total)) * 100);
+            const finished = progress.done >= progress.total;
+            const elapsed = Date.now() - progress.startedAt;
+            const perItem = progress.done ? elapsed / progress.done : 0;
+            const leftMs = perItem * (progress.total - progress.done);
+            const left = !progress.done ? 'working out time left…' : leftMs < 60000 ? `about ${Math.max(1, Math.round(leftMs / 1000))} sec left` : `about ${Math.round(leftMs / 60000)} min left`;
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="inline-flex items-center gap-2 font-bold text-gray-900">
+                    {finished ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />}
+                    {finished ? `Done: ${progress.total} processed` : progress.existingLeft ? `Adding existing accounts now: ${progress.existingLeft} left (${progress.done + 1} of ${progress.total})` : `Adding ${progress.done + 1} of ${progress.total}`}
+                  </span>
+                  <span className="text-xs font-semibold tabular-nums text-gray-600">{finished ? `took ${Math.max(1, Math.round(elapsed / 1000))} sec` : left}</span>
+                </div>
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-100">
+                  <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-3 text-[11px] font-semibold tabular-nums">
+                  <span className="text-emerald-700">{progress.added} added</span>
+                  {progress.existing ? <span className="text-sky-700">{progress.existing} already have an account</span> : null}
+                  {progress.errors ? <span className="text-rose-700">{progress.errors} with problems</span> : null}
+                  <span className="text-gray-500">{pct}%</span>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
       {rows.length > 0 && (
         <div className="space-y-4">
+          {pending.length > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <label className="flex items-start gap-2 text-sm text-gray-700 max-w-xl">
               <input
@@ -472,33 +820,24 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
               <span>These candidates have agreed that my agency applies for jobs on their behalf.</span>
             </label>
             <button
+              onClick={autoFillAll}
+              disabled={busy}
+              title="Fill empty notice period, work mode, cities and CTC with safe defaults (marked auto)"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
+            >
+              <Sparkles className="h-4 w-4" /> Auto-fill empty fields
+            </button>
+            <button
               onClick={() => void addAll()}
               disabled={busy || !valid.length}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              Add {valid.length} candidate{valid.length === 1 ? '' : 's'}
+              {busy ? (progress?.existingLeft ? 'Adding existing accounts…' : 'Adding…') : `Add ${valid.length} candidate${valid.length === 1 ? '' : 's'}`}
             </button>
           </div>
-
-          {rows.some((r) => r.status === 'exists') && (
-            <div id="existing-accounts" className="flex flex-col gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-sm text-sky-900">
-                <span className="font-bold">
-                  {rows.filter((r) => r.status === 'exists').length} {rows.filter((r) => r.status === 'exists').length === 1 ? 'person already has' : 'people already have'} an AutoApply CV account.
-                </span>{' '}
-                Everyone else was added. Type each one's AutoApply CV password in their row below to link them to your team (it's only checked, never changed), or skip them.
-              </div>
-              <button
-                onClick={() => void linkAll()}
-                disabled={linkingAll || !rows.some((r) => r.status === 'exists' && r.linkPassword)}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
-              >
-                {linkingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
-                Link {rows.filter((r) => r.status === 'exists' && r.linkPassword).length || ''} with passwords
-              </button>
-            </div>
           )}
+
 
           <div className="overflow-x-auto rounded-2xl border border-gray-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
             <table className="text-sm min-w-full">
@@ -507,7 +846,8 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
                   <th className="pl-4 pr-2 py-3 font-semibold">Candidate</th>
                   {COLUMNS.map((c) => (
                     <th key={c.key} className="px-2 py-3 font-semibold">
-                      {c.label} <span className="text-rose-400">*</span>
+                      {c.label}
+                      {REQUIRED.includes(c.key) ? <span className="text-rose-400"> *</span> : null}
                     </th>
                   ))}
                   <th className="px-2 py-3 font-semibold">Job logins</th>
@@ -543,17 +883,27 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
                             {r.status === 'added' ? (
                               <span className={`block ${c.width} truncate text-sm ${c.key === 'name' ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>{r[c.key] || '-'}</span>
                             ) : (
+                            <div className="relative">
                             <input
                               id={`${r.key}-${c.key}`}
+                              title={r.auto?.includes(c.key) ? 'Filled by AutoApply CV. Check it and change it if needed.' : undefined}
                               aria-label={`${c.label} for ${r.name || r.file?.name || 'new candidate'}`}
                               value={r[c.key]}
                               placeholder={c.placeholder}
                               disabled={locked}
-                              onChange={(e) => patch(r.key, { [c.key]: e.target.value } as Partial<Row>)}
+                              onChange={(e) => patch(r.key, { [c.key]: e.target.value, auto: (r.auto || []).filter((k) => k !== c.key) } as Partial<Row>)}
                               className={`${c.width} rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 transition focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:bg-gray-50 disabled:text-gray-500 ${
-                                REQUIRED.includes(c.key) && !r[c.key].trim() && r.status !== 'reading' ? 'border-amber-300 bg-amber-50/40' : 'border-gray-200'
+                                REQUIRED.includes(c.key) && !r[c.key].trim() && r.status !== 'reading'
+                                  ? 'border-amber-300 bg-amber-50/40'
+                                  : r.auto?.includes(c.key)
+                                    ? 'border-violet-300 bg-violet-50/50 text-violet-900'
+                                    : 'border-gray-200'
                               }`}
                             />
+                            {r.auto?.includes(c.key) ? (
+                              <span className="pointer-events-none absolute -top-2 right-1.5 rounded bg-violet-600 px-1 text-[9px] font-bold uppercase leading-4 text-white">auto</span>
+                            ) : null}
+                            </div>
                             )}
                           </td>
                         ))}
@@ -594,12 +944,12 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
                               <XCircle className="w-3.5 h-3.5 shrink-0 mt-px" /> {r.message}
                             </span>
                           ) : gaps.length ? (
-                            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 ring-1 ring-amber-200">Missing {gaps.join(', ')}{r.message ? `. ${r.message}` : ''}</span>
+                            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 ring-1 ring-amber-200">Missing {gaps.map((k) => COLUMNS.find((c) => c.key === k)?.label.toLowerCase() || k).join(', ')}{r.message ? `. ${r.message}` : ''}</span>
                           ) : half.length ? (
                             <span className="inline-flex rounded-xl bg-amber-50 px-2.5 py-1 text-amber-800 ring-1 ring-amber-200">{half.join(', ')} login needs both email and password</span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {r.message || 'Ready to add'}
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {r.message || 'Ready'}
                             </span>
                           )}
                         </td>
@@ -615,149 +965,6 @@ export default function TeamAdd({ embedded = false }: { embedded?: boolean }) {
                           )}
                         </td>
                       </tr>
-                      {(r.status === 'exists' || r.status === 'linking') && (
-                        <tr className="border-b border-gray-100">
-                          <td />
-                          <td colSpan={COLUMNS.length + 4} className="px-2 pb-5 pt-1">
-                            <div className="sticky left-2 w-[calc(100vw-3rem)] max-w-3xl overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-[0_8px_24px_-12px_rgba(14,116,144,0.35)] lg:w-[calc(100vw-22rem)]">
-                              <div className="flex items-start gap-4 bg-gradient-to-r from-sky-50 to-white p-4 sm:p-5">
-                                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-600 text-white shadow-sm">
-                                  <UserCheck className="h-5 w-5" />
-                                </span>
-                                <div className="min-w-0 space-y-1">
-                                  <div className="text-[15px] font-bold text-gray-900">{r.name || 'This person'} already has an AutoApply CV account</div>
-                                  <div className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-sky-800 ring-1 ring-sky-200">
-                                    <Mail className="h-3 w-3 shrink-0" />
-                                    <span className="truncate">{r.email}</span>
-                                  </div>
-                                  <p className="pt-1 text-sm text-gray-600">Link their account to your team. Enter their AutoApply CV password once to confirm.</p>
-                                </div>
-                              </div>
-
-                              <div className="space-y-3 border-t border-sky-100 p-4 sm:p-5">
-                                <label htmlFor={`${r.key}-link-password`} className="text-xs font-semibold text-gray-700">
-                                  {r.name ? `${r.name.split(' ')[0]}'s` : 'Their'} AutoApply CV password
-                                </label>
-                                <div className="flex flex-col gap-2 sm:flex-row">
-                                  <div className="relative flex-1 sm:max-w-sm">
-                                    <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                                    <input
-                                      id={`${r.key}-link-password`}
-                                      type={showLinkPw ? 'text' : 'password'}
-                                      autoComplete="off"
-                                      value={r.linkPassword}
-                                      disabled={r.status === 'linking'}
-                                      placeholder="Enter password"
-                                      onChange={(e) => patch(r.key, { linkPassword: e.target.value, message: '' })}
-                                      onKeyDown={(e) => e.key === 'Enter' && void linkRow(r)}
-                                      className={`w-full rounded-xl border bg-white py-2.5 pl-9 pr-10 text-sm focus:outline-none focus:ring-4 disabled:bg-gray-50 ${
-                                        r.message && r.status === 'exists'
-                                          ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                                          : 'border-gray-300 focus:border-sky-500 focus:ring-sky-100'
-                                      }`}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => setShowLinkPw((v) => !v)}
-                                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-700"
-                                      aria-label={showLinkPw ? 'Hide password' : 'Show password'}
-                                    >
-                                      {showLinkPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                                    </button>
-                                  </div>
-                                  <button
-                                    onClick={() => void linkRow(r)}
-                                    disabled={r.status === 'linking' || !r.linkPassword}
-                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 disabled:opacity-50"
-                                  >
-                                    {r.status === 'linking' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
-                                    {r.status === 'linking' ? 'Checking…' : 'Link account'}
-                                  </button>
-                                  <button
-                                    onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}
-                                    disabled={r.status === 'linking'}
-                                    className="rounded-xl px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-100 disabled:opacity-50"
-                                  >
-                                    Skip
-                                  </button>
-                                </div>
-                                {r.message && r.status === 'exists' ? (
-                                  <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800 ring-1 ring-rose-200">
-                                    <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {r.message}
-                                  </div>
-                                ) : null}
-                                <ul className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1 text-xs text-gray-600">
-                                  <li className="inline-flex items-center gap-1.5">
-                                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Password is only checked, never changed or saved
-                                  </li>
-                                  <li className="inline-flex items-center gap-1.5">
-                                    <FileCheck2 className="h-3.5 w-3.5 text-emerald-600" /> Resume and settings stay as they are
-                                  </li>
-                                  <li className="inline-flex items-center gap-1.5">
-                                    <Sparkles className="h-3.5 w-3.5 text-emerald-600" /> Gets Pro while in your team
-                                  </li>
-                                </ul>
-
-                                {/* No password? Ask them to allow it from their own account. */}
-                                <div className="flex items-center gap-3 pt-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                                  <span className="h-px flex-1 bg-gray-200" /> or, without their password <span className="h-px flex-1 bg-gray-200" />
-                                </div>
-                                {r.request && !r.request.sending ? (
-                                  <div className="space-y-2 rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
-                                    <div className="flex items-start gap-2 text-sm font-semibold text-emerald-900">
-                                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                                      {r.request.emailed ? `Join request emailed to ${r.email}.` : 'Join request ready.'} They log in to their own account and tap Allow; they then show up in your candidates.
-                                    </div>
-                                    <div className="flex flex-wrap gap-2 pl-6">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          void navigator.clipboard.writeText(r.request!.url).then(
-                                            () => toast.success('Link copied'),
-                                            () => toast.error('Could not copy'),
-                                          );
-                                        }}
-                                        className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
-                                      >
-                                        <Link2 className="h-3.5 w-3.5" /> Copy link
-                                      </button>
-                                      {r.request.whatsappUrl && (
-                                        <a
-                                          href={r.request.whatsappUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-95"
-                                        >
-                                          Send on WhatsApp
-                                        </a>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}
-                                        className="rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-white"
-                                      >
-                                        Done
-                                      </button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                    <p className="text-sm text-gray-600">Email {r.name ? r.name.split(' ')[0] : 'them'} a join request. They allow it from their own account, no password shared.</p>
-                                    <button
-                                      type="button"
-                                      onClick={() => void requestRow(r)}
-                                      disabled={r.request?.sending || r.status === 'linking'}
-                                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
-                                    >
-                                      {r.request?.sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Send join request
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
                       {r.open && r.status !== 'added' && (
                         <tr className="border-b border-gray-100 bg-emerald-50/40">
                           <td />
