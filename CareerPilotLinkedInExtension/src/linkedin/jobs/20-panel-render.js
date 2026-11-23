@@ -396,7 +396,11 @@ function renderState(state) {
         ? items.map((entry) => formatJobHistoryCard(entry, "skipped")).join("")
         : emptyListHtml(ICONS.skip, "Nothing skipped yet. Skipped jobs will be listed here with the reason.");
     } else if (panelActiveTab === "feed") {
-      const feedItems = logsWindow.filter((l) => isUserFacingAiLog(l));
+      // Old "out of Hires" cards are hidden once that is no longer true: the plan changed (upgraded to Pro /
+      // Pro Connect / Coach), Hires were bought, or the free applications reset. Kept only while still out.
+      const hiresNow = describeHiresState(lastPortalQuota);
+      const stillOut = !lastPortalQuota || (!hiresNow.unlimited && hiresNow.out);
+      const feedItems = logsWindow.filter((l) => isUserFacingAiLog(l) && (stillOut || l?.meta?.card !== "out-of-hires"));
       const banner = state.running || state.paused ? nowBannerHtml(nowCard) : "";
       if (!feedItems.length && !state.running) {
         logEl.innerHTML = banner + emptyListHtml(ICONS.sparkle, "AI Copilot is standing by. Click <strong>Start</strong> to begin auto-applying.");

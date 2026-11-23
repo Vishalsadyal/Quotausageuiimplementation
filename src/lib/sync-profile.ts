@@ -207,9 +207,11 @@ export function pickSearchLocation(opts: {
   preferredCountries: string[];
   country?: string;
 }): string {
+  // The Locations list (Preferences page) wins over the older single "search location" answer: that one is
+  // often the city from onboarding (e.g. Mohali) and would silently replace a list that says "India".
   return (
-    opts.preferredSearchLocation ||
     opts.preferredLocations[0] ||
+    opts.preferredSearchLocation ||
     (!opts.remoteModeSelected ? opts.currentCity || "" : "") ||
     opts.preferredCountries[0] ||
     opts.country ||

@@ -329,6 +329,18 @@ async function finalizePortalImportSuccess(origin, body, queue, batch) {
   });
 }
 
+const PORTAL_QUOTA_STORAGE_KEY = "cpPortalQuota";
+/** Last plan / Hires seen from the dashboard is trusted for this long when the dashboard can't be reached. */
+const PORTAL_QUOTA_STALE_OK_MS = 24 * 60 * 60 * 1000;
+
+/** The last saved quota (after a service-worker restart), when it is recent enough. */
+async function restorePortalQuotaFromStorage() {
+  const saved = (await chrome.storage.local.get(PORTAL_QUOTA_STORAGE_KEY).catch(() => ({})))[PORTAL_QUOTA_STORAGE_KEY];
+  if (!saved?.data || Date.now() - Number(saved.ts || 0) > PORTAL_QUOTA_STALE_OK_MS) return false;
+  if (!portalQuotaCache?.data) portalQuotaCache = { ts: Number(saved.ts), data: saved.data };
+  return true;
+}
+
 function setPortalQuota(data) {
   try {
     const maybeOrigin = String(data?._origin || "").trim();
@@ -339,6 +351,9 @@ function setPortalQuota(data) {
     // ignore
   }
   portalQuotaCache = { ts: Date.now(), data: data && typeof data === "object" ? data : null };
+  // Kept in storage too: Chrome stops this service worker after ~30s idle and the in-memory copy is lost.
+  // Without it a Pro user looked like a free user with 0 Hires ("You are out of Hires") after 3 applies.
+  if (portalQuotaCache.data) void chrome.storage.local.set({ [PORTAL_QUOTA_STORAGE_KEY]: portalQuotaCache }).catch(() => null);
   if (data && typeof data === "object" && "brand" in data) void saveTeamBrand(data.brand, String(data._origin || getPortalOrigin() || ""));
   return portalQuotaCache;
 }
@@ -985,13 +1000,17 @@ function flushPortalImportsSoon() {
 
 async function refreshPortalQuota() {
   const preferred = getPortalOrigin();
-  const candidates = preferred ? [preferred, ...(await detectPortalOriginsFromTabs()).filter((o) => o !== preferred)] : await detectPortalOriginsFromTabs();
+  // Open dashboard tabs first, then every known address (the dashboard tab may be closed).
+  const candidates = [...new Set([preferred, ...(await detectPortalOriginsFromTabs().catch(() => [])), ...PORTAL_FALLBACK_ORIGINS].filter(Boolean))];
+  const settings = await getSettings().catch(() => null);
   for (const origin of candidates) {
     try {
       const res = await fetch(`${origin}/api/user/quota`, {
         method: "GET",
         cache: "no-store",
         credentials: "include",
+        headers: portalAuthHeaders(settings),
+        signal: AbortSignal.timeout(10000),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) continue;
@@ -1002,7 +1021,8 @@ async function refreshPortalQuota() {
       // try next origin
     }
   }
-  return false;
+  // Dashboard not reachable right now: use the last plan we saw (a Pro user stays unlimited).
+  return restorePortalQuotaFromStorage();
 }
 
 async function flushPortalImports() {

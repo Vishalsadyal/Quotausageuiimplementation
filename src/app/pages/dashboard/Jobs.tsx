@@ -2119,7 +2119,11 @@ export default function Jobs() {
     });
   };
   const setPrefTitles = (values: string[]) => setPrefListChecked(["cp_pref_search_terms", "preferred_job_titles"], values);
-  const setPrefLocations = (values: string[]) => setPrefListChecked(["cp_pref_search_locations"], values);
+  // The older single "search location" answer follows the list's first place, so the two never disagree.
+  const setPrefLocations = (values: string[]) => {
+    setPrefListChecked(["cp_pref_search_locations"], values);
+    setPref("cp_pref_search_location", values[0] || "");
+  };
   // Locations already saved that are really work modes ("Remote"...). They are shown in red until changed.
   const badLocations = prefList("cp_pref_search_locations").filter((place) => locationEntryProblem(place));
   const togglePrefListItem = (key: string, option: string) => {
