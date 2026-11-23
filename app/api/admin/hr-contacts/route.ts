@@ -5,7 +5,8 @@ import { handleApiError, ok, parsePagination } from "src/lib/api";
 import { istDay } from "src/lib/hr-contacts";
 
 // Admin > HR Contacts: the shared recruiter pool (src/lib/hr-contacts.ts).
-// GET ?q=&kind=phone|email&wa=valid|invalid|unknown&userId=&page=
+// GET ?q=&kind=phone|email&wa=valid|invalid|unknown&userId=&mode=remote|hybrid|onsite&type=fulltime|internship|contract
+//     &exp=0-1|1-3|3-5|5-8|8-99&location=&link=1|0&page=
 //   summary      pool totals, growth, WhatsApp / email checks, deliveries
 //   contributors users who collected the most contacts (HrContactSighting)
 //   receivers    Pro Connect users who got contacts (HrContactDelivery) and how many they messaged
@@ -24,11 +25,27 @@ export async function GET(req: Request) {
     const kind = url.searchParams.get("kind");
     const wa = url.searchParams.get("wa");
     const userId = (url.searchParams.get("userId") || "").trim();
+    const mode = url.searchParams.get("mode");
+    const type = url.searchParams.get("type");
+    const exp = url.searchParams.get("exp");
+    const location = (url.searchParams.get("location") || "").trim();
+    const link = url.searchParams.get("link");
 
     const where: Prisma.HrContactWhereInput = {};
     if (kind === "phone" || kind === "email") where.kind = kind;
     if (wa === "valid" || wa === "invalid" || wa === "unknown") Object.assign(where, { kind: "phone", waStatus: wa });
     if (userId) where.sightings = { some: { userId } };
+    if (mode === "remote" || mode === "hybrid" || mode === "onsite") where.workMode = mode;
+    if (type === "fulltime" || type === "internship" || type === "contract") where.jobType = type;
+    if (location) where.location = { contains: location, mode: "insensitive" };
+    if (link === "1") where.postUrl = { not: "" };
+    if (link === "0") where.postUrl = "";
+    const expRange = exp?.match(/^(\d{1,2})-(\d{1,2})$/);
+    if (expRange) {
+      // Overlaps the asked range: starts at or below its top, and (no upper bound or) ends at or above its bottom.
+      const [lo, hi] = [Number(expRange[1]), Number(expRange[2])];
+      where.AND = [{ expMin: { not: null, lte: hi } }, { OR: [{ expMax: null }, { expMax: { gte: lo } }] }];
+    }
     if (q) {
       where.OR = [
         { value: { contains: q.replace(/^\+/, ""), mode: "insensitive" } },
@@ -42,7 +59,7 @@ export async function GET(req: Request) {
     const today = istDay();
     const [
       total, phones, emails, new24h, new7d, waValid, waInvalid, emailValid, removals,
-      deliveredTotal, deliveredToday, messagedTotal, privateOutreach,
+      deliveredTotal, deliveredToday, messagedTotal, privateOutreach, withLink,
       contacts, filteredTotal, topContributors, topReceivers, messagedByUser,
     ] = await Promise.all([
       prisma.hrContact.count(),
@@ -58,6 +75,7 @@ export async function GET(req: Request) {
       prisma.hrContactDelivery.count({ where: { day: today } }),
       prisma.hrContactDelivery.count({ where: { sentAt: { not: null } } }),
       prisma.hROutreachContact.count(),
+      prisma.hrContact.count({ where: { postUrl: { not: "" } } }),
       prisma.hrContact.findMany({
         where,
         orderBy: { lastSeenAt: "desc" },
@@ -86,7 +104,7 @@ export async function GET(req: Request) {
     return ok("HR contacts fetched", {
       summary: {
         total, phones, emails, new24h, new7d, waValid, waInvalid, waUnknown: Math.max(0, phones - waValid - waInvalid),
-        emailValid, removals, deliveredTotal, deliveredToday, messagedTotal, privateOutreach,
+        emailValid, removals, deliveredTotal, deliveredToday, messagedTotal, privateOutreach, withLink,
       },
       contributors: topContributors.map((c) => ({
         user: byId.get(c.userId) || { id: c.userId, name: "(deleted user)", email: "", plan: "free" },
@@ -109,6 +127,11 @@ export async function GET(req: Request) {
         jobTitle: c.jobTitle,
         location: c.location,
         postUrl: c.postUrl,
+        postSnippet: c.postSnippet,
+        workMode: c.workMode,
+        jobType: c.jobType,
+        expMin: c.expMin,
+        expMax: c.expMax,
         waStatus: c.waStatus,
         emailStatus: c.emailStatus,
         seenCount: c.seenCount,

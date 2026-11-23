@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { CheckCircle2, Clock, Copy, Gift, Loader2, MessageCircle, Share2, Users } from "lucide-react";
 import { AppLoader } from '../../components/AppLoader';
 
+import { PageTitle } from "../../components/PageTitle";
 // Refer & Earn: share your link; every N friends who sign up through it and finish onboarding
 // earn you a free plan period (rules set in Admin > Growth).
 
@@ -61,15 +62,11 @@ export default function Referrals() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-lg font-bold leading-tight text-gray-900">
-          <Gift className="h-5 w-5 text-fuchsia-600" /> Refer &amp; Earn
-        </h1>
-        <p className="mt-0.5 text-xs text-gray-500">
-          Invite {data.rule.threshold} friends, get {reward}. A friend counts once they sign up with your link and finish
-          onboarding.
-        </p>
-      </div>
+      <PageTitle
+        icon={<Gift className="h-5 w-5 shrink-0 text-fuchsia-600" />}
+        title="Refer & Earn"
+        subtitle={`Invite ${data.rule.threshold} friends, get ${reward}. A friend counts once they sign up with your link and finish onboarding.`}
+      />
 
       {!data.enabled && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">

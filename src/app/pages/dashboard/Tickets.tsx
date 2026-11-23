@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, CircleDot, LifeBuoy, Loader2, Send, Star } from 'lucide-react';
 
+import { PageTitle } from "../../components/PageTitle";
 // Settings > My Tickets: bad ratings and bug reports from the "Rate us" popup (components/FeedbackPrompt.tsx),
 // as a conversation with the team (who answer in Admin > Ratings). Replying to a closed ticket reopens it.
 
@@ -95,15 +96,11 @@ export default function Tickets() {
 
   return (
     <div className="max-w-3xl space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center">
-          <LifeBuoy className="w-5 h-5 text-purple-600" />
-        </div>
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">My Tickets</h1>
-          <p className="text-sm text-gray-500">Problems you told us about. Chat with our team here; we close the ticket once it's fixed.</p>
-        </div>
-      </div>
+      <PageTitle
+        icon={<LifeBuoy className="w-5 h-5 shrink-0 text-purple-600" />}
+        title="My Tickets"
+        subtitle="Problems you told us about. Chat with our team here; we close the ticket once it's fixed."
+      />
 
       {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
 

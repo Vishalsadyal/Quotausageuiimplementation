@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, ty
 import { useNavigate, useSearchParams } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useAuth } from "../../context/AuthContext";
-import { AlertCircle, ArrowLeftRight, Building2, Check, ChevronLeft, Chrome, ExternalLink, FileText, Home, Lightbulb, Loader2, Lock, MapPin, Plus, RefreshCw, Sparkles, UploadCloud, X, type LucideIcon } from "lucide-react";
-import { InsightPanel, MapPanel, ProfileCard, useOnboardingInsights } from "./OnboardingPanels";
+import { AlertCircle, ArrowLeftRight, Building2, Check, ChevronLeft, Chrome, ExternalLink, FileText, Home, Lightbulb, Loader2, MapPin, Plus, RefreshCw, Sparkles, UploadCloud, X, type LucideIcon } from "lucide-react";
+import { InsightPanel, MapPanel, Panel, ProfileCard, useOnboardingInsights } from "./OnboardingPanels";
 import { captureEvent } from "src/lib/posthog-client";
 import { extensionMissingReason } from "src/lib/extension-bridge-client";
 import { useExtensionStore } from "../../hooks/useExtensionStore";
@@ -12,6 +12,7 @@ import { ChromeLogo } from "../../components/ChromeLogo";
 import { patchLocalOnboardingDraft } from "src/lib/onboarding-draft";
 import type { JobPreferences, MasterProfile, PendingQuestion, ScreeningAnswerType, ScreeningSource } from "./Onboarding";
 
+import { ExtensionSyncHelp, isExtensionNoReply } from "../../components/ExtensionSyncHelp";
 // One question per screen onboarding (25 screens in 8 sections). It edits the same profile / preferences
 // state as the classic form (Onboarding.tsx keeps loading, autosave and the final save) and writes the
 // extra lists (skills, skip keywords, search filters, messages) to the same keys the Jobs page uses.
@@ -49,7 +50,7 @@ type Props = {
   /** Saves the answers, then reloads the page (on the same step) so a just-installed extension connects. */
   onReloadPage: () => Promise<void>;
   /** Saves everything; a paid plan then opens its checkout, otherwise the user goes to Jobs. */
-  onFinish: (plan?: PaidPlanChoice) => Promise<boolean>;
+  onFinish: (plan?: PaidPlanChoice, cycle?: "monthly" | "yearly") => Promise<boolean>;
   /** New accounts must buy a plan: the last screen hides "Continue with Free". */
   requirePayment?: boolean;
   /** Signed-in user, for this browser's copy of the onboarding draft. */
@@ -63,18 +64,22 @@ type Props = {
 type PaidPlanChoice = "pro" | "connect" | "coach";
 
 // Same plans and prices as the Billing page.
-const PLAN_CARDS: Array<{ id: PaidPlanChoice; name: string; price: string; tagline: string; badge?: string }> = [
-  { id: "pro", name: "Pro", price: "₹99", tagline: "Unlimited auto-apply + recruiter outreach", badge: "Best value" },
-  { id: "connect", name: "Pro Connect", price: "₹499", tagline: "Pro + 20 fresh recruiter contacts every day" },
-  { id: "coach", name: "Career Coach", price: "₹1,849", tagline: "1-on-1 human guidance + automation" },
+// rupees = the monthly price (src/lib/plans.ts planAmountPaise); yearly is 10x that for 365 days (2 months free).
+const PLAN_CARDS: Array<{ id: PaidPlanChoice; name: string; rupees: number; tagline: string; badge?: string }> = [
+  { id: "pro", name: "Pro", rupees: 99, tagline: "Unlimited auto-apply + recruiter outreach", badge: "Best value" },
+  { id: "connect", name: "Pro Connect", rupees: 499, tagline: "Pro + 20 recruiter contacts a day" },
+  { id: "coach", name: "Career Coach", rupees: 1849, tagline: "1-on-1 human guidance + automation" },
 ];
+const YEARLY_MONTHS_CHARGED = 10;
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 // Cheapest auto-apply plan of each competitor, from public reviews (Nov 2026, ₹ at ~₹88/$). Re-check before changing.
-const COMPETITOR_PRICES: Array<{ name: string; price: string; note: string }> = [
-  { name: "LiftmyCV", price: "₹880/mo", note: "$9.99/mo · unlimited ₹6,150/mo" },
-  { name: "LazyApply", price: "₹8,700/yr", note: "$99/yr, paid upfront" },
-  { name: "JobCopilot", price: "₹2,500/mo", note: "from ~$28/mo" },
-  { name: "AIApply", price: "₹4,300/mo", note: "$49/mo for 100 applies" },
+// monthly / yearly in ₹: monthly plans x12 for a year; LazyApply is yearly only, so its month is the year / 12.
+const COMPETITOR_PRICES: Array<{ name: string; monthly: number; yearly: number; note: string }> = [
+  { name: "LiftmyCV", monthly: 880, yearly: 880 * 12, note: "$9.99/mo · unlimited ₹6,150/mo" },
+  { name: "LazyApply", monthly: Math.round(8700 / 12), yearly: 8700, note: "$99/yr, paid upfront" },
+  { name: "JobCopilot", monthly: 2500, yearly: 2500 * 12, note: "from ~$28/mo" },
+  { name: "AIApply", monthly: 4300, yearly: 4300 * 12, note: "$49/mo for 100 applies" },
 ];
 
 const TOTAL_STEPS = 25;
@@ -106,6 +111,8 @@ const WORK_MODE_CARDS: Array<{ value: string; label: string; icon: LucideIcon }>
   { value: "Onsite", label: "In-office", icon: Building2 },
   { value: "Flexible", label: "Open to all", icon: Sparkles },
 ];
+const CITY_SUGGESTIONS = ["Bengaluru", "Hyderabad", "Pune", "Mumbai", "Delhi NCR", "Gurugram", "Noida", "Chennai", "Kolkata", "Ahmedabad", "Chandigarh", "Jaipur"];
+const EXCLUDE_SUGGESTIONS = ["Unpaid", "Commission only", "Night shift", "Internship", "Junior", "Security Clearance", "Sales"];
 const COUNTRY_SUGGESTIONS = ["India", "United States", "United Kingdom", "Canada", "Germany", "United Arab Emirates", "Singapore", "Australia", "Netherlands", "Ireland"];
 const DEFAULT_EXCLUDE = ["Internship", "Junior", "Unpaid", "Security Clearance"];
 const DATE_POSTED_OPTIONS = ["Past 24 hours", "Past week", "Past month", "Any time"];
@@ -233,6 +240,7 @@ function ChipInput({
   suggestions = [],
   reject,
   chipTone = "violet",
+  suggestionsBelowOnSmallOnly = false,
 }: {
   values: string[];
   onChange: (values: string[]) => void;
@@ -240,6 +248,8 @@ function ChipInput({
   suggestions?: string[];
   reject?: (value: string) => string | null;
   chipTone?: "violet" | "rose";
+  /** The suggestions are shown in the right-side panel on large screens, so only show them below on small ones. */
+  suggestionsBelowOnSmallOnly?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
@@ -314,7 +324,7 @@ function ChipInput({
         </div>
       ) : null}
       {remaining.length ? (
-        <div className="mt-3">
+        <div className={`mt-3 ${suggestionsBelowOnSmallOnly ? "lg:hidden" : ""}`}>
           <p className="mb-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-400">Suggestions</p>
           <div className="flex flex-wrap justify-center gap-1.5">
             {remaining.map((s) => (
@@ -326,6 +336,64 @@ function ChipInput({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Right-side panel on large screens: one-click suggestions for a list step, plus its AI button. */
+function SuggestionsPanel({
+  items,
+  taken,
+  onAdd,
+  aiLabel,
+  aiBusyLabel,
+  aiBusy,
+  onAi,
+  note,
+  footer,
+}: {
+  items: string[];
+  taken: string[];
+  onAdd: (value: string) => void;
+  aiLabel?: string;
+  aiBusyLabel?: string;
+  aiBusy?: boolean;
+  onAi?: () => void;
+  note?: string;
+  footer?: string;
+}) {
+  const remaining = items.filter((s) => !taken.some((v) => v.toLowerCase() === s.toLowerCase())).slice(0, 14);
+  return (
+    <Panel title="Suggestions" icon={Sparkles}>
+      {remaining.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {remaining.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onAdd(s)}
+              className="rounded-full border border-dashed border-slate-300 bg-white/70 px-3 py-1 text-sm text-slate-700 hover:border-violet-400 hover:text-violet-700"
+            >
+              + {s}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500">{onAi ? "No more suggestions. Let AI read your resume for more." : "All suggestions added."}</p>
+      )}
+      {onAi ? (
+        <button
+          type="button"
+          onClick={onAi}
+          disabled={aiBusy}
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-700 shadow-sm hover:bg-violet-50 disabled:opacity-60"
+        >
+          {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+          {aiBusy ? aiBusyLabel : aiLabel}
+        </button>
+      ) : null}
+      {note ? <p className="mt-2 text-center text-xs font-medium text-slate-500">{note}</p> : null}
+      {footer ? <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">{footer}</p> : null}
+    </Panel>
   );
 }
 
@@ -526,8 +594,9 @@ export default function OnboardingFlow(props: Props) {
   const [experienceLevels, setExperienceLevels] = useState<string[]>([]);
   const [messages, setMessages] = useState({ wa: "", emailSubject: "", emailBody: "" });
   const [extrasLoaded, setExtrasLoaded] = useState(false);
-  const [messageTab, setMessageTab] = useState<"wa" | "email">("wa");
   const [chosenPlan, setChosenPlan] = useState<PaidPlanChoice>("pro");
+  // Yearly is shown first: the monthly price then looks small next to it.
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("yearly");
   const [reloading, setReloading] = useState(false);
   const insights = useOnboardingInsights();
 
@@ -831,11 +900,15 @@ export default function OnboardingFlow(props: Props) {
   };
 
   // Single-choice screens move on by themselves, like the reference design.
-  const pickAndAdvance = (apply: () => void) => {
-    apply();
-    setLocalError("");
-    window.setTimeout(() => goTo(step + 1), 220);
-  };
+  // Steps 7, 8, 10 and 11 start with the usual answer already picked (most users apply to jobs at home);
+  // the user can change it and moves on with Continue (no Skip).
+  useEffect(() => {
+    if (step === 7 && !profile.workAuthorizationUS) setProfile((p) => ({ ...p, workAuthorizationUS: "Not authorized" }));
+    if (step === 8 && !profile.visaSponsorship) setProfile((p) => ({ ...p, visaSponsorship: "No" }));
+    if (step === 10 && !profile.educationLevel) setProfile((p) => ({ ...p, educationLevel: "Bachelor's Degree" }));
+    if (step === 11 && !profile.englishProficiency) setProfile((p) => ({ ...p, englishProficiency: "Professional" }));
+  }, [step, profile.workAuthorizationUS, profile.visaSponsorship, profile.educationLevel, profile.englishProficiency]);
+
 
   // The popup's button repeats whatever the user clicked: Pay, or Continue with Free.
   const lastFinishFree = useRef(false);
@@ -851,7 +924,7 @@ export default function OnboardingFlow(props: Props) {
     setMissingSteps([]);
     setBusy(true);
     try {
-      const ok = await onFinish(plan);
+      const ok = await onFinish(plan, plan ? billingCycle : undefined);
       // Sent only when the save (and, for a paid plan, the payment) went through.
       if (ok) captureEvent("onboarding_completed", { plan: plan || "free", paid: Boolean(plan), extension_installed: extensionInstalled });
     } finally {
@@ -993,25 +1066,22 @@ export default function OnboardingFlow(props: Props) {
     case 7:
       title = "Are you authorized to work in the U.S.?";
       hint = "Only used when you apply to U.S. jobs.";
-      optional = true;
-      autoAdvance = true;
       body = (
         <ChoiceCards
           options={US_WORK_AUTH_OPTIONS.map((o) => ({ value: o, label: o }))}
           value={profile.workAuthorizationUS}
-          onPick={(v) => pickAndAdvance(() => setProfile((p) => ({ ...p, workAuthorizationUS: v })))}
+          onPick={(v) => setProfile((p) => ({ ...p, workAuthorizationUS: v }))}
         />
       );
       break;
     case 8:
       title = "Will you need visa sponsorship?";
       hint = "Employers ask this on almost every application.";
-      autoAdvance = true;
       body = (
         <ChoiceCards
           options={[{ value: "No", label: "No, I don't need sponsorship" }, { value: "Yes", label: "Yes, I'll need sponsorship" }]}
           value={profile.visaSponsorship}
-          onPick={(v) => pickAndAdvance(() => setProfile((p) => ({ ...p, visaSponsorship: v })))}
+          onPick={(v) => setProfile((p) => ({ ...p, visaSponsorship: v }))}
         />
       );
       break;
@@ -1054,26 +1124,22 @@ export default function OnboardingFlow(props: Props) {
       break;
     case 10:
       title = "What's your highest education?";
-      autoAdvance = true;
-      optional = true;
       body = (
         <ChoiceCards
           columns={2}
           options={EDUCATION_OPTIONS.map((o) => ({ value: o, label: o }))}
           value={profile.educationLevel}
-          onPick={(v) => pickAndAdvance(() => setProfile((p) => ({ ...p, educationLevel: v })))}
+          onPick={(v) => setProfile((p) => ({ ...p, educationLevel: v }))}
         />
       );
       break;
     case 11:
       title = "How well do you speak English?";
-      autoAdvance = true;
-      optional = true;
       body = (
         <ChoiceCards
           options={ENGLISH_OPTIONS.map((o) => ({ value: o, label: o }))}
           value={profile.englishProficiency}
-          onPick={(v) => pickAndAdvance(() => setProfile((p) => ({ ...p, englishProficiency: v })))}
+          onPick={(v) => setProfile((p) => ({ ...p, englishProficiency: v }))}
         />
       );
       break;
@@ -1090,7 +1156,7 @@ export default function OnboardingFlow(props: Props) {
             }}
             placeholder="Type a job title…"
           />
-          <div className="mt-3 text-center">
+          <div className="mt-3 text-center lg:hidden">
             <button
               type="button"
               onClick={() => void onGenerateAi()}
@@ -1142,7 +1208,8 @@ export default function OnboardingFlow(props: Props) {
           values={preferences.searchLocations}
           onChange={(values) => setPreferences((p) => ({ ...p, searchLocations: values }))}
           placeholder="Type a city…"
-          suggestions={profile.city ? [profile.city] : []}
+          suggestions={uniq([profile.city, ...CITY_SUGGESTIONS].filter(Boolean))}
+          suggestionsBelowOnSmallOnly
           reject={(v) => (isRemoteLike(v) ? "Remote / work from home is not a location. Pick Remote on the previous screen." : null)}
         />
       );
@@ -1156,6 +1223,7 @@ export default function OnboardingFlow(props: Props) {
           onChange={(values) => setPreferences((p) => ({ ...p, preferredCountries: values }))}
           placeholder="Type a country…"
           suggestions={uniq([profile.country, ...COUNTRY_SUGGESTIONS].filter(Boolean))}
+          suggestionsBelowOnSmallOnly
           reject={(v) => (isRemoteLike(v) ? "That's a work mode, not a country." : null)}
         />
       );
@@ -1199,8 +1267,8 @@ export default function OnboardingFlow(props: Props) {
       optional = true;
       body = (
         <div>
-          <ChipInput values={skills} onChange={setSkills} placeholder="Add a skill, e.g. React…" suggestions={uniq([...aiSkills, ...suggestedSkills])} />
-          <div className="mt-3 text-center">
+          <ChipInput values={skills} onChange={setSkills} placeholder="Add a skill, e.g. React…" suggestions={uniq([...aiSkills, ...suggestedSkills])} suggestionsBelowOnSmallOnly />
+          <div className="mt-3 text-center lg:hidden">
             <button
               type="button"
               onClick={() => void suggestSkills()}
@@ -1219,7 +1287,7 @@ export default function OnboardingFlow(props: Props) {
       title = "Jobs mentioning these will be skipped";
       hint = "Negative & exclude keywords (auto-skip). Add anything you never want to apply to.";
       optional = true;
-      body = <ChipInput values={excludeKeywords} onChange={setExcludeKeywords} placeholder="e.g. Unpaid, Night shift…" chipTone="rose" suggestions={["Unpaid", "Commission only", "Night shift", "Internship", "Junior", "Security Clearance", "Sales"]} />;
+      body = <ChipInput values={excludeKeywords} onChange={setExcludeKeywords} placeholder="e.g. Unpaid, Night shift…" chipTone="rose" suggestions={EXCLUDE_SUGGESTIONS} suggestionsBelowOnSmallOnly />;
       break;
     case 20:
       title = "Any companies you never want to apply to?";
@@ -1273,13 +1341,8 @@ export default function OnboardingFlow(props: Props) {
             <p className="mb-1.5 text-center text-sm font-semibold text-slate-700">Experience level (none = any)</p>
             <MultiChips options={EXPERIENCE_LEVEL_OPTIONS} values={experienceLevels} onToggle={(v) => setExperienceLevels((l) => toggle(l, v))} />
           </div>
-          {/* Always on: the extension only applies through LinkedIn Easy Apply. */}
-          <div className="flex items-center justify-center gap-2 text-sm font-semibold text-slate-700">
-            <span>Easy Apply jobs only</span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-3 py-1.5 text-white" title="Always on">
-              <Lock className="h-3.5 w-3.5" /> Yes
-            </span>
-          </div>
+          {/* Easy Apply only is always on (the extension applies through LinkedIn Easy Apply), so it is not shown;
+              it is still saved as "Yes" when this step is saved. */}
         </div>
       );
       break;
@@ -1288,27 +1351,35 @@ export default function OnboardingFlow(props: Props) {
       hint = "Sent from the WhatsApp and Email tools. {name}, {job_title} and {company} are filled in for each post.";
       optional = true;
       body = (
-        <div className="mx-auto w-full max-w-xl space-y-3">
-          <div className="mx-auto flex w-fit rounded-full bg-white p-1 shadow-sm">
-            {(["wa", "email"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setMessageTab(tab)}
-                className={`rounded-full px-5 py-1.5 text-sm font-semibold transition ${messageTab === tab ? "bg-violet-600 text-white" : "text-slate-600 hover:text-slate-900"}`}
-              >
-                {tab === "wa" ? "WhatsApp" : "Email"}
-              </button>
-            ))}
+        // WhatsApp and Email side by side (one row), stacked on phones.
+        <div className="mx-auto grid w-full max-w-3xl gap-3 md:grid-cols-2">
+          <div className="flex flex-col">
+            <p className="mb-1.5 text-sm font-semibold text-slate-700">WhatsApp</p>
+            <textarea
+              aria-label="WhatsApp message"
+              value={messages.wa}
+              onChange={(e) => setMessages((m) => ({ ...m, wa: e.target.value }))}
+              rows={10}
+              className="w-full flex-1 resize-none rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+            />
           </div>
-          {messageTab === "wa" ? (
-            <textarea aria-label="WhatsApp message" value={messages.wa} onChange={(e) => setMessages((m) => ({ ...m, wa: e.target.value }))} rows={9} className="w-full resize-none rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
-          ) : (
-            <>
-              <TextField value={messages.emailSubject} onChange={(v) => setMessages((m) => ({ ...m, emailSubject: v }))} placeholder="Email subject" />
-              <textarea aria-label="Email message" value={messages.emailBody} onChange={(e) => setMessages((m) => ({ ...m, emailBody: e.target.value }))} rows={7} className="w-full resize-none rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
-            </>
-          )}
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-semibold text-slate-700">Email</p>
+            <input
+              aria-label="Email subject"
+              value={messages.emailSubject}
+              onChange={(e) => setMessages((m) => ({ ...m, emailSubject: e.target.value }))}
+              placeholder="Email subject"
+              className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+            />
+            <textarea
+              aria-label="Email message"
+              value={messages.emailBody}
+              onChange={(e) => setMessages((m) => ({ ...m, emailBody: e.target.value }))}
+              rows={7}
+              className="w-full flex-1 resize-none rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+            />
+          </div>
         </div>
       );
       break;
@@ -1393,56 +1464,114 @@ export default function OnboardingFlow(props: Props) {
       title = "You're all set! Pick your plan";
       hint = `${preferences.searchTerms.length} job titles · ${skills.length} skills · ${excludeKeywords.length} skip keywords are ready.`;
       const plan = PLAN_CARDS.find((p) => p.id === chosenPlan) || PLAN_CARDS[0];
-      continueLabel = `Pay ${plan.price} · ${plan.name} for 30 days`;
+      const yearly = billingCycle === "yearly";
+      const priceOf = (p: (typeof PLAN_CARDS)[number]) => (yearly ? p.rupees * YEARLY_MONTHS_CHARGED : p.rupees);
+      continueLabel = `Pay ${inr(priceOf(plan))} · ${plan.name} for ${yearly ? "1 year" : "30 days"}`;
       body = (
-        <div className="mx-auto grid w-full max-w-xl gap-2.5" role="radiogroup" aria-label="Plan">
-          <p className="-mt-2 text-center text-sm font-bold text-violet-700">Get hired faster: hundreds of applications in your first 15 days</p>
-          <p className="-mt-1 text-center text-xs font-medium text-slate-500">One-time payment · no auto-renewal</p>
-          {PLAN_CARDS.map((p) => {
-            const active = p.id === chosenPlan;
-            return (
+        <div className="mx-auto w-full max-w-2xl space-y-3">
+          <p className="-mt-3 text-center text-xs font-medium text-slate-500">
+            <b className="text-violet-700">Hundreds of applications in your first 15 days</b> · one-time payment, no auto-renewal
+          </p>
+
+          {/* Yearly / Monthly switch (yearly first) */}
+          <div className="mx-auto flex w-fit rounded-full bg-white p-1 shadow-sm" role="radiogroup" aria-label="Billing period">
+            {(["yearly", "monthly"] as const).map((c) => (
               <button
-                key={p.id}
+                key={c}
                 type="button"
                 role="radio"
-                aria-checked={active}
-                onClick={() => setChosenPlan(p.id)}
-                className={`relative flex w-full items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 text-left shadow-sm transition ${
-                  active ? "border-violet-500 ring-4 ring-violet-500/10" : "border-transparent hover:border-violet-200"
-                }`}
+                aria-checked={billingCycle === c}
+                onClick={() => setBillingCycle(c)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${billingCycle === c ? "bg-violet-600 text-white shadow" : "text-slate-600 hover:text-slate-900"}`}
               >
-                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? "border-violet-600 bg-violet-600" : "border-slate-300"}`}>
-                  {active ? <Check className="h-3 w-3 text-white" /> : null}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-base font-bold text-slate-900">
-                    {p.name}
-                    {p.badge ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">{p.badge}</span> : null}
-                  </span>
-                  <span className="block text-xs text-slate-500">{p.tagline}</span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="block text-lg font-black text-violet-700">{p.price}</span>
-                  <span className="block text-[11px] text-slate-500">30 days</span>
-                </span>
+                {c === "yearly" ? (
+                  <>
+                    Yearly <span className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${billingCycle === c ? "bg-white/20" : "bg-emerald-100 text-emerald-700"}`}>2 months free</span>
+                  </>
+                ) : (
+                  "Monthly"
+                )}
               </button>
-            );
-          })}
-          <div className="mt-1 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">What other auto-apply tools charge</p>
-            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
-              {COMPETITOR_PRICES.map((c) => (
-                <li key={c.name} className="min-w-0">
-                  <span className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="font-semibold text-slate-700">{c.name}</span>
-                    <span className="font-bold text-slate-500 line-through decoration-slate-400">{c.price}</span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Plan">
+            {PLAN_CARDS.map((p) => {
+              const active = p.id === chosenPlan;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setChosenPlan(p.id)}
+                  className={`relative flex flex-col rounded-2xl border-2 bg-white px-3.5 py-3 text-left shadow-sm transition ${
+                    active ? "border-violet-500 ring-4 ring-violet-500/10" : "border-transparent hover:border-violet-200"
+                  }`}
+                >
+                  {p.badge ? (
+                    <span className="absolute -top-2 right-3 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">{p.badge}</span>
+                  ) : null}
+                  <span className="flex items-center gap-2">
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${active ? "border-violet-600 bg-violet-600" : "border-slate-300"}`}>
+                      {active ? <Check className="h-2.5 w-2.5 text-white" /> : null}
+                    </span>
+                    <span className="text-sm font-bold text-slate-900">{p.name}</span>
                   </span>
-                  <span className="block truncate text-[11px] text-slate-400">{c.note}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-sm font-semibold text-violet-700">AutoApplyCV Pro: ₹99 for 30 days · works on Naukri & Indeed too</p>
-            <p className="mt-0.5 text-[10px] text-slate-400">Approx. starting prices from public reviews, Nov 2026.</p>
+                  <span className="mt-1.5 text-xl font-black text-violet-700">
+                    {inr(priceOf(p))}
+                    <span className="text-xs font-semibold text-slate-500"> / {yearly ? "year" : "30 days"}</span>
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {yearly ? (
+                      <>
+                        {inr(Math.round(priceOf(p) / 12))}/mo · <s>{inr(p.rupees * 12)}</s>
+                      </>
+                    ) : (
+                      "Renew anytime"
+                    )}
+                  </span>
+                  <span className="mt-1.5 text-xs leading-snug text-slate-600">{p.tagline}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Competitors, one compact strip */}
+          <div className="rounded-2xl border border-slate-200 bg-white/70 px-3.5 py-2.5">
+            {(() => {
+              // How much less Pro costs than each competitor, for the same period (year or month).
+              const ours = yearly ? PLAN_CARDS[0].rupees * YEARLY_MONTHS_CHARGED : PLAN_CARDS[0].rupees;
+              const percentLess = (theirs: number) => Math.max(0, Math.round((1 - ours / theirs) * 100));
+              const best = Math.max(...COMPETITOR_PRICES.map((c) => percentLess(yearly ? c.yearly : c.monthly)));
+              return (
+                <>
+                  <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                    Others charge
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 normal-case tracking-normal text-emerald-700">Pro is up to {best}% less</span>
+                  </p>
+                  <ul className="mt-1 grid grid-cols-2 gap-x-6 gap-y-0.5 text-xs">
+                    {COMPETITOR_PRICES.map((c) => {
+                      const theirs = yearly ? c.yearly : c.monthly;
+                      return (
+                        <li key={c.name} className="flex items-baseline justify-between gap-2" title={c.note}>
+                          <span className="font-semibold text-slate-600">{c.name}</span>
+                          <span className="flex items-baseline gap-1.5">
+                            <s className="font-semibold text-slate-500">
+                              {inr(theirs)}/{yearly ? "yr" : "mo"}
+                            </s>
+                            <span className="text-[11px] font-bold text-emerald-600">{percentLess(theirs)}% less</span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              );
+            })()}
+            <p className="mt-1 text-xs font-semibold text-violet-700">
+              AutoApplyCV Pro: {yearly ? `${inr(PLAN_CARDS[0].rupees * YEARLY_MONTHS_CHARGED)} for a whole year` : `${inr(PLAN_CARDS[0].rupees)} for 30 days`} · works on Naukri & Indeed too
+            </p>
           </div>
         </div>
       );
@@ -1545,7 +1674,11 @@ export default function OnboardingFlow(props: Props) {
             <h1 className="mx-auto max-w-2xl text-center text-2xl font-bold leading-tight tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
             {hint ? <p className="mx-auto mt-2 max-w-xl text-center text-sm text-slate-500">{hint}</p> : null}
             <div className="mt-5">{body}</div>
-            {shownError ? (
+            {isExtensionNoReply(shownError) ? (
+              <div className="mx-auto mt-3 max-w-xl">
+                <ExtensionSyncHelp />
+              </div>
+            ) : shownError ? (
               <p className="mx-auto mt-3 flex max-w-xl items-center justify-center gap-1.5 text-center text-sm font-medium text-red-600">
                 <AlertCircle className="h-4 w-4 shrink-0" /> {shownError}
               </p>
@@ -1554,6 +1687,57 @@ export default function OnboardingFlow(props: Props) {
           </AnimatePresence>
         </div>
           <aside className="hidden min-h-0 flex-col justify-center py-4 lg:flex">
+            {step === 12 ? (
+              // Job titles: popular roles to add with one click, and the resume-based AI button.
+              <SuggestionsPanel
+                items={(insights?.topTitles || []).map((t) => t.title)}
+                taken={preferences.searchTerms}
+                onAdd={(title) => {
+                  const values = uniq([...preferences.searchTerms, title]);
+                  setPreferences((p) => ({ ...p, searchTerms: values }));
+                  setProfile((p) => ({ ...p, preferredJobTitles: values }));
+                }}
+                aiLabel="Suggest titles from my resume"
+                aiBusyLabel="Finding titles from your resume…"
+                aiBusy={generatingAi}
+                onAi={() => void onGenerateAi()}
+                footer="Titles decide which jobs match. Add every title you'd accept."
+              />
+            ) : step === 15 ? (
+              <SuggestionsPanel
+                items={uniq([profile.city, ...CITY_SUGGESTIONS].filter(Boolean))}
+                taken={preferences.searchLocations}
+                onAdd={(city) => setPreferences((p) => ({ ...p, searchLocations: uniq([...p.searchLocations, city]) }))}
+                footer="Jobs are searched in these cities."
+              />
+            ) : step === 16 ? (
+              <SuggestionsPanel
+                items={uniq([profile.country, ...COUNTRY_SUGGESTIONS].filter(Boolean))}
+                taken={preferences.preferredCountries}
+                onAdd={(country) => setPreferences((p) => ({ ...p, preferredCountries: uniq([...p.preferredCountries, country]) }))}
+                footer="Jobs are searched in these countries."
+              />
+            ) : step === 19 ? (
+              <SuggestionsPanel
+                items={EXCLUDE_SUGGESTIONS}
+                taken={excludeKeywords}
+                onAdd={(word) => setExcludeKeywords(uniq([...excludeKeywords, word]))}
+                footer="A job that mentions any of these is skipped before it's applied to."
+              />
+            ) : step === 18 ? (
+              // Skills: the suggestions sit here, next to the input, instead of under it.
+              <SuggestionsPanel
+                items={uniq([...aiSkills, ...suggestedSkills])}
+                taken={skills}
+                onAdd={(skill) => setSkills(uniq([...skills, skill]))}
+                aiLabel="Suggest skills with AI"
+                aiBusyLabel="Reading your resume for skills…"
+                aiBusy={suggestingSkills}
+                onAi={() => void suggestSkills()}
+                note={skillsNote}
+                footer="Skills raise a job's match score."
+              />
+            ) : (
             <InsightPanel
               step={step}
               plan={chosenPlan}
@@ -1573,6 +1757,7 @@ export default function OnboardingFlow(props: Props) {
                 .replace(/\{job_title\}/g, preferences.searchTerms[0] || "Frontend Developer")
                 .replace(/\{company\}/g, "a company")}
             />
+            )}
           </aside>
         </div>
 
@@ -1596,7 +1781,8 @@ export default function OnboardingFlow(props: Props) {
                 Continue with Free (3 applies a day + 30 free recruiter messages)
               </button>
             ) : null}
-            {optional && step !== TOTAL_STEPS ? (
+            {/* No Skip anywhere except the extension step: phones can't install it, and they must still get through. */}
+            {optional && step === 24 && !extensionInstalled ? (
               <button
                 type="button"
                 onClick={() => void (step === lastStep ? finish() : goTo(step + 1))}

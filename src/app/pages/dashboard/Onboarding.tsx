@@ -34,6 +34,7 @@ import { startPlanPurchase } from "src/lib/plan-checkout";
 import { mustPayToFinishOnboarding } from "src/lib/onboarding";
 import { clearLocalOnboardingDraft, patchLocalOnboardingDraft, readLocalOnboardingDraft } from "src/lib/onboarding-draft";
 
+import { ExtensionSyncHelp, isExtensionNoReply } from "../../components/ExtensionSyncHelp";
 type TabKey = "profile" | "preferences" | "screening";
 
 export type ScreeningAnswerType = "text" | "boolean" | "number" | "choice" | "multiselect";
@@ -174,7 +175,8 @@ type WizardStep = {
 };
 
 const EXT_BRIDGE_PING_TIMEOUT_MS = 4500;
-const EXT_BRIDGE_ACK_TIMEOUT_MS = 5000;
+// 12s: a sleeping extension background can take several seconds to wake up and save.
+const EXT_BRIDGE_ACK_TIMEOUT_MS = 12000;
 const EXTENSION_PACKAGE_PREFIX = "AutoApplyCVExtensionVersion";
 
 function formatExtensionPackageName(version: string) {
@@ -2750,12 +2752,12 @@ export default function Onboarding() {
         planProvidedBy={user?.managedTeam?.name || null}
         userId={user?.id || ""}
         resumeStep={resumeStep}
-        onFinish={async (plan) => {
+        onFinish={async (plan, cycle) => {
           if (!plan && paymentRequired) return false;
           // Pay first, right here: finishing onboarding first would redirect away from this screen.
           if (plan && user?.plan !== plan) {
             // One-time 30-day payment: a simple checkout with no auto-renewal mandate.
-            const result = await startPlanPurchase(plan, { name: profile.fullName, email: user?.email, phone: profile.phone, userId: user?.id });
+            const result = await startPlanPurchase(plan, { name: profile.fullName, email: user?.email, phone: profile.phone, userId: user?.id }, cycle || "monthly");
             if (result.status === "dismissed") {
               setError(paymentRequired ? "Payment window closed. Pick a plan to continue." : "Payment window closed. Pick a plan again, or continue with Free.");
               return false;
@@ -2782,7 +2784,11 @@ export default function Onboarding() {
     <div className="min-h-screen w-full bg-gradient-to-b from-slate-50 via-white to-indigo-50/40 flex flex-col">
       <div className="w-full flex-1 flex flex-col max-w-5xl mx-auto px-4 py-6">
 
-        {error ? (
+        {isExtensionNoReply(error) ? (
+          <div className="mb-4">
+            <ExtensionSyncHelp onDismiss={() => setError("")} />
+          </div>
+        ) : error ? (
           <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-start justify-between gap-2.5 shadow-sm animate-fadeIn">
             <div className="flex items-start gap-2.5">
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-red-600" />

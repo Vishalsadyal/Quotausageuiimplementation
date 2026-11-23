@@ -16,6 +16,8 @@ import {
 import { buildJobSourceUrl, cleanJobText, inferJobProvider, jobProviderLabel, parseExternalJobId } from "src/lib/job-source";
 import type { ExtensionProvider } from "src/lib/extension-providers";
 
+import { PageTitle } from "../../components/PageTitle";
+import { useSearchParams } from "react-router";
 type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "dead_letter";
 type DisplayStatus = JobStatus | "skipped";
 
@@ -180,7 +182,13 @@ function pageNumbers(current: number, last: number): number[] {
 
 export default function Applications() {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
+  // ?q= comes from the search box in the dashboard header.
+  const [searchParams] = useSearchParams();
+  const headerQuery = searchParams.get("q") || "";
+  const [searchQuery, setSearchQuery] = useState(headerQuery);
+  useEffect(() => {
+    if (headerQuery) setSearchQuery(headerQuery);
+  }, [headerQuery]);
   const [loading, setLoading] = useState(true);
   // First successful load done: until then a loading panel shows instead of empty columns and zeros.
   const [loaded, setLoaded] = useState(false);
@@ -309,8 +317,7 @@ export default function Applications() {
         className="flex flex-wrap items-center justify-between gap-2.5"
       >
         <div data-guide="applications-header">
-          <h1 className="text-lg font-bold text-gray-900 leading-tight">Applications</h1>
-          <p className="text-xs text-gray-500 mt-0.5">Real application pipeline from your auto-apply jobs.</p>
+          <PageTitle title="Applications" subtitle="Real application pipeline from your auto-apply jobs." />
         </div>
         <div className="flex items-center gap-2">
           <button

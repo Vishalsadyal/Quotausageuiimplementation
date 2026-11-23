@@ -981,7 +981,8 @@
           company: company,
           email: cleanEmail,
           matchedKeyword: matchedKeyword || 'Hiring Post',
-          postSnippet: postText.slice(0, 220).replace(/\s+/g, ' '),
+          postSnippet: getPostBody(post, postText),
+          postUrl: getPostLink(post),
           timestamp: new Date().toISOString(),
           status: isContacted ? 'sent' : 'pending'
         };
@@ -1210,6 +1211,34 @@
     }
 
     return rawElements.filter((el, i, arr) => !arr.some((other, j) => i !== j && el.contains(other)));
+  }
+
+  // Public link of a post. LinkedIn's new feed has no activity id on the card itself, so look at
+  // post links first, then any urn:li:activity / ugcPost / share id anywhere inside the card.
+  function getPostLink(postEl) {
+    try {
+      const a = postEl.querySelector('a[href*="/feed/update/urn:li:"], a[href*="linkedin.com/posts/"], a[href^="/posts/"]');
+      if (a && a.href) return a.href.split('?')[0];
+      const html = postEl.outerHTML || '';
+      const m = html.match(/urn(?::|%3A)li(?::|%3A)(activity|ugcPost|share)(?::|%3A)(\d{15,22})/i);
+      if (m) return `https://www.linkedin.com/feed/update/urn:li:${m[1]}:${m[2]}/`;
+    } catch (e) {}
+    return '';
+  }
+
+  // The post's own text (job description), without the author header ("Feed post · 1st · 1d").
+  function getPostBody(postEl, fallbackText) {
+    let best = '';
+    try {
+      const nodes = postEl.querySelectorAll(
+        '[data-testid="expandable-text-box"], .feed-shared-update-v2__description, .update-components-text, .feed-shared-inline-show-more-text, .feed-shared-text'
+      );
+      for (const el of nodes) {
+        const t = (el.innerText || '').trim();
+        if (t.length > best.length) best = t;
+      }
+    } catch (e) {}
+    return (best.length >= 40 ? best : String(fallbackText || '')).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000);
   }
 
   function getPostUrn(postEl) {
@@ -1540,4 +1569,4 @@
   } else {
     init();
   }
-})();
+})();

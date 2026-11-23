@@ -80,6 +80,7 @@ import {
   consumeDashboardTourRequest,
 } from "src/lib/dashboard-tour";
 
+import { ExtensionSyncHelp, isExtensionNoReply } from "../../components/ExtensionSyncHelp";
 // GET /api/user/outreach: messages the extension sent per channel and the Hires left to send more.
 type OutreachChannel = "whatsapp" | "email" | "comment";
 type OutreachStats = {
@@ -240,7 +241,8 @@ const JOB_REASON_CODE_LABELS: Record<string, string> = {
 const EXT_BRIDGE_PING_TIMEOUT_MS = 4500;
 // Missed background checks in a row before a connected extension shows as not connected.
 const EXT_MISSES_BEFORE_DISCONNECT = 3;
-const EXT_BRIDGE_ACK_TIMEOUT_MS = 5000;
+// 12s: a sleeping extension background can take several seconds to wake up and save.
+const EXT_BRIDGE_ACK_TIMEOUT_MS = 12000;
 const EXTENSION_PACKAGE_PREFIX = "AutoApplyCVExtensionVersion";
 const YES_NO_OPTIONS = ["No", "Yes"];
 const WORK_MODE_OPTIONS = ["Remote", "Hybrid", "Onsite", "Flexible"];
@@ -3359,12 +3361,20 @@ export default function Jobs() {
           </div>
         )}
 
-        {error && (
+        {isExtensionNoReply(error) ? (
+          <ExtensionSyncHelp
+            onDismiss={() => setError("")}
+            onRetry={() => {
+              setError("");
+              void syncProfileToExtension();
+            }}
+          />
+        ) : error ? (
           <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-xs text-red-700">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
-        )}
+        ) : null}
 
         {/* TAB 1: Magic AI Autopilot & Fleet Hub */}
         {activeJobsTab === "autopilot" && (

@@ -55,3 +55,21 @@ export function SuggestFeatureBar({ onOpen }: { onOpen: () => void }) {
     </div>
   );
 }
+
+/**
+ * "Suggest a feature" as one small button in the dashboard header (where the search box used to be).
+ * The reward (Pro Connect free for a month) is in the tooltip and in the popup it opens.
+ */
+export function SuggestFeatureInline({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title="If we build your idea, you get Pro Connect free for 1 month."
+      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 transition-all hover:border-violet-300 hover:bg-violet-100"
+    >
+      <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+      Suggest a feature
+    </button>
+  );
+}

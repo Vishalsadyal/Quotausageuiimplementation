@@ -5,7 +5,6 @@ import { trackCheckout } from "src/lib/checkout-tracking";
 import {
   Coins,
   Tag,
-  RefreshCw,
   Wallet,
   ArrowDownLeft,
   ArrowUpRight,
@@ -29,6 +28,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useExtensionPipelineStats } from "../../hooks/useExtensionPipelineStats";
 import { toast } from "sonner";
 
+import { PageTitle } from "../../components/PageTitle";
 const PLAN_COUPON_PLANS = ["pro", "connect", "coach"] as const;
 type PlanCouponPrices = Partial<Record<(typeof PLAN_COUPON_PLANS)[number], { code: string; baseRupees: number; finalRupees: number }>>;
 
@@ -691,19 +691,7 @@ export default function Billing() {
     <div className="space-y-6">
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 leading-tight">Plans & Billing</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Manage your subscription, upgrade your daily apply limits, or top up Hires credits.
-          </p>
-        </div>
-        <button
-          onClick={() => void loadWallet()}
-          className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 text-gray-700 transition-colors cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh
-        </button>
+        <PageTitle title="Plans & Billing" subtitle="Manage your subscription, upgrade your daily apply limits, or top up Hires credits." />
       </div>
 
       {message ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-emerald-800 text-xs font-medium">{message}</div> : null}

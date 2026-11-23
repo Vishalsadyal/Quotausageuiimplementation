@@ -6,7 +6,7 @@
   const box = $("cp-cw");
   if (!box) return;
 
-  const STATE_LABEL = { off: "Off", starting: "Starting", running: "Running", idle: "Waiting", blocked: "Needs setup", error: "Problem" };
+  const STATE_LABEL = { off: "Off", starting: "Starting", running: "Running", idle: "Waiting", blocked: "Needs setup", needs_login: "Log in needed", error: "Problem" };
   const ago = (t) => {
     const s = Math.max(0, Math.round((Date.now() - t) / 1000));
     return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
@@ -63,6 +63,15 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[KEY]) render(changes[KEY].newValue || {});
   });
+  // Only agency owners / staff see this card (or anyone whose worker is still on, so they can stop it).
+  async function checkTeam(fresh = false) {
+    const r = await new Promise((resolve) => chrome.runtime.sendMessage({ type: "CP_CAMPAIGN_WORKER", action: "team", fresh }, (res) => resolve(res)));
+    box.hidden = !(r?.team?.hasTeam || r?.worker?.enabled);
+  }
+  box.hidden = true;
+  void checkTeam(true);
+  setInterval(() => void checkTeam(false), 60000);
+
   void load();
   setInterval(load, 15000);
 })();

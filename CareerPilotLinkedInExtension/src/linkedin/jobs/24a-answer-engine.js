@@ -580,6 +580,8 @@ async function retryRejectedAnswers(modal, settings) {
     }
     const ok = await applyEngineAnswer(block, q, next.value, settings);
     markEngineAnswer(block, q, next, tried);
+    // One new answer per Next click: LinkedIn checks it only on Next, so its old error is ignored until then.
+    if (ok) block.dataset.cpAwaitingCheck = normalizeLabel(String(next.value));
     if (next.source === "ai") await rememberAnswer(q.label, q.type, next.value, "ai");
     if (ok) {
       changed += 1;

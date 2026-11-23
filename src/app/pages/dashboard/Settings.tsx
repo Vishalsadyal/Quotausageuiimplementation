@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { ArrowRight, Check, CreditCard, Eye, EyeOff, KeyRound, Loader2, LogOut, Mail, Phone, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, Check, Copy, CreditCard, Eye, EyeOff, KeyRound, Loader2, LogOut, Mail, Phone, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
 // Settings: account overview, change password (POST /api/user/password), plan shortcut and log out.
@@ -166,6 +166,24 @@ export default function Settings() {
           <div className="min-w-0">
             <h1 className="truncate text-lg font-bold text-gray-900">{user?.name || "Your account"}</h1>
             <div className="truncate text-sm text-gray-500">{user?.email}</div>
+            {user?.id ? (
+              // The account ID, for support ("send us your user ID").
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(user.id)
+                    .then(() => toast.success("User ID copied"))
+                    .catch(() => toast.error("Copy failed"));
+                }}
+                title="Copy user ID"
+                className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-gray-500 hover:text-purple-700"
+              >
+                <span className="shrink-0">User ID:</span>
+                <span className="truncate font-mono text-gray-700">{user.id}</span>
+                <Copy className="h-3 w-3 shrink-0" />
+              </button>
+            ) : null}
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <span className="rounded-md border border-purple-200 bg-purple-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-purple-800">
                 {teamPlan ? "Team Pro" : plan}

@@ -1,7 +1,8 @@
 import { collectExtensionBridgeSnapshot } from "src/lib/extension-bridge-client";
 
 const EXT_BRIDGE_PING_TIMEOUT_MS = 4500;
-const EXT_BRIDGE_ACK_TIMEOUT_MS = 5000;
+// 12s: a sleeping extension background can take several seconds to wake up and save.
+const EXT_BRIDGE_ACK_TIMEOUT_MS = 12000;
 
 type SyncUser = {
   name?: string | null;

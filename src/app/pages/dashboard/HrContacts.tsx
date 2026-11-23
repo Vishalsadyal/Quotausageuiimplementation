@@ -5,18 +5,18 @@ import {
   CheckCircle2,
   Contact,
   Copy,
-  ExternalLink,
   Loader2,
   Mail,
   MessageCircle,
-  RefreshCw,
   Send,
   X,
 } from "lucide-react";
 import { Switch } from "../../components/ui/switch";
 import { useAuth } from "../../context/AuthContext";
 import { LockedPreview } from "../../components/LockedPreview";
+import { EMPTY_JOB_FILTER, EXP_BUCKETS, JOB_TYPES, JobBadges, PostDescription, WORK_MODES, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
 
+import { PageTitle } from "../../components/PageTitle";
 // HR Contacts: recruiters other AutoApply CV users messaged from public LinkedIn hiring posts.
 // Pro Connect gets 20 new contacts a day matched to their roles; everyone else sees a locked
 // preview. The sharing switch is for every user (it controls whether THEIR sends add contacts).
@@ -31,6 +31,10 @@ type HrContactRow = {
   location: string;
   postUrl: string;
   postSnippet: string;
+  workMode: string;
+  jobType: string;
+  expMin: number | null;
+  expMax: number | null;
   waStatus: string;
   emailStatus: string;
   lastSeenAt: string;
@@ -42,6 +46,9 @@ type HrContactsData =
   | {
       unlocked: false;
       dailyLimit: number;
+      demoLimit: number;
+      demo: Delivery[];
+      rolePhrases: string[];
       settings: Settings;
       preview: { freshThisWeek: number; matchingYourRoles: number; samples: Array<{ jobTitle: string; company: string }> };
     }
@@ -58,6 +65,29 @@ type HrContactsData =
 
 /** Filter key for contacts that fit none of the user's roles. */
 const OTHER_ROLES = "__other__";
+
+function passesRoles(d: Delivery, roles: string[]) {
+  return roles.length === 0 || roles.some((r) => (r === OTHER_ROLES ? d.matchedRoles.length === 0 : d.matchedRoles.includes(r)));
+}
+
+/** Chip counts for the role and job filters, and the location list, from the contacts being viewed. */
+function facetsOf(rows: Delivery[]) {
+  const roleCounts = new Map<string, number>();
+  let otherRoles = 0;
+  const modes: Record<string, number> = {};
+  const types: Record<string, number> = {};
+  const places = new Map<string, number>();
+  for (const d of rows) {
+    const c = d.contact;
+    if (d.matchedRoles.length === 0) otherRoles += 1;
+    for (const r of d.matchedRoles) roleCounts.set(r, (roleCounts.get(r) || 0) + 1);
+    if (c.workMode) modes[c.workMode] = (modes[c.workMode] || 0) + 1;
+    if (c.jobType) types[c.jobType] = (types[c.jobType] || 0) + 1;
+    for (const place of c.location.split(",").map((p) => p.trim()).filter(Boolean)) places.set(place, (places.get(place) || 0) + 1);
+  }
+  const locations = Array.from(places.entries()).sort((a, b) => b[1] - a[1]).map(([place]) => place).slice(0, 30);
+  return { roleCounts, otherRoles, total: rows.length, jobCounts: { modes, types }, locations };
+}
 
 function timeAgo(iso: string) {
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
@@ -83,6 +113,7 @@ export default function HrContacts() {
   const [savingSetting, setSavingSetting] = useState<keyof Settings | null>(null);
   const [composeFor, setComposeFor] = useState<Delivery | null>(null);
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
+  const [jobFilter, setJobFilter] = useState<JobFilterState>(EMPTY_JOB_FILTER);
 
   const load = useCallback(async (withHistory = false) => {
     setLoading(true);
@@ -126,6 +157,10 @@ export default function HrContacts() {
   };
 
   const markSent = async (delivery: Delivery) => {
+    if (delivery.id.startsWith("demo-")) {
+      setData((d) => (d && d.unlocked === false ? { ...d, demo: d.demo.map((x) => (x.id === delivery.id ? { ...x, sentAt: new Date().toISOString() } : x)) } : d));
+      return; // free demo contacts are not stored as deliveries
+    }
     setData((d) =>
       d && d.unlocked
         ? {
@@ -159,11 +194,11 @@ export default function HrContacts() {
   };
 
   // Role filter: any selected role (or "Other") keeps a contact. The daily 20 is unchanged; this only hides rows.
+  // Job filters (work mode, job type, experience, location) apply on top of the role filter.
   const passesRoleFilter = useCallback(
     (d: Delivery) =>
-      roleFilter.length === 0 ||
-      roleFilter.some((r) => (r === OTHER_ROLES ? d.matchedRoles.length === 0 : d.matchedRoles.includes(r))),
-    [roleFilter]
+      passesJobFilter(d.contact, jobFilter) && passesRoles(d, roleFilter),
+    [roleFilter, jobFilter]
   );
 
   const visibleToday = useMemo(() => (data?.unlocked ? data.today.filter(passesRoleFilter) : []), [data, passesRoleFilter]);
@@ -175,41 +210,32 @@ export default function HrContacts() {
     return Array.from(groups.entries());
   }, [data, passesRoleFilter]);
 
-  // How many contacts each role has in the list being viewed (Today or Earlier), for the chip counts.
-  const roleCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    let other = 0;
-    const rows = data?.unlocked ? (tab === "today" ? data.today : data.history) : [];
-    for (const d of rows) {
-      if (d.matchedRoles.length === 0) other += 1;
-      for (const r of d.matchedRoles) counts.set(r, (counts.get(r) || 0) + 1);
-    }
-    return { counts, other, total: rows.length };
-  }, [data, tab]);
+  // Chip counts for the list being viewed (Today or Earlier).
+  const facets = useMemo(() => facetsOf(data?.unlocked ? (tab === "today" ? data.today : data.history) : []), [data, tab]);
 
-  const toggleRole = (role: string) => setRoleFilter((current) => (current.includes(role) ? current.filter((r) => r !== role) : [...current, role]));
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 leading-tight flex items-center gap-2">
-            <Contact className="w-5 h-5 text-emerald-600" />
-            HR Contacts
-          </h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Recruiters who recently shared their WhatsApp or email in LinkedIn hiring posts, matched to the roles you want.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load(tab === "history")}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
-      </div>
+      <PageTitle
+        icon={<Contact className="w-5 h-5 text-emerald-600 shrink-0" />}
+        title="HR Contacts"
+        subtitle="Recruiters who recently shared their WhatsApp or email in LinkedIn hiring posts, matched to the roles you want."
+        badge={
+          data && data.unlocked === false && data.demo.length > 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold">
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">{data.demo.length} free today</span>
+              <Link to="/dashboard/billing" className="whitespace-nowrap text-emerald-700 hover:underline">
+                Get {data.dailyLimit}/day →
+              </Link>
+            </span>
+          ) : null
+        }
+        tip={
+          data && data.unlocked === false && data.demo.length > 0
+            ? `Your ${data.demo.length} free HR contacts for today: real recruiters hiring now, message them for free. Pro Connect gives you ${data.dailyLimit} like these every day.`
+            : null
+        }
+      />
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
@@ -219,7 +245,9 @@ export default function HrContacts() {
         </div>
       )}
 
-      {data && data.unlocked === false && <LockedView data={data} />}
+      {data && data.unlocked === false && (
+        <LockedView data={data} onWhatsApp={openWhatsApp} onEmail={setComposeFor} onCopy={copyValue} />
+      )}
 
       {data?.unlocked && (
         <>
@@ -238,15 +266,14 @@ export default function HrContacts() {
             </div>
           </div>
 
-          <RoleFilter
+          <FilterRow
             roles={data.rolePhrases}
-            counts={roleCounts.counts}
-            otherCount={roleCounts.other}
-            total={roleCounts.total}
+            facets={facets}
             shown={tab === "today" ? visibleToday.length : historyByDay.reduce((n, [, items]) => n + items.length, 0)}
-            selected={roleFilter}
-            onToggle={toggleRole}
-            onClear={() => setRoleFilter([])}
+            role={roleFilter[0] || ""}
+            onRole={(r) => setRoleFilter(r ? [r] : [])}
+            job={jobFilter}
+            onJob={setJobFilter}
           />
 
           {tab === "today" &&
@@ -259,7 +286,7 @@ export default function HrContacts() {
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center text-sm text-gray-500">
                 {data.today.length
-                  ? "No contacts for this role today. Clear the filter to see all of today's contacts."
+                  ? "No contacts match these filters today. Clear the filters to see all of today's contacts."
                   : "No new contacts right now. New recruiters are added all day, check back later."}
               </div>
             ))}
@@ -281,7 +308,7 @@ export default function HrContacts() {
                 {loading
                   ? "Loading…"
                   : data.history.length
-                    ? "No earlier contacts for this role. Clear the filter to see them all."
+                    ? "No earlier contacts match these filters. Clear the filters to see them all."
                     : "Contacts from earlier days will show here."}
               </div>
             ))}
@@ -325,86 +352,85 @@ export default function HrContacts() {
   );
 }
 
-/** Filter chips built from the user's own target roles. Several can be on at once; none on means everything. */
-function RoleFilter({
+/** All filters in one compact row of dropdowns: role, work mode, job type, experience, location. */
+function FilterRow({
   roles,
-  counts,
-  otherCount,
-  total,
+  facets,
   shown,
-  selected,
-  onToggle,
-  onClear,
+  role,
+  onRole,
+  job,
+  onJob,
 }: {
   roles: string[];
-  counts: Map<string, number>;
-  otherCount: number;
-  total: number;
+  facets: ReturnType<typeof facetsOf>;
   shown: number;
-  selected: string[];
-  onToggle: (role: string) => void;
-  onClear: () => void;
+  role: string;
+  onRole: (role: string) => void;
+  job: JobFilterState;
+  onJob: (next: JobFilterState) => void;
 }) {
-  if (roles.length === 0) {
-    return (
-      <p className="rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-[11px] text-gray-500">
-        Add your target roles in{" "}
-        <Link to="/dashboard/jobs/linkedin/preferences" className="font-semibold text-emerald-700 hover:underline">
-          Auto Apply preferences
-        </Link>{" "}
-        to filter your contacts by role.
-      </p>
-    );
-  }
-
-  const chips: Array<{ key: string; label: string; count: number }> = [
-    ...roles.map((role) => ({ key: role, label: role, count: counts.get(role) || 0 })),
-    ...(otherCount > 0 ? [{ key: OTHER_ROLES, label: "Other roles", count: otherCount }] : []),
-  ];
-  const filtering = selected.length > 0;
-
+  const active = Boolean(role || job.modes.length || job.types.length || job.exp || job.location);
+  // Roles with no contacts in this list are left out (the selected one always stays).
+  const roleOptions = roles.filter((r) => (facets.roleCounts.get(r) || 0) > 0 || r === role);
+  const select = (on: boolean) =>
+    `h-8 rounded-lg border px-2 text-xs ${on ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800" : "border-gray-200 bg-white text-gray-700"}`;
+  const count = (n: number | undefined) => ` (${n || 0})`;
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Filter by role</span>
-        <span className="text-[11px] text-gray-500">
-          {filtering ? `Showing ${shown} of ${total}` : `${total} contact${total === 1 ? "" : "s"}`}
-          {filtering && (
-            <button type="button" onClick={onClear} className="ml-2 font-semibold text-emerald-700 hover:underline">
-              Clear
-            </button>
-          )}
-        </span>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={onClear}
-          aria-pressed={!filtering}
-          className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
-            !filtering ? "border-emerald-600 bg-emerald-600 text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-          }`}
-        >
-          All roles <span className={!filtering ? "text-emerald-100" : "text-gray-400"}>{total}</span>
-        </button>
-        {chips.map((chip) => {
-          const on = selected.includes(chip.key);
-          return (
-            <button
-              key={chip.key}
-              type="button"
-              onClick={() => onToggle(chip.key)}
-              aria-pressed={on}
-              disabled={chip.count === 0 && !on}
-              className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                on ? "border-emerald-600 bg-emerald-600 text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              {chip.label} <span className={on ? "text-emerald-100" : "text-gray-400"}>{chip.count}</span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
+      <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Filters</span>
+      {roles.length > 0 ? (
+        <select value={role} onChange={(e) => onRole(e.target.value)} aria-label="Role" className={select(!!role)}>
+          <option value="">All roles{count(facets.total)}</option>
+          {roleOptions.map((r) => (
+            <option key={r} value={r}>{r}{count(facets.roleCounts.get(r))}</option>
+          ))}
+          {facets.otherRoles > 0 && <option value={OTHER_ROLES}>Other roles{count(facets.otherRoles)}</option>}
+        </select>
+      ) : (
+        <Link to="/dashboard/jobs/linkedin/preferences" className="text-xs font-semibold text-emerald-700 hover:underline">
+          Add target roles
+        </Link>
+      )}
+      <select value={job.modes[0] || ""} onChange={(e) => onJob({ ...job, modes: e.target.value ? [e.target.value] : [] })} aria-label="Work mode" className={select(job.modes.length > 0)}>
+        <option value="">Any work mode</option>
+        {WORK_MODES.map((m) => (
+          <option key={m.key} value={m.key}>{m.label}{count(facets.jobCounts.modes[m.key])}</option>
+        ))}
+      </select>
+      <select value={job.types[0] || ""} onChange={(e) => onJob({ ...job, types: e.target.value ? [e.target.value] : [] })} aria-label="Job type" className={select(job.types.length > 0)}>
+        <option value="">Any job type</option>
+        {JOB_TYPES.map((t) => (
+          <option key={t.key} value={t.key}>{t.label}{count(facets.jobCounts.types[t.key])}</option>
+        ))}
+      </select>
+      <select value={job.exp} onChange={(e) => onJob({ ...job, exp: e.target.value })} aria-label="Experience" className={select(!!job.exp)}>
+        <option value="">Any experience</option>
+        {EXP_BUCKETS.map((b) => (
+          <option key={b.key} value={b.key}>{b.label}</option>
+        ))}
+      </select>
+      <select value={job.location} onChange={(e) => onJob({ ...job, location: e.target.value })} aria-label="Location" className={select(!!job.location)}>
+        <option value="">Any location</option>
+        {facets.locations.map((l) => (
+          <option key={l} value={l}>{l}</option>
+        ))}
+      </select>
+      <span className="ml-auto text-[11px] text-gray-500">
+        {active ? `Showing ${shown} of ${facets.total}` : `${facets.total} contact${facets.total === 1 ? "" : "s"}`}
+        {active && (
+          <button
+            type="button"
+            onClick={() => {
+              onRole("");
+              onJob(EMPTY_JOB_FILTER);
+            }}
+            className="ml-2 font-semibold text-emerald-700 hover:underline"
+          >
+            Clear
+          </button>
+        )}
+      </span>
     </div>
   );
 }
@@ -438,6 +464,10 @@ function sampleDeliveries(samples: Array<{ jobTitle: string; company: string }>)
         location: "India",
         postUrl: "https://www.linkedin.com",
         postSnippet: "We're hiring! Share your CV on WhatsApp or email. Immediate joiners preferred.",
+        workMode: ["remote", "hybrid", "onsite"][i % 3],
+        jobType: i % 4 === 3 ? "internship" : "fulltime",
+        expMin: i % 4 === 3 ? 0 : 1 + (i % 3) * 2,
+        expMax: i % 4 === 3 ? 1 : 3 + (i % 3) * 2,
         waStatus: "valid",
         emailStatus: "valid",
         lastSeenAt: new Date().toISOString(),
@@ -447,31 +477,71 @@ function sampleDeliveries(samples: Array<{ jobTitle: string; company: string }>)
   });
 }
 
-function LockedView({ data }: { data: Extract<HrContactsData, { unlocked: false }> }) {
-  const { preview } = data;
+function LockedView({
+  data,
+  onWhatsApp,
+  onEmail,
+  onCopy,
+}: {
+  data: Extract<HrContactsData, { unlocked: false }>;
+  onWhatsApp: (d: Delivery) => void;
+  onEmail: (d: Delivery) => void;
+  onCopy: (c: HrContactRow) => void;
+}) {
+  const { preview, demo } = data;
+  const lockedCount = Math.max(0, data.dailyLimit - demo.length);
+  // The same filters Pro Connect has, working on today's free contacts.
+  const [roleFilter, setRoleFilter] = useState<string[]>([]);
+  const [jobFilter, setJobFilter] = useState<JobFilterState>(EMPTY_JOB_FILTER);
+  const facets = useMemo(() => facetsOf(demo), [demo]);
+  const shown = useMemo(() => demo.filter((d) => passesJobFilter(d.contact, jobFilter) && passesRoles(d, roleFilter)), [demo, jobFilter, roleFilter]);
+  // Blurred cards stand for the rest of the daily list; they are made up, never real contacts.
   const samples = useMemo(() => sampleDeliveries(preview.samples), [preview.samples]);
   const noop = () => undefined;
   return (
-    <LockedPreview
-      title={
-        preview.matchingYourRoles > 0
-          ? `${preview.matchingYourRoles} recruiters hiring for your roles this week`
-          : `${preview.freshThisWeek} recruiters shared their contact this week`
-      }
-      description={`Get ${data.dailyLimit} new HR contacts every day, WhatsApp-checked numbers and recruiter emails from real hiring posts, plus an email with the list every morning. Includes everything in Pro.`}
-    >
-      <div className="space-y-4">
-        <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 text-xs font-semibold">
-          <span className="rounded-lg bg-emerald-600 px-3 py-1.5 text-white">Today ({data.dailyLimit}/{data.dailyLimit})</span>
-          <span className="rounded-lg px-3 py-1.5 text-gray-600">Earlier</span>
+    <div className="space-y-4">
+      {demo.length > 0 && (
+        <div className="space-y-2">
+          <FilterRow
+            roles={data.rolePhrases}
+            facets={facets}
+            shown={shown.length}
+            role={roleFilter[0] || ""}
+            onRole={(r) => setRoleFilter(r ? [r] : [])}
+            job={jobFilter}
+            onJob={setJobFilter}
+          />
+          {shown.length ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {shown.map((d) => (
+                <ContactCard key={d.id} delivery={d} onWhatsApp={onWhatsApp} onEmail={onEmail} onCopy={onCopy} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center text-sm text-gray-500">
+              None of today's free contacts match these filters. Pro Connect gives you {data.dailyLimit} a day to choose from.
+            </div>
+          )}
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      )}
+
+      <LockedPreview
+        title={
+          demo.length > 0
+            ? `${lockedCount} more HR contacts are waiting for you today`
+            : preview.matchingYourRoles > 0
+              ? `${preview.matchingYourRoles} recruiters hiring for your roles this week`
+              : `${preview.freshThisWeek} recruiters shared their contact this week`
+        }
+        description={`Get ${data.dailyLimit} new HR contacts every day, WhatsApp-checked numbers and recruiter emails from real hiring posts, plus an email with the list every morning. Includes everything in Pro.`}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {samples.map((d) => (
             <ContactCard key={d.id} delivery={d} onWhatsApp={noop} onEmail={noop} onCopy={noop} />
           ))}
         </div>
-      </div>
-    </LockedPreview>
+      </LockedPreview>
+    </div>
   );
 }
 
@@ -495,7 +565,7 @@ function ContactCard({
         <div className="min-w-0">
           <div className="text-sm font-bold text-gray-900 truncate">{c.jobTitle || "Hiring"}</div>
           <div className="text-xs text-gray-500 truncate">
-            {[c.company, c.recruiterName, c.location].filter(Boolean).join(" · ") || "Recruiter"}
+            {[c.company, c.recruiterName].filter(Boolean).join(" · ") || "Recruiter"}
           </div>
         </div>
         {delivery.sentAt ? (
@@ -518,7 +588,9 @@ function ContactCard({
         {c.contributorCount > 1 && <span className="text-[10px] text-gray-400">found by {c.contributorCount} users</span>}
       </div>
 
-      {c.postSnippet && <p className="text-[11px] leading-relaxed text-gray-500 line-clamp-2">{c.postSnippet}</p>}
+      <JobBadges c={c} />
+
+      <PostDescription c={c} />
 
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
         {isPhone ? (
@@ -545,16 +617,6 @@ function ContactCard({
         >
           <Copy className="w-3.5 h-3.5" /> Copy
         </button>
-        {c.postUrl && (
-          <a
-            href={c.postUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-          >
-            <ExternalLink className="w-3.5 h-3.5" /> Post
-          </a>
-        )}
       </div>
     </div>
   );

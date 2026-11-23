@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Settings,
   Bell,
-  Search,
   Menu,
   X,
   LogOut,
@@ -23,6 +22,7 @@ import {
   Users,
   ExternalLink,
   Bot,
+  Search,
   Sparkles,
   Loader2,
   Star,
@@ -40,7 +40,8 @@ import { APPLICATIONS_PATH, JOBS_SECTIONS, jobsSectionPath, type JobsProvider } 
 import { usePendingQuestions } from '../hooks/usePendingQuestions';
 import PendingQuestionsPrompt from '../components/PendingQuestionsPrompt';
 import FeedbackPrompt, { type TicketCounts } from '../components/FeedbackPrompt';
-import { SuggestFeatureBar } from '../components/SuggestFeature';
+import { SuggestFeatureInline } from '../components/SuggestFeature';
+import { PageTitleSlotContext } from '../components/PageTitle';
 import { toast } from 'sonner';
 import { GuideLauncher, GuideProvider } from '../components/guide/LiveGuide';
 import { AppLoader } from '../components/AppLoader';
@@ -81,6 +82,10 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const location = useLocation();
+  // Header spot for the page title (components/PageTitle.tsx). Overview and AI Assistant have no title:
+  // the header shows the search box there instead.
+  const [pageTitleSlot, setPageTitleSlot] = useState<HTMLDivElement | null>(null);
+  const showHeaderSearch = /^\/dashboard\/?$/.test(location.pathname) || location.pathname.startsWith('/dashboard/assistant');
   const navigate = useNavigate();
   const { user, logout, refreshUser, stopImpersonation } = useAuth();
   // Questions the extension is waiting on: popup + bell badge (components/PendingQuestionsPrompt.tsx).
@@ -507,10 +512,6 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
         )}
 
         {/* Sticky Top Header */}
-        {/* Free and Pro only: Pro Connect is the reward, so it means nothing to Pro Connect / Coach. */}
-        {user && onboardingComplete && (user.plan === 'free' || user.plan === 'pro') && (
-          <SuggestFeatureBar onOpen={() => setFeedbackSignal((n) => n + 1)} />
-        )}
         <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200/80 shadow-xs">
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
@@ -550,16 +551,36 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                 )}
               </div>
 
-              {/* Global Search Bar */}
-              <div className="flex-1 max-w-md hidden md:block">
-                <div className="relative">
+              {/* The page's title (components/PageTitle.tsx renders into this on large screens). */}
+              {/* Page title, or the search box on Overview / AI Assistant. */}
+              <div className="hidden min-w-0 flex-1 lg:block">
+                <div ref={setPageTitleSlot} className={showHeaderSearch ? 'hidden' : 'min-w-0'} />
+                <form
+                  role="search"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = String(new FormData(e.currentTarget).get('q') || '').trim();
+                    navigate(q ? `/dashboard/applications?q=${encodeURIComponent(q)}` : '/dashboard/applications');
+                  }}
+                  className={showHeaderSearch ? 'relative max-w-md' : 'hidden'}
+                >
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
-                    type="text"
-                    placeholder="Search jobs, applications, skills..."
-                    className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 bg-gray-50/70 focus:bg-white focus:border-purple-300 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
+                    name="q"
+                    type="search"
+                    aria-label="Search your applications"
+                    placeholder="Search jobs, applications, companies..."
+                    className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-gray-200 bg-gray-50/70 focus:bg-white focus:border-purple-300 focus:ring-4 focus:ring-purple-100 transition-all outline-none"
                   />
-                </div>
+                </form>
+              </div>
+
+              {/* Suggest a feature (where the search box was). Free and Pro only: Pro Connect is the reward,
+                  so it means nothing to Pro Connect / Coach. */}
+              <div className="hidden shrink-0 md:block">
+                {user && onboardingComplete && (user.plan === 'free' || user.plan === 'pro') && (
+                  <SuggestFeatureInline onOpen={() => setFeedbackSignal((n) => n + 1)} />
+                )}
               </div>
 
               {/* Right Utility Group */}
@@ -709,7 +730,9 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
         {/* Main Content Viewport */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
           <Suspense fallback={<AppLoader />}>
-            <Outlet />
+            <PageTitleSlotContext.Provider value={pageTitleSlot}>
+              <Outlet />
+            </PageTitleSlotContext.Provider>
           </Suspense>
         </main>
       </div>

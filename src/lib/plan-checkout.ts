@@ -114,6 +114,7 @@ export async function startPlanSubscription(
 export async function startPlanPurchase(
   plan: PaidPlanId,
   prefill: { name?: string; email?: string; phone?: string; userId?: string },
+  cycle: "monthly" | "yearly" = "monthly",
 ): Promise<CheckoutResult> {
   let stage = "script_load";
   const tracker = trackCheckout("onboarding", plan, "one_time");
@@ -125,8 +126,8 @@ export async function startPlanPurchase(
     const res = await fetch("/api/billing/order", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json", "x-idempotency-key": `onboarding_plan_${plan}_${prefill.userId || "u"}_${Date.now()}` },
-      body: JSON.stringify({ plan }),
+      headers: { "Content-Type": "application/json", "x-idempotency-key": `onboarding_plan_${plan}_${cycle}_${prefill.userId || "u"}_${Date.now()}` },
+      body: JSON.stringify({ plan, cycle }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success) throw new Error(data?.message || "Failed to start checkout");
@@ -141,7 +142,7 @@ export async function startPlanPurchase(
         currency: order.currency,
         order_id: order.orderId,
         name: "AutoApply CV",
-        description: `${PLAN_TITLE[plan]} - 30 days`,
+        description: `${PLAN_TITLE[plan]} - ${cycle === "yearly" ? "1 year" : "30 days"}`,
         prefill: { name: prefill.name || "", email: prefill.email || "", contact: prefill.phone || "" },
         theme: { color: "#7C3AED" },
         handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {

@@ -1,3 +1,24 @@
+// Wrapped in a function so the background can inject this file again into dashboard tabs that were
+// already open when the extension was installed, reloaded or updated (Chrome does not do that by itself).
+// A copy from before a reload is orphaned (chrome.runtime.id is gone): it stays silent, so only the live
+// copy answers the page.
+(() => {
+if (globalThis.__cpDashboardBridgeLive && globalThis.__cpDashboardBridgeLive()) return;
+globalThis.__cpDashboardBridgeLive = () => {
+  try {
+    return Boolean(chrome.runtime && chrome.runtime.id);
+  } catch {
+    return false;
+  }
+};
+const bridgeAlive = globalThis.__cpDashboardBridgeLive;
+function onPageMessage(handler) {
+  window.addEventListener("message", (event) => {
+    if (!bridgeAlive()) return;
+    return handler(event);
+  });
+}
+
 const BRIDGE_VERSION = "2026.03.03";
 const EXTENSION_PROVIDER = "linkedin";
 const PLATFORM_STATUS_MESSAGE = "CP_LINKEDIN_STATUS";
@@ -280,7 +301,7 @@ try {
 }
 
 void hydrateDynamicAllowlist();
-window.addEventListener("message", async (event) => {
+onPageMessage(async (event) => {
   if (!BRIDGE_ENABLED) return;
   if (event.source !== window) return;
   const data = event.data;
@@ -388,7 +409,7 @@ window.addEventListener("message", async (event) => {
   safePost(response);
 });
 
-window.addEventListener("message", async (event) => {
+onPageMessage(async (event) => {
   if (!BRIDGE_ENABLED) return;
   if (event.source !== window) return;
   const data = event.data;
@@ -434,7 +455,7 @@ window.addEventListener("message", async (event) => {
   }
 });
 
-window.addEventListener("message", async (event) => {
+onPageMessage(async (event) => {
   if (!BRIDGE_ENABLED) return;
   if (event.source !== window) return;
   const data = event.data;
@@ -540,7 +561,7 @@ async function callBackgroundWithRetry(message, attempts = 3) {
   return res;
 }
 
-window.addEventListener("message", async (event) => {
+onPageMessage(async (event) => {
   if (!BRIDGE_ENABLED) return;
   if (event.source !== window) return;
   const data = event.data;
@@ -626,7 +647,7 @@ document.addEventListener("auxclick", markJobSiteLink, true);
 
 // Website buttons that open a job site with window.open (not a link) ask through the page:
 // window.postMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, origin) just before opening.
-window.addEventListener("message", (event) => {
+onPageMessage((event) => {
   if (event.source !== window || event.data?.type !== "CP_SIDEBAR_ATTENTION_REQUEST") return;
   requestSidebarAttention();
 });
@@ -636,7 +657,7 @@ window.addEventListener("message", (event) => {
 //   window.postMessage({ type: "CP_WEB_TEAM_STATUS", requestId }, origin)
 //   window.postMessage({ type: "CP_WEB_OPEN_PRIVATE", requestId, url }, origin)
 // and gets back CP_WEB_TEAM_STATUS_ACK / CP_WEB_OPEN_PRIVATE_ACK with the same requestId.
-window.addEventListener("message", (event) => {
+onPageMessage((event) => {
   if (!BRIDGE_ENABLED || event.source !== window) return;
   const data = event.data;
   const MAP = {
@@ -666,3 +687,4 @@ window.addEventListener("message", (event) => {
     safePost({ type: ackType, requestId, ok: false, error: String(error?.message || error) });
   }
 });
+})();

@@ -4,6 +4,7 @@ import { ArrowRight, BarChart3, CheckCircle2, Layers, PieChart, RefreshCw, Targe
 import { useDashboardSummary } from "../../hooks/useDashboardSummary";
 import { LoadingPanel } from "../../components/LoadingPanel";
 
+import { PageTitle } from "../../components/PageTitle";
 // Analytics: stat tiles, a 7-day column chart and a donut of where applications ended up.
 // Each status keeps its own colour wherever it appears (tiles, donut, legend); values are always written next to it.
 
@@ -136,10 +137,7 @@ export default function Analytics() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold leading-tight text-gray-900">Analytics</h1>
-          <p className="mt-0.5 text-xs text-gray-500">How your auto-apply runs are doing.</p>
-        </div>
+        <PageTitle title="Analytics" subtitle="How your auto-apply runs are doing." />
         <button
           onClick={() => void refresh()}
           className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"

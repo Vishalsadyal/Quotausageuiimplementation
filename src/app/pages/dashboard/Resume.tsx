@@ -12,6 +12,7 @@ import {
   type ResumeData,
 } from "../../../lib/resume-templates";
 
+import { PageTitle } from "../../components/PageTitle";
 const TEMPLATE_FN: Record<string, (d: ResumeData) => string> = {
   classic: templateClassic,
   modern: templateModern,
@@ -432,10 +433,7 @@ export default function Resume() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 leading-tight">Resume Builder</h1>
-          <p className="text-xs text-gray-500 mt-0.5">Build ATS-friendly resumes with your profile data.</p>
-        </div>
+        <PageTitle title="Resume Builder" subtitle="Build ATS-friendly resumes with your profile data." />
         <button
           onClick={() => navigate("/dashboard/onboarding")}
           className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-semibold transition-colors"

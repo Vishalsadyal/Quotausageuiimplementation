@@ -3,6 +3,7 @@ import { promises as dns } from "dns";
 import { prisma } from "src/lib/prisma";
 import { sendMail } from "src/lib/mail";
 import { hasHrContacts } from "src/lib/plans";
+import { extractJobDetails, stripPostHeader } from "src/lib/hr-job-details";
 
 /**
  * HR Contacts: a shared pool of recruiter contacts (phone / email) that users messaged from public
@@ -121,14 +122,19 @@ export async function recordContactFromOutreach(input: {
     if (removed) return null;
 
     const meta = input.meta || {};
+    const postText = stripPostHeader(String(meta.postSnippet || ""));
+    const job = extractJobDetails({ jobTitle: clip(meta.jobTitle, 160), postText, location: clip(meta.location, 120) });
     const details = {
       recruiterName: clip(meta.recruiterName, 120),
       company: clip(meta.company, 160),
-      jobTitle: clip(meta.jobTitle, 160),
-      location: clip(meta.location, 120),
-      postUrl: /^https:\/\/(www\.)?linkedin\.com\//.test(String(meta.postUrl || "")) ? clip(meta.postUrl, 300) : "",
-      postSnippet: clip(meta.postSnippet, 400),
+      jobTitle: clip(job.jobTitle, 160),
+      location: clip(job.location, 120),
+      postUrl: /^https:\/\/(www\.)?linkedin\.com\//.test(String(meta.postUrl || "")) ? clip(meta.postUrl, 500) : "",
+      postSnippet: clip(postText, 2000),
+      workMode: job.workMode,
+      jobType: job.jobType,
     };
+    const experience = job.expMin === null ? {} : { expMin: job.expMin, expMax: job.expMax };
     // Only overwrite stored details with non-empty new ones.
     const freshDetails = Object.fromEntries(Object.entries(details).filter(([, v]) => v)) as Partial<typeof details>;
     const keywords = roleKeywords(details.jobTitle, details.postSnippet).slice(0, 60).join(" ");
@@ -136,8 +142,8 @@ export async function recordContactFromOutreach(input: {
 
     const contact = await prisma.hrContact.upsert({
       where: { kind_value: { kind: input.kind, value } },
-      create: { kind: input.kind, value, ...details, keywords, firstSeenAt: now, lastSeenAt: now },
-      update: { ...freshDetails, ...(keywords ? { keywords } : {}), lastSeenAt: now, seenCount: { increment: 1 } },
+      create: { kind: input.kind, value, ...details, ...experience, keywords, firstSeenAt: now, lastSeenAt: now },
+      update: { ...freshDetails, ...experience, ...(keywords ? { keywords } : {}), lastSeenAt: now, seenCount: { increment: 1 } },
     });
 
     const sighting = await prisma.hrContactSighting
@@ -345,6 +351,10 @@ export const DELIVERY_SELECT = {
       location: true,
       postUrl: true,
       postSnippet: true,
+      workMode: true,
+      jobType: true,
+      expMin: true,
+      expMax: true,
       waStatus: true,
       emailStatus: true,
       lastSeenAt: true,
@@ -353,6 +363,39 @@ export const DELIVERY_SELECT = {
     },
   },
 } as const;
+
+/** Free plans see this many real contacts a day, so they know what Pro Connect gives. */
+export const FREE_DEMO_CONTACTS = 3;
+
+/**
+ * Today's free demo contacts for a user without Pro Connect: the best role matches, verified first.
+ * Not stored as deliveries, so it never eats into the 20 a day after upgrading. The pick is the same
+ * all day (seeded by user + day) and differs between users, so the same recruiters are not shown to everyone.
+ */
+export async function pickDemoContacts(userId: string, day = istDay()) {
+  const now = Date.now();
+  const candidates = await prisma.hrContact.findMany({
+    where: {
+      lastSeenAt: { gte: new Date(now - 14 * DAY_MS) },
+      sightings: { none: { userId } },
+      NOT: [{ kind: "phone", waStatus: "invalid" }, { kind: "email", emailStatus: "invalid" }],
+    },
+    orderBy: { lastSeenAt: "desc" },
+    take: 300,
+    select: DELIVERY_SELECT.contact.select,
+  });
+  // The demo sells the plan: show complete contacts (a job title and real post text) when there are enough.
+  const complete = candidates.filter((c) => c.jobTitle && c.postSnippet.length >= 80);
+  const pool = complete.length >= FREE_DEMO_CONTACTS ? complete : candidates;
+  if (!pool.length) return [];
+  const wanted = await userRoleKeywords(userId);
+  const seed = (id: string) => parseInt(crypto.createHash("md5").update(`${userId}:${day}:${id}`).digest("hex").slice(0, 6), 16) / 0xffffff;
+  return pool
+    .map((c) => ({ c, score: scoreContact(c, wanted, now) + (c.jobTitle ? 3 : 0) + (c.postUrl ? 2 : 0) + seed(c.id) * 8 }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, FREE_DEMO_CONTACTS)
+    .map(({ c }) => c);
+}
 
 // ── daily email ─────────────────────────────────────────────────────────────
 

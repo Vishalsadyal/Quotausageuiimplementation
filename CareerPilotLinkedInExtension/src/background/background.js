@@ -526,7 +526,8 @@ function outreachContactFrom(task) {
     company: pick(task.company, 160),
     jobTitle: pick(task.jobTitle, 160),
     urn: pick(task.urn, 300),
-    postSnippet: pick(task.postSnippet, 400)
+    postUrl: pick(task.postUrl, 500),
+    postSnippet: pick(task.postSnippet, 2000)
   };
 }
 
@@ -2469,6 +2470,7 @@ async function saveLeadToStorage(lead) {
     rawPhone: lead.phone,
     cleanPhone: cleanPhone,
     postSnippet: lead.postSnippet || '',
+    postUrl: lead.postUrl || '',
     timestamp: lead.timestamp || new Date().toISOString(),
     status: isAlreadyContacted ? 'sent' : (lead.status || 'pending')
   };
@@ -2528,6 +2530,7 @@ async function handleDispatchWhatsApp(lead, sender) {
     jobTitle: lead.jobTitle,
     company: lead.company,
     postSnippet: lead.postSnippet || '',
+    postUrl: lead.postUrl || '',
     autoSend: shouldAutoSend,
     autoClose: shouldAutoClose,
     startTime: Date.now()
@@ -2627,6 +2630,7 @@ async function saveEmailLeadToStorage(lead) {
     email: cleanEmail,
     matchedKeyword: lead.matchedKeyword || 'Hiring Post',
     postSnippet: lead.postSnippet || '',
+    postUrl: lead.postUrl || '',
     timestamp: lead.timestamp || new Date().toISOString(),
     status: isAlreadyContacted ? 'sent' : (lead.status || 'pending')
   };
@@ -2690,6 +2694,7 @@ async function handleDispatchEmail(payload, sender) {
     jobTitle: lead.jobTitle,
     company: lead.company,
     postSnippet: lead.postSnippet || '',
+    postUrl: lead.postUrl || '',
     autoClose: settings.autoCloseTab,
     startTime: Date.now()
   };
@@ -4607,7 +4612,9 @@ async function cwPost(body) {
   const origins = [...new Set([startedFrom, preferred, ...(await detectPortalOriginsFromTabs().catch(() => [])), ...PORTAL_FALLBACK_ORIGINS].filter(Boolean))];
   let last = { ok: false, error: "Open the AutoApply CV team dashboard in this Chrome and log in as the agency." };
   for (const origin of origins) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    // One try per origin: the server already renews an expired login from the refresh cookie on this same call,
+    // so a 401 means there is no usable login in this Chrome (calling /api/auth/refresh again cannot fix it).
+    for (let attempt = 0; attempt < 1; attempt++) {
       let res;
       try {
         res = await fetch(`${origin}/api/extension/campaign-worker`, {
@@ -4620,18 +4627,46 @@ async function cwPost(body) {
       } catch {
         break; // not reachable: next origin
       }
-      if (res.status === 401 && attempt === 0) {
-        const renewed = await fetch(`${origin}/api/auth/refresh`, { method: "POST", credentials: "include" }).catch(() => null);
-        if (renewed?.ok) continue;
-      }
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) return { ok: true, data: json.data, origin };
-      last = { ok: false, status: res.status, error: String(json?.message || (res.status === 401 ? "Log in to the team dashboard in this Chrome." : last.error)) };
+      last = {
+        ok: false,
+        status: res.status,
+        error: res.status === 401
+          ? `Not logged in to ${new URL(origin).host} in this Chrome. Open the team dashboard there and log in as the agency.`
+          : String(json?.message || last.error),
+      };
       if (res.status !== 404) return last; // a real answer from the dashboard
       break;
     }
   }
   return last;
+}
+
+// Is the account logged in to the dashboard (this Chrome's cookies) an agency owner or staff member?
+// { hasTeam, teamName, role, checkedAt }. hasTeam is false when logged out or on a normal account.
+const CW_TEAM_KEY = "cpCampaignTeamAccess";
+async function cwTeamAccess(fresh = false) {
+  const cached = (await chrome.storage.local.get(CW_TEAM_KEY))[CW_TEAM_KEY];
+  if (!fresh && cached && Date.now() - Number(cached.checkedAt || 0) < 10 * 60 * 1000) return cached;
+  const startedFrom = (await cwGet()).origin;
+  const origins = [...new Set([startedFrom, getPortalOrigin(), ...(await detectPortalOriginsFromTabs().catch(() => [])), ...PORTAL_FALLBACK_ORIGINS].filter(Boolean))];
+  let result = { hasTeam: false, teamName: null, role: null, checkedAt: Date.now() };
+  for (const origin of origins) {
+    try {
+      const res = await fetch(`${origin}/api/team/me`, { credentials: "include", signal: AbortSignal.timeout(10000) });
+      if (res.status === 404) continue; // not this dashboard
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        result = { hasTeam: Boolean(json.data?.hasTeam), teamName: json.data?.teamName || null, role: json.data?.role || null, checkedAt: Date.now() };
+        if (result.hasTeam) break;
+      }
+    } catch {
+      // not reachable: next origin
+    }
+  }
+  await chrome.storage.local.set({ [CW_TEAM_KEY]: result });
+  return result;
 }
 
 async function cwWindowAlive(windowId) {
@@ -4678,7 +4713,16 @@ async function cwTakeNext(s) {
   }
   const r = await cwPost({ action: "claim", workerId: s.workerId });
   if (!r.ok) {
-    await cwSet({ status: "error" });
+    // Not logged in / not an agency account: nothing will change by itself, so ask every 5 minutes, not every minute.
+    const needsLogin = r.status === 401 || r.status === 404;
+    await cwSet({ status: needsLogin ? "needs_login" : "error" });
+    if (needsLogin) {
+      try {
+        chrome.alarms.create(CW_ALARM, { periodInMinutes: 5.0 });
+      } catch {
+        // ignore
+      }
+    }
     await cwLog(r.error);
     return;
   }
@@ -4787,7 +4831,7 @@ async function cwEnsureAlarm() {
   if (!s.enabled) return false;
   const existing = await chrome.alarms.get(CW_ALARM).catch(() => null);
   if (!existing) {
-    const period = s.current ? 1.0 : (s.status === "idle" ? 5.0 : 1.0);
+    const period = s.current ? 1.0 : (s.status === "idle" || s.status === "needs_login" ? 5.0 : 1.0);
     chrome.alarms.create(CW_ALARM, { periodInMinutes: period });
     // The old private window (if any) did not survive a reload: let the dashboard retry that task.
     if (s.current && !(await cwWindowAlive(s.current.windowId))) await cwFinish(s, "window_closed", "The extension was reloaded; starting again.");
@@ -4819,6 +4863,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await cwEnsureAlarm();
         const now = await cwGet();
         if (now.enabled && !now.current && Date.now() - Number(now.updatedAt || 0) > 45000) void cwTick();
+      }
+      else if (message.action === "team") {
+        // Side panel: show Campaign mode only to agency owners / staff (cached 10 min).
+        sendResponse({ ok: true, team: await cwTeamAccess(Boolean(message.fresh)), worker: await cwGet() });
+        return;
       }
       else if (message.action === "stop") await cwSetEnabled(false);
       else if (message.action === "skip") {
@@ -4873,3 +4922,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   return false;
 });
+
+
+// ── Dashboard bridge in tabs that were already open ─────────────────────────────────────────────
+// Chrome only adds content scripts to pages loaded AFTER the extension was installed / reloaded /
+// updated. A dashboard tab open from before then gets no answer ("Extension did not acknowledge settings
+// sync") until it is refreshed. Inject the bridge into those tabs right away instead.
+const DASHBOARD_BRIDGE_FILE = "src/dashboard/dashboard-bridge.js";
+async function injectDashboardBridgeIntoOpenTabs() {
+  const entry = (chrome.runtime.getManifest().content_scripts || []).find((c) => (c.js || []).includes(DASHBOARD_BRIDGE_FILE));
+  if (!entry || !chrome.scripting?.executeScript) return;
+  const tabs = await chrome.tabs.query({ url: entry.matches }).catch(() => []);
+  for (const tab of tabs) {
+    if (!tab.id || tab.discarded) continue;
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [DASHBOARD_BRIDGE_FILE] }).catch(() => null);
+  }
+}
+chrome.runtime.onInstalled.addListener(() => void injectDashboardBridgeIntoOpenTabs());

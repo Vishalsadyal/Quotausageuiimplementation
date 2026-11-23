@@ -630,7 +630,11 @@ model HrContact {
   postUrl          String   @default("") // public post the contact was published in
   postSnippet      String   @default("")
   keywords         String   @default("") // lowercase words from job titles, for role matching
-  waStatus         String   @default("unknown") // "valid" | "invalid" | "unknown" (from real sends)
+  workMode         String   @default("") // "remote" | "hybrid" | "onsite" | "" (read from the post, src/lib/hr-job-details.ts)
+  jobType          String   @default("") // "fulltime" | "internship" | "contract" | ""
+  expMin           Int?     // years of experience asked for (null = not stated)
+  expMax           Int?
+  waStatus        String   @default("unknown") // "valid" | "invalid" | "unknown" (from real sends)
   emailStatus      String   @default("unknown") // "valid" | "invalid" | "unknown" (MX check)
   seenCount        Int      @default(1)
   contributorCount Int      @default(1)

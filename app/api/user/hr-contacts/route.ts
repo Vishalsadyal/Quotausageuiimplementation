@@ -7,6 +7,8 @@ import { hasHrContacts } from "src/lib/plans";
 import {
   DAILY_LIMIT,
   DELIVERY_SELECT,
+  FREE_DEMO_CONTACTS,
+  pickDemoContacts,
   assignDailyContacts,
   contactMatchesRole,
   istDay,
@@ -20,8 +22,8 @@ export const dynamic = "force-dynamic";
  * GET /api/user/hr-contacts?history=1
  *
  * Pro Connect: today's contacts (assigned on first open of the day if the daily job has not run
- * yet) plus, with history=1, earlier days. Other plans: a locked preview with counts only (no
- * phone numbers or emails), to show what upgrading unlocks.
+ * yet) plus, with history=1, earlier days. Other plans: FREE_DEMO_CONTACTS real contacts a day as a
+ * free demo, plus a locked preview with counts only (no more numbers or emails) of the rest.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -47,9 +49,20 @@ export async function GET(req: NextRequest) {
       });
       const wanted = await userRoleKeywords(userId);
       const matching = recent.filter((c) => !wanted.size || c.keywords.split(" ").some((w) => wanted.has(w)));
+      const rolePhrases = await userRolePhrases(userId);
+      const demo = (await pickDemoContacts(userId)).map(({ keywords, ...contact }) => ({
+        id: `demo-${contact.id}`,
+        day: istDay(),
+        sentAt: null,
+        contact,
+        matchedRoles: rolePhrases.filter((phrase) => contactMatchesRole(keywords, phrase)),
+      }));
       return ok("HR Contacts locked", {
         unlocked: false,
         dailyLimit: DAILY_LIMIT,
+        demoLimit: FREE_DEMO_CONTACTS,
+        demo,
+        rolePhrases,
         settings,
         preview: {
           freshThisWeek: recent.length,

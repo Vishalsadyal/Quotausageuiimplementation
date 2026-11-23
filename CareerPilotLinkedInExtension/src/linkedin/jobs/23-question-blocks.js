@@ -155,8 +155,27 @@ function findFieldErrorText(block) {
   return "";
 }
 
+// LinkedIn re-checks a field only when Next / Submit is clicked, so its old "Invalid input" stays on screen
+// after we type a new answer. A field we changed after a rejection is marked (data-cp-awaiting-check = the
+// value we typed); until Next is clicked its old error is ignored, otherwise the retry keeps swapping
+// answers in a loop without ever letting LinkedIn check one. The flow clears the marks before Next/Submit.
+function isAwaitingLinkedInCheck(block) {
+  const mark = block instanceof HTMLElement ? block.dataset.cpAwaitingCheck : "";
+  if (!mark) return false;
+  const field = block.querySelector("input:not([type='hidden']):not([type='radio']):not([type='checkbox']), textarea, select");
+  // Radios / checkboxes: the mark alone (nothing to compare); text fields: only while our value is still in it.
+  if (!field) return true;
+  return normalizeLabel(String(field.value || "")) === mark;
+}
+
+function clearAwaitingLinkedInChecks(root) {
+  if (!(root instanceof Element)) return;
+  for (const el of root.querySelectorAll("[data-cp-awaiting-check]")) delete el.dataset.cpAwaitingCheck;
+}
+
 function getQuestionBlockValidationMessage(block) {
   if (!(block instanceof HTMLElement)) return "";
+  if (isAwaitingLinkedInCheck(block)) return "";
   const selector = [
     ".artdeco-inline-feedback__message",
     "[role='alert']",
@@ -199,6 +218,7 @@ function getQuestionBlockValidationMessage(block) {
 function isQuestionBlockInvalid(block, validationMessage = "") {
   if (!(block instanceof HTMLElement)) return Boolean(validationMessage);
   if (validationMessage) return true;
+  if (isAwaitingLinkedInCheck(block)) return false;
   return Boolean(block.querySelector("[aria-invalid='true'], .artdeco-text-input--error, .fb-dash-form-element--error"));
 }
 

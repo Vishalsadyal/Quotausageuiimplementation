@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Contact, ExternalLink, Loader2, Mail, Phone, RefreshCw, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Contact, Loader2, Mail, Phone, RefreshCw, Search, X } from "lucide-react";
+import { EXP_BUCKETS, JOB_TYPES, JobBadges, PostDescription, WORK_MODES } from "../../components/HrJobDetails";
 
 // Admin > HR Contacts: the shared recruiter pool (src/lib/hr-contacts.ts, app/api/admin/hr-contacts).
 // Who collected contacts (from their outreach), who received them (Pro Connect), and the pool itself.
@@ -10,11 +11,11 @@ type Person = { id: string; name: string; email: string; plan: Plan };
 type Summary = {
   total: number; phones: number; emails: number; new24h: number; new7d: number;
   waValid: number; waInvalid: number; waUnknown: number; emailValid: number; removals: number;
-  deliveredTotal: number; deliveredToday: number; messagedTotal: number; privateOutreach: number;
+  deliveredTotal: number; deliveredToday: number; messagedTotal: number; privateOutreach: number; withLink: number;
 };
 type ContactRow = {
   id: string; kind: "phone" | "email"; value: string; recruiterName: string; company: string; jobTitle: string; location: string;
-  postUrl: string; waStatus: string; emailStatus: string; seenCount: number; contributorCount: number; deliveries: number;
+  postUrl: string; postSnippet: string; workMode: string; jobType: string; expMin: number | null; expMax: number | null; waStatus: string; emailStatus: string; seenCount: number; contributorCount: number; deliveries: number;
   firstSeenAt: string; lastSeenAt: string; collectedBy: Array<Person & { at: string }>;
 };
 type Data = {
@@ -65,6 +66,11 @@ export default function HrContacts() {
   const [kind, setKind] = useState<"" | "phone" | "email">("");
   const [wa, setWa] = useState<"" | "valid" | "invalid" | "unknown">("");
   const [byUser, setByUser] = useState<Person | null>(null);
+  const [mode, setMode] = useState("");
+  const [type, setType] = useState("");
+  const [exp, setExp] = useState("");
+  const [location, setLocation] = useState("");
+  const [link, setLink] = useState<"" | "1" | "0">("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +80,11 @@ export default function HrContacts() {
       if (kind) params.set("kind", kind);
       if (wa) params.set("wa", wa);
       if (byUser) params.set("userId", byUser.id);
+      if (mode) params.set("mode", mode);
+      if (type) params.set("type", type);
+      if (exp) params.set("exp", exp);
+      if (location) params.set("location", location);
+      if (link) params.set("link", link);
       const res = await fetch(`/api/admin/hr-contacts?${params}`, { credentials: "include" });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) throw new Error(body?.message || "Failed to load HR contacts");
@@ -83,7 +94,7 @@ export default function HrContacts() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, kind, wa, byUser]);
+  }, [page, search, kind, wa, byUser, mode, type, exp, location, link]);
 
   useEffect(() => {
     void load();
@@ -124,6 +135,7 @@ export default function HrContacts() {
           <Stat label="Messaged by users" value={n(s.messagedTotal)} hint={s.deliveredTotal ? `${Math.round((s.messagedTotal / s.deliveredTotal) * 100)}% of given` : "of given contacts"} />
           <Stat label="Users' own outreach list" value={n(s.privateOutreach)} hint="saved in their HR Contacts tab" />
           <Stat label="Removal requests" value={n(s.removals)} hint="recruiters who asked to be removed" />
+          <Stat label="With LinkedIn post link" value={n(s.withLink)} hint={s.total ? `${Math.round((s.withLink / s.total) * 100)}% of the pool` : "of the pool"} />
         </div>
       ) : loading ? (
         <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-fuchsia-500" /></div>
@@ -215,6 +227,30 @@ export default function HrContacts() {
             <option value="invalid">Not on WhatsApp</option>
             <option value="unknown">Unchecked</option>
           </select>
+          <select value={mode} onChange={(e) => { setMode(e.target.value); setPage(1); }} aria-label="Work mode" className="rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm">
+            <option value="">Any work mode</option>
+            {WORK_MODES.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+          </select>
+          <select value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Job type" className="rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm">
+            <option value="">Any job type</option>
+            {JOB_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+          <select value={exp} onChange={(e) => { setExp(e.target.value); setPage(1); }} aria-label="Experience" className="rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm">
+            <option value="">Any experience</option>
+            {EXP_BUCKETS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+          </select>
+          <input
+            value={location}
+            onChange={(e) => { setLocation(e.target.value); setPage(1); }}
+            placeholder="Location"
+            aria-label="Location"
+            className="w-28 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm outline-none"
+          />
+          <select value={link} onChange={(e) => { setLink(e.target.value as typeof link); setPage(1); }} aria-label="Post link" className="rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm">
+            <option value="">With or without link</option>
+            <option value="1">Has post link</option>
+            <option value="0">No post link</option>
+          </select>
         </div>
 
         {loading && !data ? (
@@ -250,15 +286,12 @@ export default function HrContacts() {
                     </td>
                     <td className="px-2 py-2.5">
                       <div className="font-medium text-gray-900">{c.recruiterName || "-"}</div>
-                      <div className="text-xs text-gray-500">{c.company || ""}{c.location ? ` · ${c.location}` : ""}</div>
+                      <div className="text-xs text-gray-500">{c.company || ""}</div>
                     </td>
-                    <td className="px-2 py-2.5 text-xs text-gray-700">
-                      {c.jobTitle || "-"}
-                      {c.postUrl ? (
-                        <a href={c.postUrl} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center text-fuchsia-700 hover:underline">
-                          post <ExternalLink className="ml-0.5 h-3 w-3" />
-                        </a>
-                      ) : null}
+                    <td className="max-w-md space-y-1 px-2 py-2.5 text-xs text-gray-700">
+                      <div className="font-medium text-gray-900">{c.jobTitle || "-"}</div>
+                      <JobBadges c={c} />
+                      <PostDescription c={c} compact showMissingLink />
                     </td>
                     <td className="px-2 py-2.5 text-xs">
                       {c.collectedBy.map((u) => (

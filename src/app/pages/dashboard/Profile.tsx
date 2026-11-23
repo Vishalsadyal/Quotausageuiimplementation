@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { User, Phone, MapPin, Link as LinkIcon, Camera, Save, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
+import { PageTitle } from "../../components/PageTitle";
 export default function Profile() {
   const { user, refreshUser } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
@@ -78,10 +79,7 @@ export default function Profile() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 leading-tight">Profile Settings</h1>
-          <p className="text-xs text-gray-500 mt-0.5">Manage your personal information and preferences.</p>
-        </div>
+        <PageTitle title="Profile Settings" subtitle="Manage your personal information and preferences." />
         {!isEditing ? (
           <button
             onClick={() => setIsEditing(true)}

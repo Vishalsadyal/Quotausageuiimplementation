@@ -149,6 +149,7 @@ body {
 }
 
 /* Campaign mode (campaign.js): slim card on top; expands while a candidate is running. */
+.cp-cw[hidden] { display: none !important; }
 .cp-cw {
   flex: 0 0 auto;
   margin: 8px 8px 0;
@@ -165,6 +166,7 @@ body {
 }
 .cp-cw[data-state="idle"] { border-color: #bae6fd; background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 100%); }
 .cp-cw[data-state="blocked"],
+.cp-cw[data-state="needs_login"],
 .cp-cw[data-state="error"] { border-color: #fecaca; background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%); }
 .cp-cw-row { display: flex; align-items: center; gap: 10px; }
 .cp-cw-dot { width: 10px; height: 10px; border-radius: 999px; background: #9ca3af; flex: 0 0 auto; }

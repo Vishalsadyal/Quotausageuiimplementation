@@ -329,6 +329,7 @@ async function processEasyApplyModal(settings) {
           };
         }
         const submitSnapshot = snapshotStepAnswers(modal); // remembered as good if the submit goes through
+        clearAwaitingLinkedInChecks(modal);
         const clicked = await resilientClick(submitBtn, "Submit");
         lastAutoSubmitAtMs = Date.now();
         writePersistedNumber("cpLastAutoSubmitAtMs", lastAutoSubmitAtMs);
@@ -449,6 +450,7 @@ async function processEasyApplyModal(settings) {
     stepState.nextClicks += 1;
     stepStateBySignature.set(stepSignature, stepState);
     const stepSnapshot = snapshotStepAnswers(modal); // remembered as good if LinkedIn accepts the step
+    clearAwaitingLinkedInChecks(modal); // from here on LinkedIn's errors count again
     if (!await resilientClick(nextBtn, "Next/Review")) break;
     // Like a person: wait for LinkedIn's spinner to finish before looking at the next step.
     const settled = await waitForModalStepSettled(previousSignature);

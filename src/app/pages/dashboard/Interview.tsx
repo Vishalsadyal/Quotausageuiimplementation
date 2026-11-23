@@ -21,6 +21,7 @@ import { useAuth } from "../../context/AuthContext";
 import { hasInterviewAi } from "src/lib/plans";
 import { LockedPreview } from "../../components/LockedPreview";
 
+import { PageTitle } from "../../components/PageTitle";
 // Interview Call AI (formerly Call Copilot) runs entirely in this page: the browser's speech recognition
 // listens through the microphone and /api/ai/call-copilot returns the answer.
 // No extension, and nothing from the call is saved.
@@ -705,18 +706,17 @@ function CallCopilot({ preview = false }: { preview?: boolean }) {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 leading-tight flex items-center gap-2">
-            <span>Interview Call AI</span>
-            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 tracking-wider">
-              LIVE
+        <PageTitle
+          title={
+            <span className="inline-flex items-center gap-2">
+              Interview Call AI
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 tracking-wider">
+                LIVE
+              </span>
             </span>
-          </h1>
-          <p className="text-xs text-gray-500 mt-0.5 max-w-xl">
-            Keep this page open during your call. It listens and shows a quick answer when the {ctx.other} stops
-            talking. Works with any call app and needs no extension.
-          </p>
-        </div>
+          }
+          subtitle={`Keep this page open during your call. It listens and shows a quick answer when the ${ctx.other} stops talking. Works with any call app and needs no extension.`}
+        />
         <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
           {(Object.keys(CONTEXTS) as CallContext[]).map((key) => {
             const { icon: Icon, label } = CONTEXTS[key];
