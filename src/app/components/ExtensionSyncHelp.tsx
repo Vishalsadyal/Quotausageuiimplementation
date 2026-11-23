@@ -4,7 +4,7 @@ import { storeForUserAgent } from "src/lib/extension-store";
 
 // Shown instead of the bare "Extension did not acknowledge settings sync" error: the dashboard sent the
 // settings to the extension and got no answer. Most of the time this tab was opened before the extension
-// was installed / updated / reloaded (the extension 3.12.2+ fixes that by itself), or the extension is
+// was installed / updated / reloaded (the extension 3.13.0+ fixes that by itself), or the extension is
 // off, in another Chrome profile, or not allowed on this site.
 
 export const EXTENSION_NO_REPLY_TEXT = "did not acknowledge";

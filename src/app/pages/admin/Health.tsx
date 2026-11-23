@@ -733,7 +733,7 @@ export default function Health() {
 
       <div className="text-xs text-gray-400 flex items-center justify-between pt-2">
         <span>Last full diagnostic cycle: {data?.timestamp ? new Date(data.timestamp).toLocaleString() : "-"}</span>
-        <span>Version: v3.12.0 (Phase 1–5 Optimized)</span>
+        <span>Version: v3.13.0 (Phase 1–5 Optimized)</span>
       </div>
     </div>
   );

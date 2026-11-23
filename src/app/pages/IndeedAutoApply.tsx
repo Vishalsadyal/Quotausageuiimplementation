@@ -169,6 +169,35 @@ export default function IndeedAutoApply() {
             ],
           },
           {
+            title: "Indeed vs LinkedIn vs Naukri for auto apply in India",
+            description:
+              "The same AutoApply CV extension works on all three sites, but each one suits a different kind of search. Most people get the best results by running two or three of them.",
+            cards: [
+              {
+                kicker: "Indeed",
+                title: "Broad, mixed listings",
+                description:
+                  "Good for support, sales, operations, retail and fresher roles, plus many small companies. Only \"Easily apply\" jobs can be auto applied; the rest send you to a company site and are skipped.",
+              },
+              {
+                kicker: "LinkedIn",
+                title: "Easy Apply and recruiters",
+                description:
+                  "Strong for tech, product and corporate roles. Easy Apply jobs are applied to inside LinkedIn, and recruiters often post WhatsApp numbers and emails in hiring posts.",
+                link: { label: "LinkedIn apply bot", to: "/auto-apply-linkedin" },
+              },
+              {
+                kicker: "Naukri",
+                title: "India's biggest job board",
+                description:
+                  "The widest choice of Indian jobs at every experience level. Jobs with Naukri's own Apply button are applied to, and the recruiter chatbot questions are answered for you.",
+                link: { label: "Naukri auto apply", to: "/naukri-auto-apply" },
+              },
+            ],
+            bullets: ["Daily applies and Hires are shared across the three sites, and every application lands in one tracker."],
+            link: { label: "Read the full LinkedIn vs Naukri vs Indeed comparison", to: "/blog/linkedin-vs-naukri-vs-indeed-auto-apply-jobs-india" },
+          },
+          {
             title: "Good practice for Indeed auto apply",
             bullets: [
               "Complete your Indeed profile and upload a current resume. Employers see your Indeed resume, not your AutoApply CV dashboard.",

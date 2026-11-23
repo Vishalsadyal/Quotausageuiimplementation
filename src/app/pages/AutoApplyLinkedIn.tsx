@@ -5,9 +5,9 @@ export default function AutoApplyLinkedIn() {
   return (
     <>
     <MarketingInfoPage
-      eyebrow="LinkedIn Auto Apply Bot & Copilot"
-      title="Free LinkedIn Auto Apply Bot & Easy Apply Automation"
-      description="Automate LinkedIn Easy Apply jobs safely with human-paced automation, intelligent screening answer reuse, and real-time application tracking. 100% free to start."
+      eyebrow="LinkedIn Easy Apply Bot"
+      title="LinkedIn Apply Bot: Free Easy Apply Automation"
+      description="A free LinkedIn apply bot for Easy Apply jobs: it applies at a human pace, answers screening questions from your saved answers, skips jobs you don't fit and tracks every application. Free to start with 3 auto-applies a day."
       metrics={[
         { label: "Hours Saved / Week", value: "15+ hrs", note: "Skip manual form clicking" },
         { label: "Form Fill Success Rate", value: "94%", note: "Verified screening answers" },

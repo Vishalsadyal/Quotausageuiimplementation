@@ -26,6 +26,16 @@ export const NAUKRI_FAQS: FeatureFaq[] = [
       "No. It stops when Naukri's daily apply limit is reached and applies at a human-like pace with pauses between jobs.",
   },
   {
+    question: "How do I enable auto apply in Naukri?",
+    answer:
+      "There is no setting to switch on inside Naukri. Install the AutoApply CV Chrome extension, log in to Naukri in the same browser, set your job filters and saved answers in the dashboard, then press Start in the sidebar on Naukri.",
+  },
+  {
+    question: "Do I need Naukri Pro to auto apply?",
+    answer:
+      "No. The extension works with a free Naukri account. It applies to jobs that have Naukri's own Apply button, the same ones you could apply to yourself.",
+  },
+  {
     question: "Where do I see my Naukri applications?",
     answer:
       "Every confirmed application is logged in the Applications tracker on your AutoApply CV dashboard, next to your LinkedIn and Indeed applications.",

@@ -321,17 +321,27 @@ export default function Home() {
               </p>
 
               <p className="text-base text-[#bdb8d4]">
-                New here? See how auto apply works on{' '}
+                {/* Descriptive link text on purpose: "LinkedIn apply bot" should point to /auto-apply-linkedin,
+                    not the homepage (they were competing for the same searches). */}
+                New here? See the{' '}
                 <Link to="/auto-apply-linkedin" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
-                  LinkedIn
+                  LinkedIn apply bot
                 </Link>
                 ,{' '}
                 <Link to="/naukri-auto-apply" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
-                  Naukri
+                  Naukri auto apply
+                </Link>
+                ,{' '}
+                <Link to="/indeed-auto-apply" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
+                  Indeed auto apply
+                </Link>
+                ,{' '}
+                <Link to="/hr-whatsapp-contacts" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
+                  HR WhatsApp contacts
                 </Link>{' '}
                 and{' '}
-                <Link to="/indeed-auto-apply" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
-                  Indeed
+                <Link to="/interview-call-ai" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
+                  Interview Call AI
                 </Link>
                 , or read the{' '}
                 <Link to="/blog" className="font-semibold text-[#c8ff62] underline-offset-4 hover:underline">
@@ -713,6 +723,7 @@ export default function Home() {
 
           <div className="grid md:grid-cols-3 gap-6">
             {[
+              { title: 'Which Auto Apply Tool Actually Works? A 7-Point Checklist', to: '/blog/which-auto-apply-tool-actually-works' },
               { title: 'The #1 Auto Apply Extension in Chrome', to: '/blog/no-1-auto-apply-extension-available-in-chrome' },
               { title: 'Why AutoApply CV Is #1 for LinkedIn', to: '/blog/why-autoapply-cv-is-no-1-linkedin-extension' },
               { title: 'LinkedIn Auto Apply vs HR Outreach', to: '/blog/best-linkedin-extension-hr-outreach-vs-auto-apply' },

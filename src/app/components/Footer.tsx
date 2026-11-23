@@ -179,6 +179,26 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/naukri-auto-apply" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
+                  Naukri Auto Apply
+                </Link>
+              </li>
+              <li>
+                <Link to="/indeed-auto-apply" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
+                  Indeed Auto Apply
+                </Link>
+              </li>
+              <li>
+                <Link to="/hr-whatsapp-contacts" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
+                  HR WhatsApp Contacts
+                </Link>
+              </li>
+              <li>
+                <Link to="/interview-call-ai" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
+                  Interview Call AI
+                </Link>
+              </li>
+              <li>
                 <Link to="/auto-apply-jobs" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
                   Auto Apply to Jobs
                 </Link>

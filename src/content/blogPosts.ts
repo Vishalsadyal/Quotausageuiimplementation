@@ -236,18 +236,42 @@ const FEATURE_POSTS: Array<{ title: string; slug: string; excerpt: string; keywo
 
 // Search-driven guides (6 Nov 2026): queries Search Console showed us ranking for without a matching page.
 const GUIDES_TODAY = -38; // 6 Nov 2026, relative to PUBLISH_ANCHOR
+const SEO_NOV23 = -55; // 23 Nov 2026, relative to PUBLISH_ANCHOR
 
 export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
   post({
+    daysAgo: SEO_NOV23,
+    title: 'What Does "Auto-Applied" Mean? (LinkedIn, Naukri and Job Portals)',
+    slug: "what-does-auto-applied-mean",
+    excerpt:
+      '"Auto-applied" means an application was sent for you automatically. What employers see, whether it hurts your chances, and what to do next.',
+    coverImage: coverFor(2),
+    keywordsJson: ["auto-applied", "auto applied meaning", "what does auto applied mean", "auto applied vs applied"],
+    contentHtml: GUIDE_ARTICLES["what-does-auto-applied-mean"],
+    updatedAt: "2026-11-23T12:00:00.000Z",
+  }),
+  post({
+    daysAgo: SEO_NOV23,
+    title: "Which Auto Apply Tool Actually Works? A 7-Point Checklist",
+    slug: "which-auto-apply-tool-actually-works",
+    excerpt:
+      "How to tell which auto apply tool will get you interviews, not just applications: job matching, screening answers, account safety, pace, sites covered, tracking and price.",
+    coverImage: coverFor(3),
+    keywordsJson: ["which auto apply tool actually works", "best auto apply tool", "do auto apply tools work", "best auto apply tool india"],
+    contentHtml: GUIDE_ARTICLES["which-auto-apply-tool-actually-works"],
+    updatedAt: "2026-11-23T12:00:00.000Z",
+  }),
+  post({
     daysAgo: GUIDES_TODAY,
-    title: "How to Automatically Update Your ATS from LinkedIn",
+    // GSC Nov 2026: "sync linkedin with ats" 57 impressions at #56; "sync" is now in the title.
+    title: "How to Sync LinkedIn with Your ATS (and Update It Automatically)",
     slug: "automatically-update-ats-from-linkedin",
     excerpt:
-      "Sync LinkedIn with your ATS as a recruiter, or keep what LinkedIn sends to an employer's ATS up to date as a job seeker, and track applications automatically.",
+      "How to sync LinkedIn with your ATS as a recruiter (Recruiter System Connect, Apply Connect), and how job seekers keep what LinkedIn sends to an employer's ATS up to date.",
     coverImage: coverFor(1),
-    keywordsJson: ["automatically update ats from linkedin", "linkedin ats integration", "linkedin recruiter system connect"],
+    keywordsJson: ["sync linkedin with ats", "automatically update ats from linkedin", "linkedin ats integration", "linkedin recruiter system connect"],
     contentHtml: GUIDE_ARTICLES["automatically-update-ats-from-linkedin"],
-    updatedAt: "2026-11-06T12:00:00.000Z",
+    updatedAt: "2026-11-23T12:00:00.000Z",
   }),
   ...FEATURE_POSTS.map((meta, i) =>
     post({

@@ -154,6 +154,50 @@ export default function InterviewCallAi() {
             ],
           },
           {
+            title: "Sample notes for common interview questions",
+            description:
+              "Most HR rounds in India ask the same handful of questions. Write a short note for each one before the call, in your own words. These are examples of the kind of notes that give clear, short answers.",
+            cards: [
+              {
+                kicker: "Tell me about yourself",
+                title: "30-second summary",
+                description:
+                  "Note: current role and years of experience, two skills you are strongest in, one project with its result, and what kind of role you want next.",
+              },
+              {
+                kicker: "Why are you leaving?",
+                title: "Positive reason",
+                description:
+                  "Note: what you want to learn or take on next (a bigger product, more ownership, a new stack). Keep it about growth, never about blaming your manager or company.",
+              },
+              {
+                kicker: "Expected CTC",
+                title: "Your range",
+                description:
+                  "Note: your current CTC, the range you are looking for in LPA, and that it is open to discussion depending on the role. Keep the numbers you are sure about.",
+              },
+              {
+                kicker: "Notice period",
+                title: "Exact days",
+                description:
+                  "Note: your official notice period, whether it can be bought out or reduced, and the earliest date you could join.",
+              },
+              {
+                kicker: "Strengths and weaknesses",
+                title: "With examples",
+                description:
+                  "Note: one strength with a real example, and one weakness you are working on with what you are doing about it.",
+              },
+              {
+                kicker: "Technical deep dive",
+                title: "One project in detail",
+                description:
+                  "Note: the problem, your part in it, the tools you used, one hard decision you made and the result. Interviewers often pick one project and keep asking \"why\".",
+              },
+            ],
+            link: { label: "Read the guide: using an AI interview assistant in live interviews", to: "/blog/ai-interview-assistant-live-interview-guide" },
+          },
+          {
             title: "What you see on screen",
             description:
               "The Interview page in your dashboard keeps things simple, so you can glance at it without losing eye contact for long.",

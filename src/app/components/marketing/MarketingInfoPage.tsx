@@ -11,6 +11,8 @@ type MarketingCard = {
   kicker?: string;
   title: string;
   description: string;
+  /** Optional internal link under the card (real <a>, so it also helps search engines). */
+  link?: { label: string; to: string };
 };
 
 type MarketingSection = {
@@ -18,6 +20,8 @@ type MarketingSection = {
   description?: string;
   cards?: MarketingCard[];
   bullets?: string[];
+  /** Optional "read more" link under the section. */
+  link?: { label: string; to: string };
 };
 
 type MarketingAction = {
@@ -94,6 +98,11 @@ export default function MarketingInfoPage({
                       {card.kicker ? <div className="text-xs font-semibold uppercase tracking-wide text-purple-700">{card.kicker}</div> : null}
                       <h3 className="mt-2 text-xl font-bold text-gray-900">{card.title}</h3>
                       <p className="mt-3 text-gray-600 leading-relaxed">{card.description}</p>
+                      {card.link ? (
+                        <Link to={card.link.to} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:underline">
+                          {card.link.label} <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      ) : null}
                     </article>
                   ))}
                 </div>
@@ -111,6 +120,12 @@ export default function MarketingInfoPage({
                     </li>
                   ))}
                 </ul>
+              ) : null}
+
+              {section.link ? (
+                <Link to={section.link.to} className="mt-6 inline-flex items-center gap-1.5 font-semibold text-purple-700 hover:underline">
+                  {section.link.label} <ArrowRight className="w-4 h-4" />
+                </Link>
               ) : null}
             </section>
           ))}

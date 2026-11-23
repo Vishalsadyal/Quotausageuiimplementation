@@ -89,6 +89,19 @@ export default function NaukriAutoApply() {
             ],
           },
           {
+            title: "How to enable auto apply in Naukri",
+            description:
+              "There is no switch to turn on inside your Naukri settings. Auto apply on Naukri works through the AutoApply CV Chrome extension, in your own logged-in Naukri tab. It takes about five minutes to set up.",
+            bullets: [
+              "Install the AutoApply CV Chrome extension and create a free account.",
+              "Log in to Naukri in the same Chrome window, with your own account.",
+              "In the AutoApply CV dashboard, add your job titles, locations, experience and the companies or words to avoid.",
+              "Save answers to common recruiter questions: notice period, current and expected CTC, and willingness to relocate.",
+              "Open Naukri, open the AutoApply CV sidebar and press Start. It applies to matching jobs with Naukri's own Apply button and answers the recruiter chatbot.",
+              "You don't need Naukri Pro or any paid Naukri plan: it works with a free Naukri account.",
+            ],
+          },
+          {
             title: "What the Naukri auto apply extension does (and doesn't)",
             description:
               "It is built to send applications you would have sent yourself, not to spray every listing on the site.",
