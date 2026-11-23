@@ -63,7 +63,7 @@ export default function AdminLayout() {
     { name: 'Global Screening Questions Mapping', href: '/admin/screening-questions', icon: ListChecks },
     { name: 'Blogs', href: '/admin/blogs', icon: BookOpen },
     { name: 'Test reports', href: '/admin/test-reports', icon: FlaskConical },
-    { name: 'System Health', href: '/admin/health', icon: Activity },
+    { name: 'System Status', href: '/admin/health', icon: Activity },
     { name: 'Payments', href: '/admin/payments', icon: CreditCard },
     { name: 'Settings', href: '/admin/settings', icon: Settings },
   ];
