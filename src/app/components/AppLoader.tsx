@@ -11,7 +11,7 @@ export function AppLoader({
   logoSrc?: string | null;
   label?: string;
 }) {
-  return (
+  const loader = (
     <div
       role="status"
       aria-live="polite"
@@ -32,6 +32,16 @@ export function AppLoader({
         <span className="sr-only">Loading…</span>
       </div>
     </div>
+  );
+  // The full-screen loader floats (fixed) and takes no room, so while a page is still streaming in, the footer sat
+  // right under the menu and jumped a whole screen down when the page arrived (PageSpeed CLS 0.66 on the footer).
+  // An invisible spacer one screen tall keeps the footer below the fold until the real page replaces this.
+  if (!fullScreen) return loader;
+  return (
+    <>
+      {loader}
+      <div aria-hidden="true" className="h-screen" />
+    </>
   );
 }
 

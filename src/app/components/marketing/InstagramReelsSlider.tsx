@@ -118,6 +118,26 @@ export function InstagramReelsSlider() {
   const trackRef = useRef<HTMLDivElement>(null);
   const [detected, setDetected] = useState<DetectedReel[]>([]);
   const [page, setPage] = useState(0);
+  // The Instagram embed pulls ~1 MB (scripts, styles, video poster). Load it only when the reels come near the
+  // screen, not with the page (PageSpeed counted it on first load).
+  const sectionRef = useRef<HTMLElement>(null);
+  const [embedsOn, setEmbedsOn] = useState(false);
+  useEffect(() => {
+    if (embedsOn) return;
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setEmbedsOn(true);
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setEmbedsOn(true);
+        io.disconnect();
+      }
+    }, { rootMargin: '300px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -206,7 +226,7 @@ export function InstagramReelsSlider() {
           href={FACEBOOK_URL}
           target="_blank"
           rel="noreferrer"
-          className="h-12 px-6 rounded-xl font-bold inline-flex items-center justify-center gap-2 bg-[#1877f2] hover:bg-[#166fe0] hover:-translate-y-px transition-all"
+          className="h-12 px-6 rounded-xl font-bold inline-flex items-center justify-center gap-2 bg-[#1260cf] hover:bg-[#0f52b3] hover:-translate-y-px transition-all"
         >
           <Facebook className="w-5 h-5" />
           Like on Facebook
@@ -228,7 +248,8 @@ export function InstagramReelsSlider() {
           #{index + 1} Most liked{likes > 0 ? ` · ${formatLikes(likes)}` : ''}
         </span>
       )}
-      <iframe
+      {embedsOn ? (
+  <iframe
         src={`https://www.instagram.com/reel/${code}/embed`}
         title="AutoApply CV reel on Instagram"
         loading="lazy"
@@ -237,6 +258,21 @@ export function InstagramReelsSlider() {
         scrolling="no"
         className="w-full h-[600px] border-0 block bg-white"
       />
+      ) : (
+        // Same size as the embed, so nothing moves when it loads.
+        <a
+          href={`https://www.instagram.com/reel/${code}/`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Watch this AutoApply CV reel on Instagram"
+          className="flex h-[600px] w-full flex-col items-center justify-center gap-3 bg-[linear-gradient(160deg,#f58529,#dd2a7b_55%,#8134af)] text-white"
+        >
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/25 backdrop-blur">
+            <Play className="h-7 w-7 fill-white" />
+          </span>
+          <span className="text-sm font-semibold">Loading reel…</span>
+        </a>
+      )}
     </div>
   );
 
@@ -249,7 +285,7 @@ export function InstagramReelsSlider() {
   );
 
   return (
-    <section className="py-24 bg-white" aria-labelledby="instagram-reels-heading">
+    <section ref={sectionRef} className="py-24 bg-white" aria-labelledby="instagram-reels-heading">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         {single ? (
           <div className={`${frame} grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-10 items-center`}>

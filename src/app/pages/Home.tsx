@@ -563,6 +563,8 @@ export default function Home() {
           <div className="mt-8 rounded-2xl overflow-hidden border border-white/10 bg-white shadow-[0_30px_70px_rgba(4,3,14,.45)]">
             <MediaSlot
               imageSrc={mediaAssets.reliabilityEvidenceImageSrc}
+              srcSet="/marketing/reliability-evidence-960.webp 960w, /marketing/reliability-evidence.webp 1280w"
+              sizes="(min-width: 1024px) 968px, 100vw"
               width={1280}
               height={714}
               className="w-full h-auto max-h-[540px] object-cover md:object-contain bg-[#f8f7fb]"

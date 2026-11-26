@@ -19,6 +19,9 @@ type MediaSlotProps = {
   /** Intrinsic image size, so the browser reserves space before it loads. */
   width?: number;
   height?: number;
+  /** Responsive image candidates ("a.webp 960w, b.webp 1280w") and the displayed size, so phones get a smaller file. */
+  srcSet?: string;
+  sizes?: string;
 };
 
 function hasValue(value?: string) {
@@ -39,6 +42,8 @@ export function MediaSlot({
   muted = false,
   width,
   height,
+  srcSet,
+  sizes,
 }: MediaSlotProps) {
   const cleanVideo = String(videoSrc || "").trim();
   const cleanImage = String(imageSrc || "").trim();
@@ -66,6 +71,8 @@ export function MediaSlot({
         className={className}
         width={width}
         height={height}
+        srcSet={srcSet}
+        sizes={sizes}
         loading="lazy"
         decoding="async"
       />
