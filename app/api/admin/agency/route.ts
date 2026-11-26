@@ -11,6 +11,7 @@ import { writeAuditLog } from "src/lib/audit";
 import { parseResumeFile } from "src/lib/resume-parser";
 import { parseResumeWithAi } from "src/lib/resume-ai-parser";
 import { mergeResumeFields, saveResumeForUser } from "src/lib/resume-store";
+import { saveUserCvToDrive } from "src/lib/google-drive";
 import { generateSearchProfileForUser } from "src/lib/search-profile";
 import { invalidateUserAnswersCache } from "src/lib/screening-cache";
 import { paymentLinkMessage, setTemporaryPassword, whatsAppUrl } from "src/lib/agency";
@@ -160,6 +161,8 @@ export async function POST(req: NextRequest) {
         try {
           const ai = await parseResumeWithAi(resumeText.text).catch(() => null);
           await saveResumeForUser(userId, fileInfo, resumeText, mergeResumeFields(resumeText, ai));
+          // The file itself goes to the company Google Drive ("Agency (admin)" folder unless they're in a team).
+          await saveUserCvToDrive({ userId, file: resume, actorUserId: adminId, folder: { id: "admin-agency", name: "Agency (admin)" } });
           if (input.roles) {
             // Re-save the admin's roles: the resume read above replaces the search terms.
             await saveAnswer(userId, "cp_pref_search_terms", "Preferred Job Titles / Search Terms", input.roles, "multiselect");

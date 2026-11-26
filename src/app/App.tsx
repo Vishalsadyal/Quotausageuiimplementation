@@ -120,6 +120,7 @@ const TeamCampaigns = lazy(() => import('./pages/team/TeamCampaigns'));
 const TeamCampaignNew = lazy(() => import('./pages/team/TeamCampaignNew'));
 const TeamCampaign = lazy(() => import('./pages/team/TeamCampaign'));
 const TeamJoin = lazy(() => import('./pages/TeamJoin'));
+const CampaignSignIn = lazy(() => import('./pages/CampaignSignIn'));
 const TeamCandidateJoin = lazy(() => import('./pages/TeamCandidateJoin'));
 const TeamLeave = lazy(() => import('./pages/TeamLeave'));
 
@@ -229,6 +230,7 @@ const routes = createRoutesFromElements(
     <Route path="/admin/login" element={<Suspense fallback={<PageLoader />}><AdminLogin /></Suspense>} />
     <Route path="/signup" element={<Suspense fallback={<PageLoader />}><Signup /></Suspense>} />
     <Route path="/agency-signup" element={<Suspense fallback={<PageLoader />}><AgencySignup /></Suspense>} />
+    <Route path="/team/campaign-signin" element={<Suspense fallback={null}><CampaignSignIn /></Suspense>} />
     <Route path="/team/join" element={<Suspense fallback={<PageLoader />}><TeamJoin /></Suspense>} />
     <Route path="/team/candidate-join" element={<Suspense fallback={<PageLoader />}><TeamCandidateJoin /></Suspense>} />
     <Route path="/team/leave" element={<Suspense fallback={<PageLoader />}><TeamLeave /></Suspense>} />

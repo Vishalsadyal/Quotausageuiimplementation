@@ -3,6 +3,7 @@ import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
 export default function AutoApply() {
   return (
     <MarketingInfoPage
+      showScreens
       eyebrow="Free Auto Apply CV Platform"
       title="Free Auto Apply CV | Automated Job Application System"
       description="Automate your job search on LinkedIn, Naukri and Indeed from one Chrome extension. AutoApply CV is a free auto apply tool combining AI resume tailoring, automated screening question answers, recruiter outreach, and real-time job application tracking."
@@ -72,7 +73,7 @@ export default function AutoApply() {
               kicker: "Pro · ₹99/month",
               title: "Unlimited Auto Apply",
               description:
-                "Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant, AI resume tools and priority WhatsApp support. Bought for 30 days at a time.",
+                "Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant, AI resume tools and priority WhatsApp support. Paid monthly, or yearly at the price of 10 months.",
             },
             {
               kicker: "Pro Connect · ₹499/month",
@@ -190,7 +191,7 @@ export default function AutoApply() {
             "Does a skipped or failed application use my free credits? No. Only a successful submission counts. Skipped jobs (external apply only, already applied, validation errors) and runs stopped before submit cost nothing.",
             "Do you need my LinkedIn, Naukri or Indeed password? No. The extension works in your own browser where you are already signed in. Individual users are never asked for job-site passwords.",
             "How are screening questions answered? From the answer bank you save once in the dashboard. If a question is new, AI answers it using your resume and saved answers, and you can edit those answers whenever you like.",
-            "Is there a yearly plan? Not yet. Pro and Pro Connect are bought for 30 days at a time.",
+            "Is there a yearly plan? Yes. Pro and Pro Connect can be paid monthly, or yearly at the price of 10 months: Pro ₹990/year and Pro Connect ₹4,990/year.",
             "Can auto apply guarantee me a job or interview? No tool can. AutoApply CV saves you the repetitive form work and keeps your applications organised. Callbacks still depend on your profile, the roles you target and the employers.",
           ],
         },

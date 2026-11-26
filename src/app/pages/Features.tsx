@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { 
   FileText, 
   Target, 
@@ -17,6 +17,9 @@ import {
   Mic
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
+import { ExtensionScreens } from '../components/marketing/ExtensionScreens';
+import { FaqList } from '../components/marketing/FaqList';
+import { FEATURES_FAQS } from '../seo/featureFaqs';
 
 export default function Features() {
   const navigate = useNavigate();
@@ -29,12 +32,13 @@ export default function Features() {
       details: [
         'Automated LinkedIn Easy Apply submission',
         'Custom screening answer bank auto-fill',
-        'Human-paced delays for 100% account safety',
+        'Human-paced delays between applications',
         'Duplicate application prevention',
         'Real-time status tracking & outcome logging'
       ],
       image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800',
-      gradient: 'from-purple-600 to-indigo-600'
+      gradient: 'from-purple-600 to-indigo-600',
+      links: [{ to: '/auto-apply-linkedin', label: 'LinkedIn auto apply bot' }, { to: '/auto-apply-chrome-extension', label: 'auto apply Chrome extension' }]
     },
     {
       icon: Briefcase,
@@ -49,7 +53,8 @@ export default function Features() {
         'Every application logged in your Applications tracker'
       ],
       image: 'https://images.unsplash.com/photo-1580894896813-652ff5aa8146?w=800',
-      gradient: 'from-sky-600 to-blue-600'
+      gradient: 'from-sky-600 to-blue-600',
+      links: [{ to: '/naukri-auto-apply', label: 'Naukri auto apply' }, { to: '/indeed-auto-apply', label: 'Indeed auto apply' }]
     },
     {
       icon: MessageSquare,
@@ -62,7 +67,8 @@ export default function Features() {
         'Outreach logged in your dashboard'
       ],
       image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800',
-      gradient: 'from-teal-500 to-cyan-600'
+      gradient: 'from-teal-500 to-cyan-600',
+      links: [{ to: '/blog/hr-whatsapp-number-for-job-message-recruiters', label: 'how to message recruiters on WhatsApp' }]
     },
     {
       icon: Phone,
@@ -76,7 +82,8 @@ export default function Features() {
         'Includes everything in Pro'
       ],
       image: 'https://images.unsplash.com/photo-1739298061766-e2751d92e9db?w=800',
-      gradient: 'from-emerald-600 to-teal-600'
+      gradient: 'from-emerald-600 to-teal-600',
+      links: [{ to: '/hr-whatsapp-contacts', label: 'HR WhatsApp contacts' }]
     },
     {
       icon: Mic,
@@ -90,7 +97,8 @@ export default function Features() {
         'Included in Pro Connect'
       ],
       image: 'https://images.unsplash.com/photo-1758518730380-04c8e0d57b68?w=800',
-      gradient: 'from-amber-500 to-orange-600'
+      gradient: 'from-amber-500 to-orange-600',
+      links: [{ to: '/interview-call-ai', label: 'Interview Call AI' }]
     },
     {
       icon: FileText,
@@ -104,7 +112,8 @@ export default function Features() {
         'PDF export'
       ],
       image: 'https://images.unsplash.com/photo-1580894896813-652ff5aa8146?w=800',
-      gradient: 'from-blue-500 to-cyan-500'
+      gradient: 'from-blue-500 to-cyan-500',
+      links: [{ to: '/blog/auto-apply-resume-tips-ats-keywords', label: 'ATS resume keyword tips' }]
     },
     {
       icon: Target,
@@ -118,7 +127,8 @@ export default function Features() {
         'Culture fit assessment'
       ],
       image: 'https://images.unsplash.com/photo-1580894896813-652ff5aa8146?w=800',
-      gradient: 'from-purple-500 to-pink-500'
+      gradient: 'from-purple-500 to-pink-500',
+      links: [{ to: '/auto-apply-jobs', label: 'auto apply to jobs that match your filters' }]
     },
     {
       icon: BarChart3,
@@ -132,7 +142,8 @@ export default function Features() {
         'Interview scheduling'
       ],
       image: 'https://images.unsplash.com/photo-1718220216044-006f43e3a9b1?w=800',
-      gradient: 'from-green-500 to-emerald-500'
+      gradient: 'from-green-500 to-emerald-500',
+      links: [{ to: '/how-it-works', label: 'how application tracking works' }]
     },
     {
       icon: MessageSquare,
@@ -146,7 +157,8 @@ export default function Features() {
         'Video practice mode'
       ],
       image: 'https://images.unsplash.com/photo-1758518730380-04c8e0d57b68?w=800',
-      gradient: 'from-orange-500 to-red-500'
+      gradient: 'from-orange-500 to-red-500',
+      links: [{ to: '/blog/ai-interview-assistant-live-interview-guide', label: 'AI interview assistant guide' }]
     },
     {
       icon: TrendingUp,
@@ -160,7 +172,8 @@ export default function Features() {
         'Goal setting'
       ],
       image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800',
-      gradient: 'from-indigo-500 to-blue-500'
+      gradient: 'from-indigo-500 to-blue-500',
+      links: [{ to: '/help-center', label: 'help center guide to run outcomes' }]
     },
     {
       icon: Users,
@@ -174,7 +187,8 @@ export default function Features() {
         'White-label options'
       ],
       image: 'https://images.unsplash.com/photo-1739298061766-e2751d92e9db?w=800',
-      gradient: 'from-pink-500 to-rose-500'
+      gradient: 'from-pink-500 to-rose-500',
+      links: [{ to: '/recruitment-agency', label: 'team plans for recruitment agencies' }]
     }
   ];
 
@@ -200,8 +214,8 @@ export default function Features() {
     {
       icon: Shield,
       title: 'Secure & Private',
-      description: 'Your data is encrypted and never shared',
-      stat: 'Bank-level'
+      description: 'Saved logins are encrypted at rest and payments stay with Razorpay',
+      stat: 'HTTPS only'
     }
   ];
 
@@ -223,6 +237,12 @@ export default function Features() {
           
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">
             Free to start. One job search assistant that auto-applies to LinkedIn Easy Apply, Naukri and Indeed jobs, reaches recruiters on WhatsApp and email, helps you live in interview calls, optimizes resumes with AI ATS keyword matching, and manage your entire application pipeline in one unified platform.
+          </p>
+          <p className="mt-4 text-lg text-gray-600 max-w-3xl mx-auto">
+            Compare plans on the{' '}
+            <Link to="/pricing" className="font-semibold text-purple-700 hover:underline">pricing page</Link>, or see
+            setup steps and fixes in the{' '}
+            <Link to="/help-center" className="font-semibold text-purple-700 hover:underline">help center</Link>.
           </p>
         </div>
       </section>
@@ -247,6 +267,17 @@ export default function Features() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* Real extension screenshots */}
+      <section className="py-20 bg-gradient-to-br from-gray-50 to-purple-50 border-y border-[#e6e3ee]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <div className="text-center mb-10">
+            <h2 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-3">See the extension at work</h2>
+            <p className="text-lg text-gray-600 max-w-2xl mx-auto">Real screens from the AutoApply CV Chrome extension.</p>
+          </div>
+          <ExtensionScreens />
         </div>
       </section>
 
@@ -276,7 +307,19 @@ export default function Features() {
                   ))}
                 </ul>
 
-                <button 
+                <p className="text-gray-600 mb-8">
+                  Learn more:{' '}
+                  {feature.links.map((link, lIndex) => (
+                    <span key={link.to}>
+                      {lIndex > 0 ? ' · ' : ''}
+                      <Link to={link.to} className="font-semibold text-purple-700 hover:underline">
+                        {link.label}
+                      </Link>
+                    </span>
+                  ))}
+                </p>
+
+                <button
                   onClick={() => navigate('/pricing')}
                   className="px-8 py-4 bg-[#6047f5] text-white rounded-xl font-semibold hover:shadow-xl hover:-translate-y-px transition-all duration-200 inline-flex items-center gap-2"
                 >
@@ -298,6 +341,14 @@ export default function Features() {
           </div>
         </section>
       ))}
+
+      {/* FAQ (same list as the FAQPage JSON-LD in seoConfig) */}
+      <section className="py-20 bg-gradient-to-br from-indigo-50 via-white to-purple-50 border-t border-[#e6e3ee]">
+        <div className="max-w-4xl mx-auto px-6 lg:px-8">
+          <h2 className="text-4xl font-bold text-gray-900 mb-10 text-center">Features: frequently asked questions</h2>
+          <FaqList faqs={FEATURES_FAQS} />
+        </div>
+      </section>
 
       {/* CTA Section */}
       <section className="py-24 bg-[#6047f5] text-white">

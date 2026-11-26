@@ -1,7 +1,9 @@
 import { CHROME_STORE_URL, EDGE_ADDON_PUBLISHED, EDGE_STORE_URL } from 'src/lib/extension-store';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Mail, Lock, CreditCard } from 'lucide-react';
+import { Mail, Lock, CreditCard, Instagram, Facebook } from 'lucide-react';
+import { FACEBOOK_URL, INSTAGRAM_URL } from 'src/lib/social';
+import { SITE_UPDATED_AT, siteUpdatedLabel } from 'src/app/seo/siteDates';
 
 // Ring of 12 stars around the GDPR padlock seal.
 const gdprStars = Array.from({ length: 12 }, (_, i) => {
@@ -97,6 +99,51 @@ const trustBadges: { title: string; subtitle: string; href?: string; logo: React
   },
 ];
 
+const footerColumns: { title: string; links: { label: string; to: string }[] }[] = [
+  {
+    title: 'Auto Apply',
+    links: [
+      { label: 'LinkedIn Auto Apply Bot', to: '/auto-apply-linkedin' },
+      { label: 'Naukri Auto Apply', to: '/naukri-auto-apply' },
+      { label: 'Indeed Auto Apply', to: '/indeed-auto-apply' },
+      { label: 'Auto Apply to Jobs', to: '/auto-apply-jobs' },
+      { label: 'Chrome Extension Copilot', to: '/auto-apply-chrome-extension' },
+    ],
+  },
+  {
+    title: 'Product',
+    links: [
+      { label: 'HR WhatsApp Contacts', to: '/hr-whatsapp-contacts' },
+      { label: 'Interview Call AI', to: '/interview-call-ai' },
+      { label: 'Product Overview', to: '/product' },
+      { label: 'Features', to: '/features' },
+      { label: 'Pricing', to: '/pricing' },
+      { label: 'How It Works', to: '/how-it-works' },
+    ],
+  },
+  {
+    title: 'Company',
+    links: [
+      { label: 'About Us', to: '/about' },
+      { label: 'Careers', to: '/careers' },
+      { label: 'Contact', to: '/contact' },
+      { label: 'Press Kit', to: '/press-kit' },
+      { label: 'Roadmap', to: '/roadmap' },
+    ],
+  },
+  {
+    title: 'Resources',
+    links: [
+      { label: 'Blog', to: '/blog' },
+      { label: 'Extension Design', to: '/extension-design' },
+      { label: 'FAQ', to: '/faq' },
+      { label: 'Help Center', to: '/help-center' },
+      { label: 'Community', to: '/community' },
+    ],
+  },
+];
+
+
 export function Footer() {
   const openCookieConsent = () => {
     try {
@@ -119,9 +166,9 @@ export function Footer() {
   return (
     <footer className="bg-[#17142e] text-[#eae7ff]">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-[58px] pb-[25px]">
-        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-12">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-x-8 gap-y-10">
           {/* Company Info */}
-          <div className="lg:col-span-2">
+          <div className="col-span-2 md:col-span-4 lg:col-span-2">
             <Link to="/" className="flex items-center gap-2 mb-4 hover:opacity-80 transition-opacity">
               <img
                 src="/logos/brandmark-80.webp"
@@ -166,132 +213,45 @@ export function Footer() {
                 <Mail className="w-4 h-4" />
                 help@autoapplycv.in
               </a>
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="AutoApply CV on Instagram"
+                title="Instagram"
+                className="w-10 h-10 rounded-[10px] bg-white/5 border border-[#2c2650] text-[#a49fc0] hover:text-white hover:bg-[#dd2a7b] hover:border-[#dd2a7b] inline-flex items-center justify-center transition-all duration-200 hover:-translate-y-px"
+              >
+                <Instagram className="w-4 h-4" />
+              </a>
+              <a
+                href={FACEBOOK_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="AutoApply CV on Facebook"
+                title="Facebook"
+                className="w-10 h-10 rounded-[10px] bg-white/5 border border-[#2c2650] text-[#a49fc0] hover:text-white hover:bg-[#1877f2] hover:border-[#1877f2] inline-flex items-center justify-center transition-all duration-200 hover:-translate-y-px"
+              >
+                <Facebook className="w-4 h-4" />
+              </a>
             </div>
           </div>
 
-          {/* Links */}
-          <div>
-            <h2 className="text-sm font-semibold text-white mb-4">Product & Automations</h2>
-            <ul className="space-y-3 text-[13px]">
-              <li>
-                <Link to="/auto-apply-linkedin" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  LinkedIn Auto Apply Bot
-                </Link>
-              </li>
-              <li>
-                <Link to="/naukri-auto-apply" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  Naukri Auto Apply
-                </Link>
-              </li>
-              <li>
-                <Link to="/indeed-auto-apply" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  Indeed Auto Apply
-                </Link>
-              </li>
-              <li>
-                <Link to="/hr-whatsapp-contacts" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  HR WhatsApp Contacts
-                </Link>
-              </li>
-              <li>
-                <Link to="/interview-call-ai" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  Interview Call AI
-                </Link>
-              </li>
-              <li>
-                <Link to="/auto-apply-jobs" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  Auto Apply to Jobs
-                </Link>
-              </li>
-              <li>
-                <Link to="/auto-apply-chrome-extension" className="text-[#a49fc0] hover:text-white transition-colors font-medium">
-                  Chrome Extension Copilot
-                </Link>
-              </li>
-              <li>
-                <Link to="/product" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Product Overview
-                </Link>
-              </li>
-              <li>
-                <Link to="/features" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Features
-                </Link>
-              </li>
-              <li>
-                <Link to="/pricing" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Pricing
-                </Link>
-              </li>
-              <li>
-                <Link to="/how-it-works" className="text-[#a49fc0] hover:text-white transition-colors">
-                  How It Works
-                </Link>
-              </li>
-              <li>
-                <Link to="/roadmap" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Roadmap
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h2 className="text-sm font-semibold text-white mb-4">Company</h2>
-            <ul className="space-y-3 text-[13px]">
-              <li>
-                <Link to="/about" className="text-[#a49fc0] hover:text-white transition-colors">
-                  About Us
-                </Link>
-              </li>
-              <li>
-                <Link to="/careers" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Careers
-                </Link>
-              </li>
-              <li>
-                <Link to="/contact" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Contact
-                </Link>
-              </li>
-              <li>
-                <Link to="/press-kit" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Press Kit
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h2 className="text-sm font-semibold text-white mb-4">Resources</h2>
-            <ul className="space-y-3 text-[13px]">
-              <li>
-                <Link to="/blog" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Blog
-                </Link>
-              </li>
-              <li>
-                <Link to="/extension-design" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Extension Design
-                </Link>
-              </li>
-              <li>
-                <Link to="/faq" className="text-[#a49fc0] hover:text-white transition-colors">
-                  FAQ
-                </Link>
-              </li>
-              <li>
-                <Link to="/help-center" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Help Center
-                </Link>
-              </li>
-              <li>
-                <Link to="/community" className="text-[#a49fc0] hover:text-white transition-colors">
-                  Community
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {/* Links: four balanced columns */}
+          {footerColumns.map((column) => (
+            <div key={column.title}>
+              {/* Not a heading: footer column titles on every page would crowd each page's own H2 outline. */}
+              <p className="text-sm font-semibold text-white mb-4">{column.title}</p>
+              <ul className="space-y-3 text-[13px]">
+                {column.links.map((link) => (
+                  <li key={link.to}>
+                    <Link to={link.to} className="text-[#a49fc0] hover:text-white transition-colors font-medium">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
 
         {/* Trust Badges */}
@@ -329,7 +289,7 @@ export function Footer() {
         {/* Bottom Bar */}
         <div className="mt-[22px] pt-[22px] border-t border-[#2c2650] flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-[#8f89a8] text-xs">
-            © 2026 AutoApply CV. All rights reserved.
+            © {new Date().getFullYear()} AutoApply CV. All rights reserved. · Last updated <time dateTime={SITE_UPDATED_AT}>{siteUpdatedLabel()}</time>
           </p>
           <div className="flex gap-6">
             <Link to="/privacy-policy" className="text-xs text-[#8f89a8] hover:text-white transition-colors">

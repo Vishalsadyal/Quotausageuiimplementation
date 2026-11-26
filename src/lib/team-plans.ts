@@ -92,6 +92,9 @@ export async function activateTeamPurchase(input: {
           status: "active",
           candidateLimit: Math.max(plan.candidates, existing._count.candidates),
           planExpiresAt: new Date(from + periodDays * DAY_MS),
+          // A free team starts at 3 applies per candidate a day; a paid plan gets the normal default (10)
+          // unless the agency already set more.
+          ...(existing.dailyApplyCap < 10 ? { dailyApplyCap: 10 } : {}),
         },
       });
       return { team, created: false };

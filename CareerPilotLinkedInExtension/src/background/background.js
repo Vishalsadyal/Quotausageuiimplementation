@@ -424,6 +424,11 @@ function portalAuthHeaders(settings) {
   return token ? { Authorization: token.startsWith("Bearer ") ? token : `Bearer ${token}` } : {};
 }
 
+/** The bearer header from the saved settings (an agency candidate's private window sets one), else none. */
+async function portalAuth() {
+  return portalAuthHeaders(await getSettings().catch(() => null));
+}
+
 // Where to reach the portal, best first: the last portal that worked, open portal tabs, the
 // configured API base, then every known address (autoapplycv.in and localhost:3000 / 3001), so a
 // local dev server and the live site both work whichever one the user is signed in to.
@@ -691,6 +696,7 @@ async function refreshPortalScreeningAnswersIntoSettings() {
         method: "GET",
         cache: "no-store",
         credentials: "include",
+        headers: await portalAuth(),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) continue;
@@ -768,7 +774,7 @@ async function reportPendingQuestionsToPortal(questions) {
           method: "POST",
           cache: "no-store",
           credentials: "include",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(await portalAuth()) },
           body: JSON.stringify({ questionKey, questionLabel, validationMessage, fieldType, options, hint, rejectedAnswer }),
         });
         if (res.status === 401 || res.status === 403) {
@@ -806,7 +812,7 @@ async function saveAnswerToPortal({ questionKey, questionLabel, answer, answerTy
         method: "POST",
         cache: "no-store",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await portalAuth()) },
         body: JSON.stringify({
           questionKey,
           questionLabel,
@@ -1088,7 +1094,7 @@ async function flushPortalImports() {
           method: "POST",
           cache: "no-store",
           credentials: "include",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(await portalAuth()) },
           body: JSON.stringify({ entries: batch }),
         });
         const body = await res.json().catch(() => null);
@@ -2069,6 +2075,7 @@ async function getAppliedJobIdsFromPortal(limit = 400) {
         method: "GET",
         cache: "no-store",
         credentials: "include",
+        headers: await portalAuth(),
       });
       if (res.status === 401 || res.status === 403) {
         appliedIdsSignedOutUntil.set(origin, Date.now() + APPLIED_IDS_SIGNED_OUT_PAUSE_MS);
@@ -3036,9 +3043,12 @@ async function getPrivateCandidate() {
 // After the one-time login link has logged the private window in (its tab left /api/team/login-link), open the
 // job site in a new tab of the same window. The auto login script takes it from there (saved site login, OTP).
 async function openSiteAfterLogin(windowId, loginTabId, siteUrl, message) {
-  // Signed in = the link's tiny page loaded (title "Signed in"); an expired or used link shows "Login link" instead.
+  // Signed in = /team/campaign-signin set its title "Signed in" (after giving this extension the candidate's settings
+  // and token, see its page); an expired or used link shows "Login link" instead. Older servers sent a static
+  // "Signed in" page, so the title check covers both. If the page takes too long, go on anyway once it is there.
   const loggedIn = await new Promise((resolve) => {
-    const timer = setTimeout(() => done(false), 15000);
+    let lastUrl = "";
+    const timer = setTimeout(() => done(/\/team\/campaign-signin/.test(lastUrl)), 30000);
     function done(value) {
       clearTimeout(timer);
       chrome.tabs.onUpdated.removeListener(onUpdated);
@@ -3047,12 +3057,15 @@ async function openSiteAfterLogin(windowId, loginTabId, siteUrl, message) {
     function onUpdated(tabId, info, tab) {
       if (tabId !== loginTabId) return;
       const url = String(tab?.url || "");
-      if (tab?.title === "Signed in" || (info.status === "complete" && url && !url.includes("/api/team/login-link"))) done(true);
+      if (url) lastUrl = url;
+      if (tab?.title === "Signed in") done(true);
       else if (info.status === "complete" && tab?.title === "Login link") done(false);
+      // Any other page that finished loading (not the link, not the sign-in page still working): signed in.
+      else if (info.status === "complete" && url && !url.includes("/api/team/login-link") && !url.includes("/team/campaign-signin")) done(true);
     }
     chrome.tabs.onUpdated.addListener(onUpdated);
   });
-  if (!loggedIn) return;
+  if (!loggedIn) return false;
   try {
     // Same tab goes to the job site (the auto login script takes it from there: saved site login, OTP).
     const tab = await chrome.tabs.update(loginTabId, { url: siteUrl, active: true }).catch(() => chrome.tabs.create({ windowId, url: siteUrl, active: true }));
@@ -3066,13 +3079,19 @@ async function openSiteAfterLogin(windowId, loginTabId, siteUrl, message) {
   } catch {
     // window closed meanwhile
   }
+  return true;
 }
 
 try {
   chrome.windows.onRemoved.addListener(async (windowId) => {
     try {
       const saved = (await chrome.storage.session.get(PRIVATE_CANDIDATE_KEY))[PRIVATE_CANDIDATE_KEY];
-      if (saved?.windowId === windowId) await chrome.storage.session.remove(PRIVATE_CANDIDATE_KEY);
+      if (saved?.windowId === windowId) {
+        await chrome.storage.session.remove(PRIVATE_CANDIDATE_KEY);
+        // The candidate's bearer token (from /team/campaign-signin) goes with their window: server calls are the
+        // normal window's account again. Their settings stay until that account's dashboard syncs again.
+        await saveSettings({ authToken: "" });
+      }
     } catch {
       // ignore
     }
@@ -3653,7 +3672,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         const q = portalQuotaCache?.data;
         const reasonCode = String(data?.reasonCode || "").toUpperCase();
-        if (outcomeType === "APPLIED" && reasonCode === "SUBMITTED" && q && typeof q === "object" && !q.unlimited) {
+        // Paid unlimited plans (portalSpendable() treats them as unlimited even without the `unlimited` flag) are
+        // never estimated down: rebuilding spendable from hireBalance + freeRemaining turned them into "out of Hires".
+        if (outcomeType === "APPLIED" && reasonCode === "SUBMITTED" && q && typeof q === "object" && portalSpendable() < 1000000 && q.teamCovered) {
+          // Agency team plan: the team pays up to its daily limit, so only that allowance goes down.
+          q.spendable = Math.max(0, Number(q.spendable ?? 0) - 1);
+          q._extEstimatedAt = nowIso();
+          setPortalQuota(q);
+        } else if (outcomeType === "APPLIED" && reasonCode === "SUBMITTED" && q && typeof q === "object" && portalSpendable() < 1000000) {
           const freeRemaining = Math.max(0, Number(q.freeRemaining ?? 0));
           const quotaUsed = Math.max(0, Number(q.quotaUsed ?? 0));
           const quotaTotal = Math.max(1, Number(q.quotaTotal ?? 3));
@@ -3922,9 +3948,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse(await getFromPortal("/api/extension/naukri-profile"));
       return;
     }
+    // The candidate's CV file from its signed link (/api/cv/..., our own site only), for "Update resume" on Naukri.
+    if (message.type === "CP_FETCH_CV") {
+      const url = String(message.url || "");
+      if (!/^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|([a-z0-9-]+\.)*autoapplycv\.in|autoapplycv\.vercel\.app)\/api\/cv\/[\w.-]+$/i.test(url)) {
+        sendResponse({ ok: false, error: "Not a CV link" });
+        return;
+      }
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) {
+          sendResponse({ ok: false, error: `CV link answered ${res.status}` });
+          return;
+        }
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const disposition = res.headers.get("content-disposition") || "";
+        const name = decodeURIComponent((disposition.match(/filename\*=UTF-8''([^;]+)/i) || [])[1] || "CV.pdf");
+        sendResponse({ ok: true, name, mime: res.headers.get("content-type") || "application/pdf", base64: btoa(binary) });
+      } catch (error) {
+        sendResponse({ ok: false, error: String(error?.message || error) });
+      }
+      return;
+    }
     if (message.type === "CP_NAUKRI_PROFILE_DONE") {
       const fields = Array.isArray(message.fields) ? message.fields.map(String).slice(0, 10) : [];
-      sendResponse(await postToPortal("/api/extension/naukri-profile", { fields }));
+      const failed = message.failed ? String(message.failed).slice(0, 380) : undefined;
+      sendResponse(await postToPortal("/api/extension/naukri-profile", { fields, ...(failed ? { failed } : {}) }));
       return;
     }
 
@@ -4642,7 +4693,8 @@ async function cwPost(body) {
           headers: { "Content-Type": "application/json" },
           credentials: "include",
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(25000),
+          // A claim can write the candidate's AI Naukri profile first (a few seconds).
+          signal: AbortSignal.timeout(45000),
         });
       } catch {
         break; // not reachable: next origin
@@ -4731,6 +4783,7 @@ async function cwTakeNext(s) {
     await cwLog("Turn on 'Allow in Incognito' for AutoApply CV (chrome://extensions), then campaign mode can open candidates.");
     return;
   }
+  await cwSet({ lastCheckAt: Date.now() });
   const r = await cwPost({ action: "claim", workerId: s.workerId });
   if (!r.ok) {
     // Not logged in / not an agency account: nothing will change by itself, so ask every 5 minutes, not every minute.
@@ -4749,7 +4802,14 @@ async function cwTakeNext(s) {
   const task = r.data?.task;
   if (!task) {
     await cwSet({ status: "idle" });
-    await cwLog(r.data?.reason || "Nothing to do right now.");
+    // Which site answered, so a worker talking to the wrong site / account is easy to spot on the campaign page.
+    let host = "";
+    try {
+      host = r.origin ? new URL(r.origin).host : "";
+    } catch {
+      host = "";
+    }
+    await cwLog(`${r.data?.reason || "Nothing to do right now."}${host ? ` (asked ${host})` : ""}`);
     // Back off alarm to 5 minutes while idle to avoid burning serverless CPU
     try {
       chrome.alarms.create(CW_ALARM, { periodInMinutes: 5.0 });
@@ -4771,7 +4831,8 @@ async function cwTakeNext(s) {
   try {
     const url = new URL(task.loginUrl);
     url.searchParams.set("to", "site");
-    win = await chrome.windows.create({ url: url.href, incognito: true, focused: false, width: 1280, height: 900 });
+    // In front, so the person running the worker sees the candidate's window open (it used to open behind).
+    win = await chrome.windows.create({ url: url.href, incognito: true, focused: true, width: 1280, height: 900 });
   } catch (error) {
     await cwPost({ action: "release", workerId: s.workerId, taskId: task.taskId, reason: "error", message: `Could not open a private window: ${error?.message || error}` });
     await cwLog(`Could not open a private window: ${error?.message || error}`);
@@ -4781,10 +4842,18 @@ async function cwTakeNext(s) {
   await setPrivateCandidate({ candidateId: task.candidateId, name: task.name, windowId: win.id, tabId, at: Date.now() });
   await cwSet({
     status: "running",
-    current: { ...task, windowId: win.id, tabId, startedAt: Date.now(), lastProgressAt: Date.now(), flag: null },
+    current: { ...task, windowId: win.id, tabId, startedAt: Date.now(), lastProgressAt: Date.now(), flag: null, step: "Private window open: signing in the candidate…" },
   });
-  await cwLog(`Started ${task.name} · ${cwSite(task.platform)} (${task.submitted}/${task.target}).`);
-  void openSiteAfterLogin(win.id, tabId, task.siteUrl, { candidateId: task.candidateId, name: task.name });
+  await cwLog(`Started ${task.name} · ${cwSite(task.platform)} (${task.submitted}/${task.target}): private window open, signing in.`);
+  if (task.profileNote) await cwLog(`${task.name}: ${task.profileNote}`);
+  void openSiteAfterLogin(win.id, tabId, task.siteUrl, { candidateId: task.candidateId, name: task.name }).then(async (signedIn) => {
+    // Shown on the campaign page's progress steps.
+    const now = await cwGet();
+    if (now.current?.taskId !== task.taskId) return;
+    const step = signedIn ? `Signed in as ${task.name}: opening ${cwSite(task.platform)}…` : "The candidate's sign-in link didn't work (expired or used).";
+    await cwSet({ current: { ...now.current, step } });
+    await cwLog(`${task.name}: ${step}`);
+  });
 }
 
 async function cwKeepGoing(s) {
@@ -4806,8 +4875,8 @@ async function cwKeepGoing(s) {
   }
   if (hb.data.stop) return cwFinish(s, "done", hb.data.reason || "Done.");
   const moved = Number(hb.data.submitted) > Number(cur.submitted);
-  const next = { ...cur, submitted: hb.data.submitted, target: hb.data.target, lastProgressAt: moved ? Date.now() : cur.lastProgressAt };
-  await cwSet({ current: next, status: "running", message: `${cur.name} · ${cwSite(cur.platform)}: ${hb.data.submitted}/${hb.data.target} applied` });
+  const next = { ...cur, submitted: hb.data.submitted, target: hb.data.target, skipped: Number(hb.data.skipped || 0), failed: Number(hb.data.failed || 0), lastProgressAt: moved ? Date.now() : cur.lastProgressAt };
+  await cwSet({ current: next, status: "running", message: `${cur.name} · ${cwSite(cur.platform)}: ${hb.data.submitted} applied · ${Math.max(0, hb.data.target - hb.data.submitted)} left` });
   if (Date.now() - next.lastProgressAt > CW_STUCK_MS) return cwFinish(await cwGet(), "stuck", "No new application for 25 minutes. Retrying in 10 min.");
 }
 
@@ -4870,7 +4939,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Started from a dashboard page: remember that site (talk to it first).
       try {
         const from = sender?.tab?.url ? new URL(sender.tab.url).origin : "";
-        if (from && /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|([a-z0-9-]+\.)*autoapplycv\.in|autoapplycv\.vercel\.app)$/i.test(from)) await cwSet({ origin: from });
+        if (from && /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|([a-z0-9-]+\.)*autoapplycv\.in|autoapplycv\.vercel\.app)$/i.test(from)) {
+          // Saved without touching updatedAt / lastCheckAt: this runs on every status poll (every 5 s).
+          const saved = await cwGet();
+          if (saved.origin !== from) await chrome.storage.local.set({ [CW_KEY]: { ...saved, origin: from } });
+        }
       } catch {
         // ignore
       }
@@ -4882,7 +4955,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // The campaign page asks every few seconds: also make sure the worker is really ticking.
         await cwEnsureAlarm();
         const now = await cwGet();
-        if (now.enabled && !now.current && Date.now() - Number(now.updatedAt || 0) > 45000) void cwTick();
+        // While the page is open, a waiting worker asks the server again every 20 s (the idle alarm is 5 min), so a
+        // campaign started or restarted on the page is picked up at once.
+        if (now.enabled && !now.current && Date.now() - Number(now.lastCheckAt || 0) > 20000) void cwTick();
       }
       else if (message.action === "team") {
         // Side panel: show Campaign mode only to agency owners / staff (cached 10 min).
@@ -4900,12 +4975,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })();
     return true;
   }
+  if (type === "CP_CAMPAIGN_PROFILE_DONE") {
+    (async () => {
+      const s = await cwGet();
+      const cur = s.enabled ? s.current : null;
+      if (!cur || sender?.tab?.windowId !== cur.windowId) return sendResponse({ ok: false });
+      const detail = String(message.detail || "").slice(0, 160) || "Profile step done.";
+      await cwSet({ current: { ...cur, profileDone: true, step: `Campaign: profile ${message.result === "saved" ? "updated" : "step done"}, going to the job search…` } });
+      await cwLog(`${cur.name}: ${detail}`);
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
   if (type === "CP_CAMPAIGN_ROLE") {
     (async () => {
       const s = await cwGet();
       const cur = s.enabled ? s.current : null;
       const mine = Boolean(cur && sender?.tab?.windowId && sender.tab.windowId === cur.windowId);
-      sendResponse(mine ? { auto: true, siteUrl: cur.searchUrl || cur.siteUrl, loginUrl: "https://www.naukri.com/nlogin/login", platform: cur.platform, name: cur.name } : { auto: false });
+      sendResponse(
+        mine
+          ? {
+              auto: true,
+              siteUrl: cur.searchUrl || cur.siteUrl,
+              loginUrl: "https://www.naukri.com/nlogin/login",
+              platform: cur.platform,
+              name: cur.name,
+              // Naukri profile first (content_naukri_profile.js), then apply.
+              profileStep: Boolean(cur.profileNeeded && !cur.profileDone),
+              submitted: Number(cur.submitted || 0),
+              target: Number(cur.target || 0),
+            }
+          : { auto: false },
+      );
     })();
     return true;
   }

@@ -24,7 +24,7 @@
     $("cp-cw-current").hidden = !cur;
     if (cur) {
       $("cp-cw-name").textContent = `${cur.name} · ${cur.platform === "naukri" ? "Naukri" : cur.platform}`;
-      $("cp-cw-count").textContent = `${cur.submitted || 0}/${cur.target}`;
+      $("cp-cw-count").textContent = `${cur.submitted || 0} applied · ${Math.max(0, (cur.target || 0) - (cur.submitted || 0))} left${cur.skipped ? ` · ${cur.skipped} skipped` : ""}`;
       $("cp-cw-fill").style.width = `${Math.min(100, Math.round(((cur.submitted || 0) / Math.max(1, cur.target)) * 100))}%`;
     }
     const list = $("cp-cw-log");

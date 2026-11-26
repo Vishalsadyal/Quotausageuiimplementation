@@ -4,6 +4,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
 import { candidateScope, readResumeFile, requireTeamAccess, TeamInputError } from "src/lib/team";
 import { applyCandidateResume, assertResumeFile } from "src/lib/team-resume";
+import { saveCandidateCvToDrive } from "src/lib/google-drive";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const candidate = await prisma.teamCandidate.findFirst({
       where: { id, ...candidateScope(result) },
-      select: { id: true, userId: true, targetRoles: true, city: true, experienceYears: true },
+      select: { id: true, userId: true, targetRoles: true, city: true, experienceYears: true, user: { select: { name: true } } },
     });
     if (!candidate) return fail("Candidate not found", 404, "NOT_FOUND");
     const form = await req.formData();
@@ -33,7 +34,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       teamId: result.team.id,
       finishOnboarding: form.get("finishOnboarding") !== "false",
     });
-    return ok(r.onboarded ? "CV saved, onboarding done" : "CV saved", { candidateId: candidate.id, ...r });
+    // The file itself goes to the company Google Drive (replacing this candidate's earlier CV); the site keeps only the text.
+    const drive = await saveCandidateCvToDrive({
+      userId: candidate.userId,
+      candidateName: candidate.user?.name || "",
+      teamId: result.team.id,
+      teamName: result.team.name,
+      file,
+      actorUserId: result.auth.user.id,
+    });
+    return ok(r.onboarded ? "CV saved, onboarding done" : "CV saved", { candidateId: candidate.id, ...r, drive });
   } catch (error) {
     if (error instanceof TeamInputError) return fail(error.message, error.status, error.code);
     return handleApiError(error, "Failed to save the CV");

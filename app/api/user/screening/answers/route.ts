@@ -20,8 +20,8 @@ import {
 const answerTypeSchema = z.enum(["text", "boolean", "number", "choice", "multiselect"]);
 const sourceSchema = z.enum(["manual", "linkedin_import", "resume_parse", "extension_capture", "system"]);
 
-// Answers hold up to 1000 characters. The Upwork keyword list (Keywords page) is unlimited, so it may be longer.
-const LONG_ANSWER_KEYS = new Set(["upwork_keywords"]);
+// Answers hold up to 1000 characters. Keyword lists (Upwork keywords, exclude / skip keywords) can have 100+ words, so they may be longer.
+const LONG_ANSWER_KEYS = new Set(["upwork_keywords", "bad_words", "exclude_keywords"]);
 
 const saveAnswerSchema = z
   .object({

@@ -93,6 +93,10 @@ export default function TeamCvs() {
               ))}
               <span className="text-gray-500">· up to 5 MB each · a scanned photo of a CV can&apos;t be read</span>
             </div>
+            <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-900 ring-1 ring-inset ring-violet-200">
+              Each CV file is saved to AutoApply CV&apos;s company storage (Google Drive), one per candidate. Uploading a newer CV replaces the
+              old one. We use it to optimize the candidate&apos;s job site profile, for example uploading the latest CV to Naukri.
+            </p>
             <button
               onClick={() => input.current?.click()}
               className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800"

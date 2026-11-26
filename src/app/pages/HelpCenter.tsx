@@ -1,4 +1,5 @@
 import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
+import { HELP_CENTER_FAQS } from "../seo/featureFaqs";
 
 export default function HelpCenter() {
   return (
@@ -243,8 +244,8 @@ export default function HelpCenter() {
             },
             {
               kicker: "Duration",
-              title: "30 days at a time",
-              description: "Plans are bought for 30 days. There is no yearly plan yet. Check your plan and expiry date on the billing page of the dashboard.",
+              title: "Monthly or yearly",
+              description: "Plans are paid monthly, or yearly at the price of 10 months (2 months free). Check your plan and expiry date on the billing page of the dashboard.",
             },
             {
               kicker: "Payment help",
@@ -313,6 +314,9 @@ export default function HelpCenter() {
           ],
         },
       ]}
+      // Same list as the /help-center FAQPage JSON-LD in seoConfig.
+      faqs={HELP_CENTER_FAQS}
+      faqTitle="Troubleshooting questions"
       ctaTitle="Need help beyond docs?"
       ctaDescription="Share logs + job URL and the support team will help you resolve the exact blocker."
       primaryAction={{ label: "Contact Support", to: "/contact" }}

@@ -4,6 +4,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { parseResumeFile } from "src/lib/resume-parser";
 import { parseResumeWithAi } from "src/lib/resume-ai-parser";
 import { mergeResumeFields, saveResumeForUser } from "src/lib/resume-store";
+import { saveUserCvToDrive } from "src/lib/google-drive";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
 import { generateSearchProfileForUser } from "src/lib/search-profile";
 import { prisma } from "src/lib/prisma";
@@ -61,6 +62,8 @@ export async function POST(req: NextRequest) {
       mergedExtracted = { ...previous, ...mergedExtracted } as typeof mergedExtracted;
     }
     await saveResumeForUser(authResult.auth.user.id, file, parsed, mergedExtracted);
+    // The file itself: company Google Drive (replaces their earlier CV there); the site keeps only the text.
+    await saveUserCvToDrive({ userId: authResult.auth.user.id, file });
 
     // Auto-generate full 5-tier keyword profile (titles, 1-word, 2-word, core skills, danger/exclude keywords)
     try {

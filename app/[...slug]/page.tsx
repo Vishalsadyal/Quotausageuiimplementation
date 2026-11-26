@@ -7,6 +7,7 @@ import { blogSlugFromPath, isKnownAppPath, prerenderedAppPaths } from "../../src
 import { STATIC_BLOG_POSTS, STATIC_BLOG_POSTS_BY_SLUG } from "../../src/content/blogPosts";
 import { prisma } from "../../src/lib/prisma";
 import { cacheGetOrSet } from "../../src/lib/cache";
+import { SITE_UPDATED_AT } from "../../src/app/seo/siteDates";
 
 // Build every public page and bundled blog post ahead of time so they are
 // served from cache. Other paths (database posts, dashboard) render on demand.
@@ -175,7 +176,12 @@ export default async function CatchAllPage({ params }: { params?: Promise<{ slug
   if (!(await routeExists(pathname))) notFound();
   const seo = await pageSeo(pathname);
   const pageData = seo.structuredData ? (Array.isArray(seo.structuredData) ? seo.structuredData : [seo.structuredData]) : [];
-  const structuredData = seo.index ? [...pageData, breadcrumbsFor(pathname, seo.title)] : pageData;
+  // Indexed pages: breadcrumbs, plus a WebPage node with the real last-updated date (blog posts carry their own
+  // Article dates). See src/app/seo/siteDates.ts.
+  const webPage = blogSlugFromPath(pathname)
+    ? []
+    : [{ "@context": "https://schema.org", "@type": "WebPage", url: `https://www.autoapplycv.in${pathname === "/" ? "/" : pathname}`, name: seo.title, inLanguage: "en-IN", dateModified: SITE_UPDATED_AT }];
+  const structuredData = seo.index ? [...pageData, ...webPage, breadcrumbsFor(pathname, seo.title)] : pageData;
 
   return (
     <>

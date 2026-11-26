@@ -9,6 +9,7 @@ import { emailSchema } from "src/lib/schemas";
 import { parseResumeFile } from "src/lib/resume-parser";
 import { parseResumeWithAi } from "src/lib/resume-ai-parser";
 import { mergeResumeFields, saveResumeForUser } from "src/lib/resume-store";
+import { saveUserCvToDrive } from "src/lib/google-drive";
 import { createUserAccount } from "src/lib/account";
 import { createSessionAndTokens, setAuthCookies, toClientUser } from "src/lib/auth";
 import { generateSearchProfileForUser } from "src/lib/search-profile";
@@ -142,6 +143,7 @@ export async function POST(req: NextRequest) {
     }
 
     await saveResumeForUser(user.id, file, parsed, merged);
+    await saveUserCvToDrive({ userId: user.id, file });
     if (await attributeReferralFromCookie(user.id)) await qualifyReferral(user.id);
 
     const { accessToken, refreshToken } = await createSessionAndTokens({ id: user.id, email: user.email, role: user.role });

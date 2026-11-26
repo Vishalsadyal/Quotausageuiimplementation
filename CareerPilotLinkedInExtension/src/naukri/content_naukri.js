@@ -742,11 +742,24 @@ const NAUKRI_CTC_RANGES = [[0, 3], [3, 6], [6, 10], [10, 15], [15, 25], [25, 50]
 const NAUKRI_WFH_TYPES = { onsite: "0", "on-site": "0", office: "0", remote: "2", hybrid: "3" };
 const NAUKRI_JOB_AGE = { "past 24 hours": "1", "past week": "7", "past month": "30" };
 
-/** A salary preference in lakhs: "6", "6 LPA" or rupees per year ("600000"). */
+/** Rupees per year from a rupee amount. Under ₹1 lakh is not a yearly CTC: it is a monthly salary ("15000"), so x12. */
+function naukriYearlyRupees(rupees) {
+  return rupees < 100000 ? rupees * 12 : rupees;
+}
+
+/**
+ * A salary preference in lakhs: "6", "6 LPA", "12-15 LPA" (first number), rupees per year ("600000") or per
+ * month ("15000"). Another currency ("7500 AED", "USD 4500") gives null: no salary filter rather than a wrong one.
+ */
 function naukriLakhs(value) {
-  const amount = Number.parseFloat(String(value ?? "").replace(/[^0-9.]/g, ""));
+  const text = String(value ?? "").toLowerCase();
+  if (/\b(aed|usd|eur|gbp|sar|qar|kwd|omr|bhd|cad|aud|sgd|dollars?|dirhams?)\b|[$€£]/.test(text)) return null;
+  const match = text.replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+  const amount = match ? Number.parseFloat(match[0]) : NaN;
   if (!Number.isFinite(amount) || amount <= 0) return null;
-  return amount >= 1000 ? amount / 100000 : amount;
+  if (/\b(crores?|cr)\b/.test(text)) return amount * 100;
+  if (/\b(lpa|lakhs?|lacs?|l)\b/.test(text)) return amount;
+  return amount >= 1000 ? naukriYearlyRupees(amount) / 100000 : amount;
 }
 
 /** Naukri's own filtered search URL for a job title, from the dashboard filters. */
@@ -761,7 +774,9 @@ function naukriSearchUrl(term, settings, page = 1) {
   if (Number.isFinite(years) && years >= 0) params.set("experience", String(years));
   for (const type of new Set(workModes.map((mode) => NAUKRI_WFH_TYPES[mode]).filter(Boolean))) params.append("wfhType", type);
   const low = naukriLakhs(settings?.salaryMin);
-  const high = naukriLakhs(settings?.salaryMax);
+  let high = naukriLakhs(settings?.salaryMax);
+  // An old "max" below the minimum (e.g. a monthly figure from the classic form) would hide almost every job.
+  if (high !== null && low !== null && high <= low) high = null;
   if (low !== null || high !== null) {
     for (const [from, to] of NAUKRI_CTC_RANGES) {
       if ((low === null || to > low) && (high === null || from < high)) params.append("ctcFilter", `${from}to${to}`);
@@ -1177,7 +1192,7 @@ async function fillNaukriAnswer(question, answer, { allowSkip = false } = {}) {
     // "Expected CTC in Lacs per annum?" with an answer in rupees ("800000") -> "8".
     const rupees = Number(value.replace(/[,\s]/g, "").replace(/(inr|rs\.?|₹)/gi, ""));
     if (/\b(lacs?|lakhs?|lpa)\b/i.test(question.text) && Number.isFinite(rupees) && rupees >= 1000) {
-      value = String(Math.round((rupees / 100000) * 10) / 10);
+      value = String(Math.round((naukriYearlyRupees(rupees) / 100000) * 10) / 10);
     }
     const box = question.input;
     box.focus();
@@ -2236,13 +2251,51 @@ function naukriCampaignEvent(event, detail) {
     naukriCampaignEvent("step", text);
   };
   // Logged out on a normal Naukri page: the header shows "Login" and "Register" (jobseeker) buttons.
+  // Only VISIBLE header links count: Naukri can keep the login link in the page, hidden, once logged in (a hidden one
+  // made the campaign click "Login" forever and never reach the profile / job search).
+  const shown = (el) => {
+    if (!el || el.offsetParent === null) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
   const loggedOut = () => {
-    if (document.querySelector("#login_Layer, a[title='Jobseeker Login']")) return true;
+    // Logged in for sure: the header has the profile link / avatar menu.
+    if ([...document.querySelectorAll("a[href*='/mnjuser/profile'], .nI-gNb-drawer__icon, .nI-gNb-drawer")].some(shown)) return false;
+    if ([...document.querySelectorAll("#login_Layer, a[title='Jobseeker Login']")].some(shown)) return true;
     const labels = [...document.querySelectorAll("header a, header button, .nI-gNb-header a, .nI-gNb-header button")]
       .filter((el) => el.offsetParent !== null)
       .map((el) => (el.textContent || "").trim().toLowerCase());
     return labels.includes("login") && labels.includes("register");
   };
+
+  // Small "Campaign · name · 3 applied · 7 left" line at the top of the sidebar (or the page corner without one).
+  // Counts are the server's confirmed ones, refreshed by the worker about once a minute.
+  function campaignBadge() {
+    const submitted = Number(role?.submitted || 0);
+    const target = Number(role?.target || 0);
+    let badge = document.getElementById("cp-campaign-badge");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.id = "cp-campaign-badge";
+      badge.style.cssText =
+        "display:flex;align-items:center;gap:6px;padding:6px 10px;margin:0;background:#ecfdf5;border-bottom:1px solid #a7f3d0;color:#065f46;font:600 12px/1.3 system-ui,-apple-system,Segoe UI,sans-serif";
+    }
+    const parent = naukriPanel && naukriPanel.isConnected ? naukriPanel : null;
+    if (parent && badge.parentElement !== parent) {
+      badge.style.position = "";
+      parent.prepend(badge);
+    } else if (!parent && !badge.isConnected) {
+      badge.style.position = "fixed";
+      badge.style.left = "12px";
+      badge.style.bottom = "12px";
+      badge.style.zIndex = "2147483646";
+      badge.style.borderRadius = "999px";
+      badge.style.border = "1px solid #a7f3d0";
+      (document.body || document.documentElement).appendChild(badge);
+    }
+    const text = `Campaign · ${role?.name || "candidate"} · ${submitted} applied · ${Math.max(0, target - submitted)} left${role?.profileStep ? " · profile first" : ""}`;
+    if (badge.textContent !== `● ${text}`) badge.textContent = `● ${text}`;
+  }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== "CP_CAMPAIGN_STOP") return;
@@ -2251,9 +2304,10 @@ function naukriCampaignEvent(event, detail) {
   });
 
   async function check() {
-    if (!role) {
+    // Asked every time (cheap): the profile step and the counts change while the window is open.
+    if (!role || role.auto) {
       const r = await naukriMessage({ type: "CP_CAMPAIGN_ROLE" }, 4000);
-      role = r?.auto ? r : { auto: false };
+      role = r?.auto ? r : role?.auto ? role : { auto: false };
     }
     if (!role.auto) {
       if (campaignTimer) {
@@ -2262,6 +2316,7 @@ function naukriCampaignEvent(event, detail) {
       }
       return;
     }
+    campaignBadge();
     const run = loadNaukriRun();
     if (run?.status === "running") return;
     if (loginPage()) return void step(`Campaign: logging in to Naukri${role.name ? ` as ${role.name}` : ""}…`);
@@ -2275,6 +2330,17 @@ function naukriCampaignEvent(event, detail) {
         const btn = document.querySelector("#login_Layer, a[title='Jobseeker Login']");
         if (btn) btn.click();
         else location.href = role.loginUrl || "https://www.naukri.com/nlogin/login";
+      }
+      return;
+    }
+    // Profile first (once per candidate): content_naukri_profile.js fills it on the profile page, then tells the
+    // worker it is done and this sends the tab on to the job search.
+    if (role.profileStep) {
+      if (/^\/mnjuser\/profile/i.test(location.pathname)) return void step("Campaign: checking and updating the Naukri profile…");
+      if (Date.now() - lastNav > 30000) {
+        lastNav = Date.now();
+        step("Campaign: logged in, opening the Naukri profile first…");
+        location.href = "https://www.naukri.com/mnjuser/profile";
       }
       return;
     }

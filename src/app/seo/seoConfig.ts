@@ -7,13 +7,22 @@ export type SeoEntry = {
 
 import { STATIC_BLOG_POSTS_BY_SLUG } from "src/content/blogPosts";
 import { publishedStoreUrls } from "src/lib/extension-store";
+import { SOCIAL_PROFILE_URLS } from "src/lib/social";
 import {
+  CHROME_EXTENSION_FAQS,
+  FEATURES_FAQS,
+  HOME_FAQS,
+  HELP_CENTER_FAQS,
+  HOW_IT_WORKS_FAQS,
   HR_CONTACTS_FAQS,
   INDEED_FAQS,
   INTERVIEW_CALL_AI_FAQS,
   NAUKRI_FAQS,
+  PRICING_FAQS,
+  PRODUCT_FAQS,
   faqPageJsonLd,
 } from "src/app/seo/featureFaqs";
+import { FAQ_PAGE_FAQS } from "src/app/seo/faqPageFaqs";
 
 export const DEFAULT_SEO: SeoEntry = {
   title: "AutoApply Free | LinkedIn, Naukri & Indeed Auto Apply Bot",
@@ -71,8 +80,8 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         alternateName: "AutoApplyCV",
         url: "https://www.autoapplycv.in",
         logo: "https://www.autoapplycv.in/apple-touch-icon.png",
-        // Official profiles only. Add LinkedIn / X / YouTube company pages here once they exist.
-        sameAs: publishedStoreUrls(),
+        // Official profiles only. Add LinkedIn / X / YouTube company pages to src/lib/social.ts once they exist.
+        sameAs: [...SOCIAL_PROFILE_URLS, ...publishedStoreUrls()],
       },
       {
         "@context": "https://schema.org",
@@ -81,6 +90,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         alternateName: "AutoApplyCV",
         url: "https://www.autoapplycv.in",
       },
+      faqPageJsonLd(HOME_FAQS),
     ],
   },
   "/features": {
@@ -88,18 +98,21 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     description:
       "Auto apply on LinkedIn, Naukri and Indeed, AI resume tailoring, Interview Call AI, daily HR WhatsApp contacts and an application tracker.",
     index: true,
+    structuredData: [faqPageJsonLd(FEATURES_FAQS)],
   },
   "/product": {
     title: "Product Overview | AutoApply CV",
     description:
       "See the complete AutoApply CV platform: LinkedIn automation workflows, AI resume optimization, and application tracking.",
     index: true,
+    structuredData: [faqPageJsonLd(PRODUCT_FAQS)],
   },
   "/how-it-works": {
     title: "How AutoApply CV Auto Apply Works | AutoApply CV",
     description:
       "See how to set up AutoApply CV with page-ready submission checks, dashboard answer sync, ATS resume optimization, and pipeline tracking.",
     index: true,
+    structuredData: [faqPageJsonLd(HOW_IT_WORKS_FAQS)],
   },
   "/pricing": {
     title: "Pricing: Free, Pro & Pro Connect Plans | AutoApply CV",
@@ -107,7 +120,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
       "Free: 3 auto-applies a day on LinkedIn, Naukri and Indeed. Pro ₹99/month is unlimited. Pro Connect ₹499/month adds HR contacts and Interview Call AI.",
     index: true,
     // Prices must match src/lib/billing.ts (Pro is charged in INR via Razorpay).
-    structuredData: {
+    structuredData: [{
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
       name: "AutoApply CV",
@@ -152,7 +165,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
           url: "https://www.autoapplycv.in/pricing",
         },
       ],
-    },
+    }, faqPageJsonLd(PRICING_FAQS)],
   },
   "/recruitment-agency": {
     title: "Recruitment & Job Search Assistance Agency | AutoApply CV",
@@ -333,19 +346,22 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     description:
       "Free auto apply Chrome extension for LinkedIn Easy Apply, Naukri and Indeed. Fills screening forms from your answers and skips duplicate applications.",
     index: true,
-    structuredData: {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      name: "AutoApply CV Chrome Extension",
-      applicationCategory: "BrowserExtension",
-      operatingSystem: "Google Chrome",
-      description: "Auto apply Chrome extension for LinkedIn Easy Apply, Naukri and Indeed jobs.",
-      offers: {
-        "@type": "Offer",
-        price: "0",
-        priceCurrency: "INR",
+    structuredData: [
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: "AutoApply CV Chrome Extension",
+        applicationCategory: "BrowserExtension",
+        operatingSystem: "Google Chrome",
+        description: "Auto apply Chrome extension for LinkedIn Easy Apply, Naukri and Indeed jobs.",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "INR",
+        },
       },
-    },
+      faqPageJsonLd(CHROME_EXTENSION_FAQS),
+    ],
   },
   "/naukri-auto-apply": {
     title: "Naukri Auto Apply Extension (Free) | AutoApply CV",
@@ -488,8 +504,9 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     ],
   },
   "/about": {
-    title: "About | AutoApply CV",
-    description: "Learn about the AutoApply CV mission to help job seekers land better opportunities faster.",
+    title: "About AutoApply CV: AI Auto Apply for Indian Job Seekers",
+    description:
+      "AutoApply CV builds a Chrome extension and dashboard that auto apply to LinkedIn, Naukri and Indeed jobs for you, with honest billing and you in control.",
     index: true,
   },
   "/faq": {
@@ -497,86 +514,68 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     description:
       "Get answers about LinkedIn easy apply bot behavior, auto apply limits, AI resume builder features, and job search automation setup.",
     index: true,
-    structuredData: {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      mainEntity: [
-        {
-          "@type": "Question",
-          name: "Is AutoApply CV a LinkedIn auto apply bot?",
-          acceptedAnswer: {
-            "@type": "Answer",
-            text: "AutoApply CV includes LinkedIn easy apply automation with controls to keep users in charge of their applications.",
-          },
-        },
-        {
-          "@type": "Question",
-          name: "Do you include a job application tracker?",
-          acceptedAnswer: {
-            "@type": "Answer",
-            text: "Yes. AutoApply CV includes a job application tracker for organizing roles, stages, notes, and interview status.",
-          },
-        },
-        {
-          "@type": "Question",
-          name: "Can I use AutoApply CV as an AI resume builder?",
-          acceptedAnswer: {
-            "@type": "Answer",
-            text: "Yes. AutoApply CV helps tailor resume content to job descriptions and improve ATS keyword alignment.",
-          },
-        },
-      ],
-    },
+    // Same list the page renders (src/app/seo/faqPageFaqs.ts), so markup = visible content.
+    structuredData: faqPageJsonLd(FAQ_PAGE_FAQS),
   },
   "/roadmap": {
-    title: "Roadmap | AutoApply CV",
-    description: "Track upcoming AutoApply CV improvements across run reliability, automation quality, and reporting.",
+    title: "Product Roadmap: New Auto Apply Features | AutoApply CV",
+    description:
+      "See what AutoApply CV is building next and what just shipped: Naukri and Indeed auto apply, HR Contacts, Interview Call AI and smarter LinkedIn runs.",
     index: true,
   },
   "/careers": {
-    title: "Careers | AutoApply CV",
-    description: "Explore open roles and help build reliable job search automation workflows for modern candidates.",
+    title: "Careers at AutoApply CV: Engineering and Growth Roles",
+    description:
+      "Build job search automation for India at AutoApply CV. Open roles: frontend engineer (React + TypeScript), automation engineer and product growth analyst.",
     index: true,
   },
   "/contact": {
-    title: "Contact | AutoApply CV",
-    description: "Reach AutoApply CV support for product, billing, and automation troubleshooting questions.",
+    title: "Contact AutoApply CV: Support, Billing and Partnerships",
+    description:
+      "Contact AutoApply CV: help@autoapplycv.in for auto apply and extension help, billing@autoapplycv.in for payments. Replies in under 24 hours on business days.",
     index: true,
   },
   "/press-kit": {
-    title: "Press Kit | AutoApply CV",
-    description: "Press resources, company summary, and media contact details for AutoApply CV.",
+    title: "Press Kit: AutoApply CV Brand Assets and Product Facts",
+    description:
+      "AutoApply CV press kit: company boilerplate, product facts, pricing and brand assets for writing about our LinkedIn, Naukri and Indeed auto apply tool.",
     index: true,
   },
   "/help-center": {
-    title: "Help Center | AutoApply CV",
-    description: "Guides for setup, extension sync, and troubleshooting LinkedIn automation workflows.",
+    title: "Help Center: Auto Apply Setup & Fixes | AutoApply CV",
+    description:
+      "Set up the AutoApply CV Chrome extension, sync your dashboard settings and fix common LinkedIn, Naukri and Indeed auto apply problems, step by step.",
     index: true,
+    structuredData: [faqPageJsonLd(HELP_CENTER_FAQS)],
   },
   "/community": {
-    title: "Community | AutoApply CV",
-    description: "Join the AutoApply CV community to share workflow strategies and improve application quality.",
+    title: "Job Seeker Community & Playbooks | AutoApply CV",
+    description:
+      "Swap job search tips with other AutoApply CV users: target titles and filters, ATS keywords that worked, screening answer templates and auto apply habits.",
     index: true,
   },
   "/privacy-policy": {
     title: "Privacy Policy | AutoApply CV",
-    description: "Read how AutoApply CV collects, uses, and protects user data.",
+    description:
+      "How AutoApply CV collects, uses and protects your data: resumes, AI processing, HR Contacts, Razorpay payments, cookies, security and account deletion.",
     index: true,
   },
   "/terms-of-service": {
     title: "Terms of Service | AutoApply CV",
-    description: "Review the terms governing use of AutoApply CV services.",
+    description:
+      "The terms for using AutoApply CV: your account, auto apply on LinkedIn, Naukri and Indeed, Free and Pro plans, Hires credits and billing through Razorpay.",
     index: true,
   },
   "/cookie-policy": {
     title: "Cookie Policy | AutoApply CV",
-    description: "See how cookies and browser storage are used across AutoApply CV.",
+    description:
+      "How AutoApply CV uses cookies and browser storage to keep you signed in and remember preferences, and how to give or change consent for analytics cookies.",
     index: true,
   },
   "/blog": {
     title: "Job Search Automation Blog | AutoApply CV",
     description:
-      "Read guides on LinkedIn auto apply, AI resume builder strategy, ATS optimization, and job application tracking.",
+      "Practical guides on LinkedIn Easy Apply, Naukri and Indeed auto apply, ATS-friendly resumes, AI job search tools and tracking every job application.",
     index: true,
     structuredData: {
       "@context": "https://schema.org",
@@ -593,7 +592,8 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/signup": {
     title: "Sign Up Free | AutoApply CV",
     description: "Create your free AutoApply CV account and start auto applying to LinkedIn Easy Apply, Naukri and Indeed jobs.",
-    index: true,
+    // Sign-up form has no content worth ranking; keep it out of the index (and out of app/sitemap.ts).
+    index: false,
   },
   "/forgot-password": {
     title: "Reset Password | AutoApply CV",
@@ -608,7 +608,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/remove-my-contact": {
     title: "Remove My Contact Details | AutoApply CV",
     description:
-      "Recruiters and HR professionals: remove your phone number or email from AutoApply CV's recruiter contacts. Takes under a minute.",
+      "Recruiters: remove your phone number or email from AutoApply CV's HR Contacts, collected from public LinkedIn hiring posts, and block it from being re-added.",
     index: true,
   },
   "/thank-you": {

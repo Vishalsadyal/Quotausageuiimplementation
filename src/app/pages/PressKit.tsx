@@ -122,7 +122,7 @@ export default function PressKit() {
             "Pro Connect: ₹499 per month, everything in Pro plus HR Contacts, Interview Call AI and Upwork Proposal Copilot.",
             "Hires: pay as you go, ₹1 = 1 Hire, minimum top-up ₹49. 1 Hire per successful application or recruiter message.",
             "Team plans: Team 50 at ₹5,000, Team 150 at ₹13,500 and Team 300 at ₹24,000 per month. 500+ candidates on a custom plan.",
-            "Plans are bought for 30 days at a time. Skipped or failed applications are never charged.",
+            "Plans are paid monthly, or yearly at the price of 10 months. Skipped or failed applications are never charged.",
           ],
         },
         {

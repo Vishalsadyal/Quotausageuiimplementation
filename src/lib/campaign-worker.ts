@@ -3,6 +3,24 @@ import { prisma } from "src/lib/prisma";
 import { writeAuditLog } from "src/lib/audit";
 import { refreshCampaign } from "src/lib/campaigns";
 import { createTeamLoginToken } from "src/lib/team-login-link";
+import { generateNaukriProfile, getNaukriDraft, naukriOptimizedAt, naukriProfileFailedRecently } from "src/lib/naukri-profile";
+
+/**
+ * Naukri profile step before applying: needed when the candidate's profile was never marked optimized. Writes the AI
+ * draft from their CV when there is none yet (once per candidate). No CV / AI failure: skip the step, just apply.
+ */
+async function naukriProfileStep(userId: string, actorUserId: string): Promise<{ needed: boolean; note: string }> {
+  try {
+    if ((await naukriOptimizedAt([userId])).has(userId)) return { needed: false, note: "" };
+    const failed = await naukriProfileFailedRecently(userId);
+    if (failed) return { needed: false, note: `Profile step skipped for now (tried in the last 12 hours: ${failed.slice(0, 120)}).` };
+    if (await getNaukriDraft(userId)) return { needed: true, note: "" };
+    await generateNaukriProfile(userId, actorUserId);
+    return { needed: true, note: "AI profile written from the CV." };
+  } catch (error) {
+    return { needed: false, note: `Profile step skipped: ${error instanceof Error ? error.message : "could not write the profile"}` };
+  }
+}
 
 // Campaign automatic mode (phase 2). A "worker" is one Chrome profile with the extension, logged in to the dashboard
 // as the agency. It takes one task at a time: claim -> private window logged in as the candidate -> job site (the
@@ -53,7 +71,8 @@ export async function claimTask(access: Access, workerId: string, origin: string
     orderBy: { startedAt: "asc" },
     include: { tasks: true },
   });
-  if (!campaigns.length) return { task: null, reason: "No automatic campaign is running." };
+  // Names the team this login belongs to, so a worker logged in as the wrong account is easy to spot.
+  if (!campaigns.length) return { task: null, reason: `No automatic campaign is running for ${access.team.name}.` };
 
   // Candidates busy anywhere in this team right now (one private window per candidate at a time).
   const busyUsers = new Set(campaigns.flatMap((c) => c.tasks.filter((t) => leaseFresh(t, now)).map((t) => t.userId)));
@@ -90,6 +109,7 @@ export async function claimTask(access: Access, workerId: string, origin: string
       });
       if (won.count !== 1) continue;
       const cand = await prisma.teamCandidate.findUnique({ where: { id: t.candidateId }, select: { targetRoles: true, user: { select: { name: true } } } });
+      const profile = t.platform === "naukri" ? await naukriProfileStep(t.userId, access.userId) : { needed: false, note: "" };
       const { token } = createTeamLoginToken({ candidateUserId: t.userId, teamId: access.team.id, ownerId: access.team.ownerId });
       await writeAuditLog({
         actorUserId: access.userId,
@@ -113,6 +133,9 @@ export async function claimTask(access: Access, workerId: string, origin: string
           // page, checked with the login probe) and its auto login fills the saved login; the page stays on the search.
           siteUrl: naukriSearchUrl(cand?.targetRoles || ""),
           searchUrl: naukriSearchUrl(cand?.targetRoles || ""),
+          // After the Naukri login: open the profile and optimize it first (extension), then apply.
+          profileNeeded: profile.needed,
+          profileNote: profile.note,
         },
         reason: "",
       };
@@ -144,6 +167,8 @@ export async function heartbeat(access: Access, taskId: string, workerId: string
     stop,
     reason: t.status === "completed" ? "Target reached." : fresh.status !== "running" ? `Campaign ${fresh.status}.` : t.status !== "running" ? `Task ${t.status}.` : "",
     submitted: t.submitted,
+    skipped: t.skipped,
+    failed: t.failed,
     target: t.target,
   };
 }

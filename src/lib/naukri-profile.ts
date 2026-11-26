@@ -134,8 +134,25 @@ export async function naukriOptimizedAt(userIds: string[]) {
   const rows = await prisma.auditLog.findMany({
     where: { action: "naukri.profile_optimized", targetId: { in: userIds } },
     orderBy: { createdAt: "desc" },
-    select: { targetId: true, createdAt: true },
+    select: { targetId: true, createdAt: true, metadataJson: true },
   });
-  for (const r of rows) if (r.targetId && !map.has(r.targetId)) map.set(r.targetId, r.createdAt);
+  // Optimized = a text part was saved on Naukri (headline / summary / key skills). A CV upload alone doesn't count
+  // (a run on 2026-11-26 saved only the CV and was wrongly taken as "optimized", so the profile never got fixed).
+  for (const r of rows) {
+    const fields = ((r.metadataJson as { fields?: string[] } | null)?.fields || []) as string[];
+    if (r.targetId && !map.has(r.targetId) && fields.some((f) => TEXT_FIELDS.has(f))) map.set(r.targetId, r.createdAt);
+  }
   return map;
+}
+
+const TEXT_FIELDS = new Set(["headline", "summary", "keySkills", "desiredRole", "preferredLocations", "noticePeriod"]);
+
+/** A failed automatic profile attempt in the last 12 hours (the campaign then applies without retrying it). */
+export async function naukriProfileFailedRecently(userId: string) {
+  const row = await prisma.auditLog.findFirst({
+    where: { action: "naukri.profile_attempt_failed", targetId: userId, createdAt: { gte: new Date(Date.now() - 12 * 3600_000) } },
+    orderBy: { createdAt: "desc" },
+    select: { metadataJson: true },
+  });
+  return row ? String((row.metadataJson as { reason?: string } | null)?.reason || "the last try failed") : null;
 }

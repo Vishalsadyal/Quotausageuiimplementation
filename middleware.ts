@@ -114,7 +114,7 @@ export function middleware(req: NextRequest) {
     `style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.clarity.ms https://c.clarity.ms https://scripts.clarity.ms https://www.googletagmanager.com${allowGoogleAnalyticsEndpoints ? " https://www.google-analytics.com" : ""}`,
     `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.clarity.ms https://c.clarity.ms https://scripts.clarity.ms https://www.googletagmanager.com${allowGoogleAnalyticsEndpoints ? " https://www.google-analytics.com" : ""}${allowAdSense ? " https://pagead2.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googleadservices.com https://*.adtrafficquality.google" : ""}${posthogSources}`,
     `connect-src 'self' https://api.razorpay.com https://*.razorpay.com https://db.prisma.io https://*.upstash.io https://www.clarity.ms https://c.clarity.ms https://l.clarity.ms https://scripts.clarity.ms https://www.googletagmanager.com${allowGoogleAnalyticsEndpoints ? " https://www.google-analytics.com" : ""}${allowAdSense ? " https://pagead2.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googleadservices.com https://*.adtrafficquality.google" : ""}${posthogSources}`,
-    `frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.googletagmanager.com${allowGoogleAnalyticsEndpoints ? " https://www.google-analytics.com" : ""}${allowAdSense ? " https://googleads.g.doubleclick.net https://*.google.com https://*.adtrafficquality.google" : ""}`,
+    `frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.instagram.com https://www.googletagmanager.com${allowGoogleAnalyticsEndpoints ? " https://www.google-analytics.com" : ""}${allowAdSense ? " https://googleads.g.doubleclick.net https://*.google.com https://*.adtrafficquality.google" : ""}`,
     "form-action 'self' https://api.razorpay.com https://checkout.razorpay.com",
     ...(posthogOrigins.length ? ["worker-src 'self' blob:"] : []),
     ...(isProd ? ["upgrade-insecure-requests"] : []),
@@ -144,6 +144,8 @@ export function middleware(req: NextRequest) {
       (path === "/api/public/announcement" ||
         path === "/api/public/extension-selectors" ||
         path === "/api/public/extension-config" ||
+        path === "/api/public/instagram-reels" ||
+        path === "/api/public/reviews" ||
         path.startsWith("/api/public/blogs"));
 
     if (!isPublicCacheableGet) {

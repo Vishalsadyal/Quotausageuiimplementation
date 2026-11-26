@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Maximize2,
+  PlayCircle,
+  X as CloseIcon,
   BadgeCheck,
   Briefcase,
   Building2,
@@ -103,6 +106,45 @@ function Bar({ label, pct, icon: Icon }: { label: string; pct: number; icon: Luc
       <div className="h-2 overflow-hidden rounded-full bg-violet-100">
         <div className="h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-500" style={{ width: `${Math.max(2, pct)}%` }} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * A short demo video: plays silently on a loop in the side panel, "Watch full size" opens it large.
+ * Renders nothing if the video file is missing (e.g. the LinkedIn demo before it is recorded).
+ */
+function DemoClip({ src, poster, label }: { src: string; poster?: string; label: string }) {
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (failed) return null;
+  return (
+    <div className="mb-3">
+      <button type="button" onClick={() => setOpen(true)} className="group relative block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900" aria-label={`Watch: ${label}`}>
+        <video src={src} poster={poster} autoPlay muted loop playsInline preload="metadata" onError={() => setFailed(true)} className="aspect-video w-full object-cover" />
+        <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/25">
+          <PlayCircle className="h-9 w-9 text-white opacity-0 drop-shadow transition group-hover:opacity-100" />
+        </span>
+      </button>
+      <button type="button" onClick={() => setOpen(true)} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline">
+        <Maximize2 className="h-3.5 w-3.5" /> Watch full size
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4" role="dialog" aria-modal="true" aria-label={label} onClick={() => setOpen(false)}>
+          <div className="relative w-full max-w-5xl" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close video" className="absolute -top-10 right-0 rounded-full bg-white/15 p-1.5 text-white hover:bg-white/25">
+              <CloseIcon className="h-5 w-5" />
+            </button>
+            <video src={src} poster={poster} autoPlay controls playsInline className="w-full rounded-2xl shadow-2xl" />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -497,6 +539,7 @@ export function InsightPanel({
   if (step === 24) {
     return (
       <Panel title="What the extension does" icon={Zap}>
+        <DemoClip src="/videos/linkedin-demo.mp4" poster="/videos/linkedin-demo.jpg" label="The extension applying on LinkedIn" />
         <ul className="space-y-2">
           <Bullet icon={Target}>Finds jobs that match your titles and skills</Bullet>
           <Bullet icon={BadgeCheck}>Fills Easy Apply forms with your saved answers</Bullet>
@@ -509,6 +552,7 @@ export function InsightPanel({
   const compare = PLAN_COMPARE[plan] || PLAN_COMPARE.pro;
   return (
     <Panel title={`Free vs ${compare.name}`} icon={Crown}>
+      {plan === "connect" ? <DemoClip src="/videos/hr-contacts-demo.mp4" poster="/videos/hr-contacts-demo.jpg" label="HR Contacts in Pro Connect" /> : null}
       <ul className="space-y-2 text-sm">
         <li className="grid grid-cols-[1fr_2.75rem_4.5rem] items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">
           <span />

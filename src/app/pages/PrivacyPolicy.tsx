@@ -6,7 +6,7 @@ export default function PrivacyPolicy() {
       eyebrow="Privacy Policy"
       title="How AutoApply CV handles your data"
       description="This summary explains what we collect, why we collect it, and the controls you have over your account data."
-      metrics={[{ label: "Last updated", value: "October 14, 2026" }]}
+      metrics={[{ label: "Last updated", value: "November 26, 2026" }]}
       sections={[
         {
           title: "Data we collect",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowRight, BookOpen, CalendarDays, Loader2, Search, Target } from "lucide-react";
 import { STATIC_BLOG_POSTS } from "src/content/blogPosts";
+import { GuideBanner, guideThemeFor } from "../components/marketing/GuideBanner";
 
 type PublicBlogPost = {
   id: string;
@@ -156,11 +157,8 @@ export default function Blog() {
                   </div>
                 ) : null}
                 {!post.coverImage ? (
-                  <div className="h-44 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 border-b border-gray-100 flex items-center justify-center">
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-                      <BookOpen className="w-3 h-3" />
-                      {post.keyword}
-                    </div>
+                  <div className="p-3 pb-0">
+                    <GuideBanner theme={guideThemeFor(`${post.slug} ${post.title}`)} label={post.keyword} className="h-40" />
                   </div>
                 ) : null}
 

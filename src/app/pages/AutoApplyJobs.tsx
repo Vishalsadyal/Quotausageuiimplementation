@@ -3,6 +3,7 @@ import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
 export default function AutoApplyJobs() {
   return (
     <MarketingInfoPage
+      showScreens
       eyebrow="Auto Apply Jobs & Automation Platform"
       title="Free Auto Apply Jobs Platform | Automate Job Applications in Minutes"
       description="Apply to relevant LinkedIn Easy Apply, Naukri, and Indeed jobs automatically. AutoApply CV combines AI resume keyword tailoring, screening answer automation, and live application tracking so you get more interviews in less time."

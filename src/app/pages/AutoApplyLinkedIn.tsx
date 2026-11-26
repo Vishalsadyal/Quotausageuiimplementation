@@ -261,7 +261,7 @@ export default function AutoApplyLinkedIn() {
         {
           title: "LinkedIn auto apply pricing",
           description:
-            "Only a successful submission counts. Skipped jobs, failed jobs and runs you stop before submitting cost nothing. Plans are bought for 30 days at a time.",
+            "Only a successful submission counts. Skipped jobs, failed jobs and runs you stop before submitting cost nothing. Plans are paid monthly, or yearly at the price of 10 months.",
           cards: [
             {
               kicker: "Free",

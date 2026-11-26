@@ -41,9 +41,9 @@ export const PLAN_RAZORPAY_NAME: Record<PaidPlan, string> = {
   connect: "AutoApply CV Pro Connect Monthly",
 };
 
-/** Unlimited applies and outreach (no Hires spent). */
+/** Unlimited applies and outreach (no Hires spent). Coach added 2026-11-26: the extension already treated it as unlimited. */
 export function isUnlimitedPlan(plan: string | null | undefined) {
-  return plan === "pro" || plan === "connect";
+  return plan === "pro" || plan === "connect" || plan === "coach";
 }
 
 /** Access to HR Contacts. */

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Check, X, Zap, Crown, Users, ArrowRight, Sparkles, Shield, Clock, Contact, Building2, FileSpreadsheet, KeyRound, LayoutDashboard, Palette, BellRing, BarChart3, UserRound } from 'lucide-react';
 import { MediaSlot } from '../components/marketing/MediaSlot';
+import { FaqList } from '../components/marketing/FaqList';
+import { PRICING_FAQS } from '../seo/featureFaqs';
 import { useAuth } from '../context/AuthContext';
 import { startTeamPurchase } from 'src/lib/plan-checkout';
 import { toast } from 'sonner';
@@ -578,6 +580,48 @@ export default function Pricing() {
         </div>
       </section>
 
+      {/* What each plan unlocks, with links to the feature pages */}
+      <section className="py-16 bg-white">
+        <div className="max-w-4xl mx-auto px-6 lg:px-8">
+          <h2 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-6 text-center">What does each plan unlock?</h2>
+          <div className="space-y-4 text-lg text-gray-600 leading-relaxed">
+            <p>
+              Every plan uses the same{' '}
+              <Link to="/auto-apply-chrome-extension" className="font-semibold text-purple-700 hover:underline">auto apply Chrome extension</Link>.
+              It runs the{' '}
+              <Link to="/auto-apply-linkedin" className="font-semibold text-purple-700 hover:underline">LinkedIn auto apply bot</Link>{' '}
+              for Easy Apply jobs,{' '}
+              <Link to="/naukri-auto-apply" className="font-semibold text-purple-700 hover:underline">Naukri auto apply</Link>{' '}
+              with recruiter chatbot answers, and{' '}
+              <Link to="/indeed-auto-apply" className="font-semibold text-purple-700 hover:underline">Indeed auto apply</Link>{' '}
+              for "Easily apply" jobs. Free gives you 3 applies a day, and Pro makes it unlimited.
+            </p>
+            <p>
+              Pro Connect adds{' '}
+              <Link to="/hr-whatsapp-contacts" className="font-semibold text-purple-700 hover:underline">HR WhatsApp contacts</Link>{' '}
+              (20 matched recruiter contacts a day) and{' '}
+              <Link to="/interview-call-ai" className="font-semibold text-purple-700 hover:underline">Interview Call AI</Link>{' '}
+              for live answers in interview calls. Placement agencies can manage many candidates with{' '}
+              <Link to="/recruitment-agency" className="font-semibold text-purple-700 hover:underline">team plans for recruitment agencies</Link>.
+            </p>
+            <p>
+              Not sure yet? Read the{' '}
+              <Link to="/features" className="font-semibold text-purple-700 hover:underline">full feature list</Link>, the{' '}
+              <Link to="/faq" className="font-semibold text-purple-700 hover:underline">auto apply FAQ</Link> or the{' '}
+              <Link to="/help-center" className="font-semibold text-purple-700 hover:underline">help center</Link>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ (same list as the FAQPage JSON-LD in seoConfig) */}
+      <section className="py-16 bg-white">
+        <div className="max-w-4xl mx-auto px-6 lg:px-8">
+          <h2 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-8 text-center">Pricing questions</h2>
+          <FaqList faqs={PRICING_FAQS} />
+        </div>
+      </section>
+
       <section className="py-24 bg-[#6047f5] text-white">
         <div className="max-w-4xl mx-auto px-6 lg:px-8 text-center">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/20 backdrop-blur-sm rounded-full text-sm font-semibold mb-8">
@@ -593,7 +637,7 @@ export default function Pricing() {
             onClick={() => handleSelectPlan('Free')}
             className="px-10 py-5 bg-white text-purple-700 rounded-xl font-bold text-lg hover:bg-gray-100 shadow-2xl hover:-translate-y-px transition-all duration-200 inline-flex items-center gap-2"
           >
-            Start Free ($0)
+            Start Free (₹0)
             <ArrowRight className="w-5 h-5" />
           </button>
 
@@ -604,7 +648,7 @@ export default function Pricing() {
             </div>
             <div className="flex items-center gap-2">
               <Clock className="w-5 h-5" />
-              <span className="text-sm">14-Day Money Back</span>
+              <span className="text-sm">Yearly Plans: 2 Months Free</span>
             </div>
             <div className="flex items-center gap-2">
               <Check className="w-5 h-5" />

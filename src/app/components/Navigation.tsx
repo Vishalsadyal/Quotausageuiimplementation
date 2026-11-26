@@ -92,7 +92,7 @@ export function Navigation() {
                 <span className="text-lg font-extrabold tracking-[-0.5px] text-gray-900 leading-tight">
                   AutoApply <span className="text-[#6047f5]">CV</span>
                 </span>
-                <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500">
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-black">
                   <svg
                     viewBox="0 0 24 24"
                     className="w-3.5 h-3.5 shrink-0"
@@ -122,7 +122,7 @@ export function Navigation() {
                 <button
                   type="button"
                   onClick={() => setRecruitmentMenuOpen(!recruitmentMenuOpen)}
-                  className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors py-2 focus:outline-none"
+                  className="flex items-center gap-1.5 text-sm text-black hover:text-[#6047f5] font-semibold transition-colors py-2 focus:outline-none"
                 >
                   <Building2 className="w-4 h-4 text-[#6047f5]" />
                   <span>Recruitment Agency</span>
@@ -206,7 +206,7 @@ export function Navigation() {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setRecruitmentMenuOpen(false)}
-                        className="flex items-center justify-between p-2 rounded-xl bg-gray-50 hover:bg-purple-50 text-gray-700 hover:text-purple-700 text-xs font-semibold transition-colors"
+                        className="flex items-center justify-between p-2 rounded-xl bg-gray-50 hover:bg-purple-50 text-black hover:text-purple-700 text-xs font-semibold transition-colors"
                       >
                         <span className="flex items-center gap-1.5">
                           <ExternalLink className="w-3.5 h-3.5 text-purple-600" />
@@ -219,25 +219,25 @@ export function Navigation() {
                 )}
               </div>
 
-              <Link to="/how-it-works" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/how-it-works" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 How It Works
               </Link>
-              <Link to="/auto-apply" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/auto-apply" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 Auto Apply
               </Link>
-              <Link to="/pricing" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/pricing" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 Pricing
               </Link>
-              <Link to="/roadmap" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/roadmap" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 Roadmap
               </Link>
-              <Link to="/about" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/about" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 About Us
               </Link>
-              <Link to="/faq" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/faq" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 FAQ
               </Link>
-              <Link to="/blog" className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors">
+              <Link to="/blog" className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors">
                 Blog
               </Link>
             </div>
@@ -248,14 +248,14 @@ export function Navigation() {
                 <>
                   <button
                     onClick={() => navigate(isAdmin ? '/admin' : '/dashboard')}
-                    className="flex items-center gap-2 text-gray-700 hover:text-[#6047f5] font-medium transition-colors"
+                    className="flex items-center gap-2 text-black hover:text-[#6047f5] font-medium transition-colors"
                   >
                     {isAdmin ? <Shield className="w-4 h-4" /> : <LayoutDashboard className="w-4 h-4" />}
                     {isAdmin ? 'Admin' : 'Dashboard'}
                   </button>
                   <button
                     onClick={handleAuthAction}
-                    className="flex items-center gap-2 text-gray-700 hover:text-[#6047f5] font-medium transition-colors"
+                    className="flex items-center gap-2 text-black hover:text-[#6047f5] font-medium transition-colors"
                   >
                     <LogOut className="w-4 h-4" />
                     Logout
@@ -265,7 +265,7 @@ export function Navigation() {
                 <>
                   <button
                     onClick={handleAuthAction}
-                    className="text-sm text-gray-600 hover:text-[#6047f5] font-semibold transition-colors"
+                    className="text-sm text-black hover:text-[#6047f5] font-semibold transition-colors"
                   >
                     Sign In
                   </button>
@@ -315,28 +315,28 @@ export function Navigation() {
                       <Link
                         to="/recruitment-agency"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="text-gray-700 hover:text-purple-700 py-1 font-medium"
+                        className="text-black hover:text-purple-700 py-1 font-medium"
                       >
                         Agency Overview &amp; Plans
                       </Link>
                       <Link
                         to="/recruitment-agency#brochure"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="text-gray-700 hover:text-purple-700 py-1 font-medium"
+                        className="text-black hover:text-purple-700 py-1 font-medium"
                       >
                         Official Brochure (PDF)
                       </Link>
                       <Link
                         to="/recruitment-agency#how-it-works"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="text-gray-700 hover:text-purple-700 py-1 font-medium"
+                        className="text-black hover:text-purple-700 py-1 font-medium"
                       >
                         How It Works
                       </Link>
                       <Link
                         to="/recruitment-agency#reviews"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="text-gray-700 hover:text-purple-700 py-1 font-medium"
+                        className="text-black hover:text-purple-700 py-1 font-medium"
                       >
                         Candidate Reviews
                       </Link>
@@ -355,42 +355,42 @@ export function Navigation() {
 
                 <Link
                   to="/how-it-works"
-                  className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors px-1"
+                  className="text-black hover:text-[#6047f5] font-medium transition-colors px-1"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   How It Works
                 </Link>
                 <Link
                   to="/pricing"
-                  className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors px-1"
+                  className="text-black hover:text-[#6047f5] font-medium transition-colors px-1"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Pricing
                 </Link>
                 <Link
                   to="/roadmap"
-                  className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors px-1"
+                  className="text-black hover:text-[#6047f5] font-medium transition-colors px-1"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Roadmap
                 </Link>
                 <Link
                   to="/about"
-                  className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors px-1"
+                  className="text-black hover:text-[#6047f5] font-medium transition-colors px-1"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   About Us
                 </Link>
                 <Link
                   to="/faq"
-                  className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors px-1"
+                  className="text-black hover:text-[#6047f5] font-medium transition-colors px-1"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   FAQ
                 </Link>
                 <Link
                   to="/blog"
-                  className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors px-1"
+                  className="text-black hover:text-[#6047f5] font-medium transition-colors px-1"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Blog
@@ -400,14 +400,14 @@ export function Navigation() {
                     <>
                       <button
                         onClick={() => navigate(isAdmin ? '/admin' : '/dashboard')}
-                        className="flex items-center gap-2 text-gray-700 hover:text-[#6047f5] font-medium transition-colors text-left"
+                        className="flex items-center gap-2 text-black hover:text-[#6047f5] font-medium transition-colors text-left"
                       >
                         {isAdmin ? <Shield className="w-4 h-4" /> : <LayoutDashboard className="w-4 h-4" />}
                         {isAdmin ? 'Admin' : 'Dashboard'}
                       </button>
                       <button
                         onClick={handleAuthAction}
-                        className="flex items-center gap-2 text-gray-700 hover:text-[#6047f5] font-medium transition-colors text-left"
+                        className="flex items-center gap-2 text-black hover:text-[#6047f5] font-medium transition-colors text-left"
                       >
                         <LogOut className="w-4 h-4" />
                         Logout
@@ -417,7 +417,7 @@ export function Navigation() {
                     <>
                       <button
                         onClick={handleAuthAction}
-                        className="text-gray-700 hover:text-[#6047f5] font-medium transition-colors text-left"
+                        className="text-black hover:text-[#6047f5] font-medium transition-colors text-left"
                       >
                         Sign In
                       </button>

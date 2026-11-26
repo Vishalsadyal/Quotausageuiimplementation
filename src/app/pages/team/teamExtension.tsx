@@ -813,8 +813,123 @@ type WorkerState = {
   status?: string;
   message?: string;
   updatedAt?: number;
-  current?: { name: string; platform: string; submitted?: number; target: number } | null;
+  lastCheckAt?: number; // last time it asked the server for a task
+  log?: { at: number; text: string }[];
+  current?: {
+    name: string;
+    platform: string;
+    submitted?: number;
+    target: number;
+    skipped?: number;
+    failed?: number;
+    step?: string;
+    profileNeeded?: boolean;
+    profileDone?: boolean;
+    flag?: { event?: string; detail?: string } | null;
+  } | null;
 };
+
+const WORKER_STEPS = ['Worker on', 'Find a candidate', 'Private window & sign-in', 'Job site login', 'Profile check', 'Applying'];
+
+/** Which step the worker is on (0-5), and whether that step is stuck, from what the extension reports. */
+function workerStage(w: WorkerState | null): { index: number; error: boolean } {
+  if (!w?.enabled) return { index: -1, error: false };
+  const cur = w.current;
+  if (!cur) {
+    if (w.status === 'blocked') return { index: 2, error: true }; // private windows not allowed
+    return { index: 1, error: w.status === 'error' || w.status === 'needs_login' };
+  }
+  const step = String(cur.step || '').toLowerCase();
+  if (cur.flag?.event === 'otp') return { index: 3, error: true };
+  if (cur.flag?.event === 'no_hires' || cur.flag?.event === 'error') return { index: 5, error: true };
+  if (/didn't work/.test(step)) return { index: 2, error: true };
+  if ((cur.submitted || 0) > 0 || /applying|starting to apply|run didn't start|going to the job search/.test(step)) return { index: 5, error: /didn't start/.test(step) };
+  if (/profile/.test(step)) return { index: 4, error: false };
+  if (/logged in|logging in|naukri login|opening .* login/.test(step)) return { index: 3, error: false };
+  if (/signed in as/.test(step)) return { index: 3, error: false };
+  return { index: 2, error: false };
+}
+
+function WorkerProgress({ worker }: { worker: WorkerState }) {
+  const { index, error } = workerStage(worker);
+  const cur = worker.current;
+  const log = (worker.log || []).slice(-6).reverse();
+  return (
+    <div className="mt-3 rounded-xl bg-white px-3 py-3 ring-1 ring-gray-200">
+      <ol className="grid grid-cols-3 gap-1.5 sm:grid-cols-6" aria-label="Worker progress">
+        {WORKER_STEPS.map((label, i) => {
+          const state = i < index ? 'done' : i === index ? (error ? 'error' : 'now') : 'todo';
+          return (
+            <li key={label} className="min-w-0">
+              <div
+                className={`h-1.5 rounded-full ${
+                  state === 'done' ? 'bg-emerald-500' : state === 'now' ? 'animate-pulse bg-sky-500' : state === 'error' ? 'bg-rose-500' : 'bg-gray-200'
+                }`}
+              />
+              <div
+                className={`mt-1.5 flex items-center gap-1 text-[11px] font-semibold leading-tight ${
+                  state === 'done' ? 'text-emerald-700' : state === 'now' ? 'text-sky-700' : state === 'error' ? 'text-rose-700' : 'text-gray-400'
+                }`}
+              >
+                {state === 'done' && <CheckCircle2 className="h-3 w-3 shrink-0" />}
+                {state === 'now' && <Loader2 className="h-3 w-3 shrink-0 animate-spin" />}
+                {state === 'error' && <X className="h-3 w-3 shrink-0" />}
+                <span className="truncate">{label}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <p className={`mt-2.5 text-xs font-medium ${error ? 'text-rose-700' : 'text-gray-700'}`}>
+        <span className="font-bold">Now:</span>{' '}
+        {cur?.flag?.event === 'otp'
+          ? `${cur.name}: Naukri asked for an OTP. This candidate is skipped and retried in 30 minutes.`
+          : worker.message || 'Looking for a candidate…'}
+      </p>
+      {cur && (
+        <div className="mt-2">
+          <div className="flex justify-between text-xs font-semibold text-gray-800">
+            <span>
+              {cur.name} · {cur.platform === 'naukri' ? 'Naukri' : cur.platform}
+            </span>
+            <span className="tabular-nums text-emerald-800">
+              {cur.submitted || 0}/{cur.target} applied
+            </span>
+          </div>
+          <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-center">
+            {[
+              ['Applied', cur.submitted || 0, 'text-emerald-700'],
+              ['Left', Math.max(0, cur.target - (cur.submitted || 0)), 'text-gray-900'],
+              ['Skipped', cur.skipped || 0, 'text-amber-700'],
+              ['Failed', cur.failed || 0, 'text-rose-700'],
+            ].map(([label, value, tone]) => (
+              <div key={label as string} className="rounded-lg bg-gray-50 px-2 py-1.5">
+                <div className={`text-base font-extrabold tabular-nums ${tone}`}>{value}</div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{label}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, Math.round(((cur.submitted || 0) / Math.max(1, cur.target)) * 100))}%` }} />
+          </div>
+        </div>
+      )}
+      {log.length > 0 && (
+        <details className="mt-2.5 group">
+          <summary className="cursor-pointer text-xs font-semibold text-gray-500 hover:text-gray-800">What happened (latest first)</summary>
+          <ul className="mt-1.5 space-y-1">
+            {log.map((entry, i) => (
+              <li key={`${entry.at}-${i}`} className="flex gap-2 text-xs text-gray-600">
+                <span className="shrink-0 tabular-nums text-gray-400">{new Date(entry.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                <span className="min-w-0">{entry.text}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 /**
  * "Run in this Chrome": starts / stops the extension's campaign worker in this Chrome profile and shows what it
@@ -871,7 +986,11 @@ export function CampaignWorkerCard() {
             {noSupport
               ? 'This extension has no campaign mode yet: reload it on chrome://extensions (or update it), then reload this page.'
               : on
-                ? `${worker?.message || 'Looking for a candidate…'}${worker?.updatedAt ? ` · checked ${Math.max(0, Math.round((Date.now() - worker.updatedAt) / 1000))}s ago` : ''}`
+                ? worker?.current
+                  ? `Working on ${worker.current.name}`
+                  : worker?.lastCheckAt
+                    ? `Last asked the server for a candidate ${Math.max(0, Math.round((Date.now() - worker.lastCheckAt) / 1000))}s ago (every 20 s while this page is open)`
+                    : 'Starting…'
                 : 'Start it to open candidates here one by one: private window, Naukri login, apply until the target.'}
           </div>
         </div>
@@ -896,21 +1015,7 @@ export function CampaignWorkerCard() {
           </div>
         )}
       </div>
-      {cur && (
-        <div className="mt-3 rounded-xl bg-white px-3 py-2 ring-1 ring-emerald-100">
-          <div className="flex justify-between text-xs font-semibold text-gray-800">
-            <span>
-              {cur.name} · {cur.platform === 'naukri' ? 'Naukri' : cur.platform}
-            </span>
-            <span className="tabular-nums text-emerald-800">
-              {cur.submitted || 0}/{cur.target}
-            </span>
-          </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, Math.round(((cur.submitted || 0) / Math.max(1, cur.target)) * 100))}%` }} />
-          </div>
-        </div>
-      )}
+      {on && !noSupport && worker && <WorkerProgress worker={worker} />}
     </div>
   );
 }

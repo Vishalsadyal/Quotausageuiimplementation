@@ -1,8 +1,32 @@
 import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
+import { PRODUCT_FAQS, type FeatureFaq } from "../seo/featureFaqs";
+
+// Extra visible FAQs for this page only (the structured-data list is PRODUCT_FAQS in seo/featureFaqs).
+const MORE_PRODUCT_FAQS: FeatureFaq[] = [
+  {
+    question: "What are HR Contacts?",
+    answer:
+      "On Pro Connect, you get 20 new recruiter contacts a day matched to your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts, emailed every morning. You can message them free in 1 click.",
+  },
+  {
+    question: "Which languages does Interview Call AI understand?",
+    answer: "English, Hindi and Hinglish. It detects the language automatically from speech.",
+  },
+  {
+    question: "Can a recruiter ask to be removed from HR Contacts?",
+    answer: "Yes. Recruiters can request removal at /remove-my-contact.",
+  },
+  {
+    question: "How do I get help?",
+    answer:
+      "Email help@autoapplycv.in for support, billing@autoapplycv.in for payments, or partners@autoapplycv.in for agency and partner plans.",
+  },
+];
 
 export default function Product() {
   return (
     <MarketingInfoPage
+      showScreens
       eyebrow="AutoApply CV Product Suite"
       title="Complete AI Job Search Assistant for LinkedIn, Naukri & Indeed"
       description="Free to start. AutoApply CV unites LinkedIn Easy Apply, Naukri, and Indeed auto-apply, AI resume tailoring, WhatsApp and email recruiter outreach, direct HR contacts, Interview Call AI, and application tracking in one workflow."
@@ -127,7 +151,7 @@ export default function Product() {
         {
           title: "Which Plan Includes What",
           description:
-            "All prices are in rupees. Plans are bought for 30 days at a time, and there is no yearly plan yet.",
+            "All prices are in rupees. Plans are paid monthly, or yearly at the price of 10 months (2 months free): Pro ₹990/year, Pro Connect ₹4,990/year.",
           cards: [
             {
               kicker: "Free · ₹0",
@@ -210,22 +234,9 @@ export default function Product() {
             "It does not promise interviews or jobs. It saves time on forms so you can focus on the roles and interviews that matter.",
           ],
         },
-        {
-          title: "Frequently Asked Questions About the Product",
-          bullets: [
-            "What is AutoApply CV? A Chrome extension plus a web dashboard that helps you apply to jobs on LinkedIn, Naukri and Indeed, reach recruiters, improve your resume and track applications.",
-            "Is it a bot that runs on a server? No. The extension works inside your own Chrome on the real job site, signed in as you, at a human pace.",
-            "Can I use it for free? Yes. The Free plan gives 3 auto-applies a day and 30 free recruiter messages on signup. You can top up Hires or upgrade when you need more.",
-            "What is the difference between Pro and Pro Connect? Pro (₹99/month) gives unlimited auto-apply and outreach, the AI Assistant and AI resume tools. Pro Connect (₹499/month) adds HR Contacts, Interview Call AI and the Upwork Proposal Copilot.",
-            "What are HR Contacts? On Pro Connect, you get 20 new recruiter contacts a day matched to your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts, emailed every morning. You can message them free in 1 click.",
-            "Which languages does Interview Call AI understand? English, Hindi and Hinglish. It detects the language automatically from speech.",
-            "How are screening questions answered? From answers you save once in the dashboard. New questions are answered by AI from your resume and saved answers, and you can edit any answer later.",
-            "Do recruiter messages come from my own account? Yes. Each WhatsApp message and email is sent from your own WhatsApp Web or Gmail.",
-            "Can a recruiter ask to be removed from HR Contacts? Yes. Recruiters can request removal at /remove-my-contact.",
-            "How do I get help? Email help@autoapplycv.in for support, billing@autoapplycv.in for payments, or partners@autoapplycv.in for agency and partner plans.",
-          ],
-        },
       ]}
+      faqTitle="Frequently Asked Questions About the Product"
+      faqs={[...PRODUCT_FAQS, ...MORE_PRODUCT_FAQS]}
       ctaTitle="Accelerate your job search with AutoApply CV"
       ctaDescription="Experience how automated job applying, AI resume building, and application tracking transform your career."
       primaryAction={{ label: "Sign Up Free", to: "/signup" }}

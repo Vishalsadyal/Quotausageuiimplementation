@@ -21,7 +21,6 @@ export function getDailyHireCap(plan: UserPlanName) {
   // Pro is a subscription tier (₹99/month) intended to be effectively unlimited.
   // Keep it as a very large daily cap to avoid edge cases and keep counters numeric.
   if (isUnlimitedPlan(plan)) return Number(process.env.QUOTA_PRO_DAILY || 1000000);
-  if (plan === "coach") return Number(process.env.QUOTA_COACH_DAILY || 200);
   return Number(process.env.QUOTA_FREE_DAILY || 3);
 }
 

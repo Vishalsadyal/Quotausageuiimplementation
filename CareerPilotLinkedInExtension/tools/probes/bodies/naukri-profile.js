@@ -54,12 +54,32 @@
     }
     sections.push({ title: t, titleEl: desc(el), titlePath: path(el), editButton: desc(edit), editPath: edit ? path(edit) : null, boxPath: box ? path(box) : null });
   }
-  const report = { url: location.pathname, at: new Date().toISOString(), viewport: [innerWidth, innerHeight], sections, editors: [] };
+  // The Resume ("Update resume") upload: every file input with the text around it, for the extension's CV upload.
+  const fileInputs = Array.from(document.querySelectorAll("input[type='file']")).map((el) => {
+    let box = el;
+    const around = [];
+    for (let i = 0; i < 6 && box; i++, box = box.parentElement) around.push(redact(box.textContent).slice(0, 80));
+    const label = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+    return { ...desc(el), accept: el.getAttribute("accept") || undefined, visible: visible(el), path: path(el), label: label ? desc(label) : undefined, around };
+  });
+  const report = { url: location.pathname, at: new Date().toISOString(), viewport: [innerWidth, innerHeight], sections, fileInputs, editors: [] };
+  console.log(`Found ${fileInputs.length} file input(s) (resume upload).`);
   console.log(`Found ${sections.length} section titles. Now open each editor (pencil) for ${CONFIG.watchSeconds}s, then close it without saving.`);
 
   const seen = new Set();
   const snap = () => {
-    const layers = Array.from(document.querySelectorAll("[class*='drawer' i], [class*='layer' i], [role='dialog'], form")).filter(visible);
+    // Named pop-ups, plus the pop-up-like container (fixed position / form / drawer-like class) of any visible text
+    // field outside the profile cards (Naukri's editor class names aren't known yet).
+    const layers = Array.from(document.querySelectorAll("[class*='drawer' i], [class*='layer' i], [class*='modal' i], [class*='lightbox' i], [class*='popup' i], [role='dialog'], form")).filter(visible);
+    for (const field of document.querySelectorAll("textarea, input[type='text'], input:not([type]), [contenteditable='true']")) {
+      if (!visible(field) || field.closest("header, .nI-gNb-header")) continue;
+      for (let box = field.parentElement, i = 0; box && box !== document.body && i < 12; box = box.parentElement, i++) {
+        if (getComputedStyle(box).position === "fixed" || box.tagName === "FORM" || /drawer|layer|modal|lightbox|popup|overlay|dialog/i.test(String(box.className || ""))) {
+          if (!layers.includes(box)) layers.push(box);
+          break;
+        }
+      }
+    }
     for (const layer of layers) {
       const fields = Array.from(layer.querySelectorAll("input, textarea, select, [contenteditable='true']")).filter(visible).map(desc);
       if (!fields.length) continue;

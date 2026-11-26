@@ -389,6 +389,12 @@
     supported = Boolean(res?.supported);
     const stored = await chrome.storage.local.get(MODE_KEY).catch(() => ({}));
     wanted = stored?.[MODE_KEY] !== false;
+    // Private windows (agency candidates, campaign workers): Chrome opens the side panel only after a click, so
+    // nobody would see the run. Put the sidebar in the page instead, open.
+    if (chrome.extension?.inIncognitoContext) {
+      supported = false;
+      showHere = true;
+    }
     // Opened from AutoApply CV even if the address lost its marker (LinkedIn's redirect drops it): the
     // background remembers the tab (CP_SIDEBAR_ATTENTION_REQUEST / CP_OPEN_WITH_ATTENTION).
     if (!showHere) {

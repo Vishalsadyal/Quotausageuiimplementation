@@ -1,12 +1,13 @@
 import type { MetadataRoute } from "next";
 import { STATIC_BLOG_POSTS } from "../src/content/blogPosts";
 import { prisma } from "../src/lib/prisma";
+import { SITE_UPDATED_AT } from "../src/app/seo/siteDates";
 
 const BASE_URL = "https://www.autoapplycv.in";
 
-// Bump this when the marketing pages' content changes, so Google sees a real
-// last-modified date instead of a timestamp that changes on every request.
-const PAGES_UPDATED_AT = new Date("2026-10-31T00:00:00Z");
+// Real last-modified date of the marketing pages (src/app/seo/siteDates.ts), not a timestamp that changes on
+// every request.
+const PAGES_UPDATED_AT = new Date(`${SITE_UPDATED_AT}T00:00:00Z`);
 
 type ChangeFrequency = NonNullable<MetadataRoute.Sitemap[number]["changeFrequency"]>;
 
@@ -33,7 +34,6 @@ const PAGES: Array<[path: string, changeFrequency: ChangeFrequency, priority: nu
   ["/help-center", "monthly", 0.7],
   ["/community", "weekly", 0.6],
   ["/careers", "monthly", 0.6],
-  ["/signup", "monthly", 0.6],
   ["/press-kit", "monthly", 0.5],
   ["/privacy-policy", "yearly", 0.4],
   ["/terms-of-service", "yearly", 0.4],

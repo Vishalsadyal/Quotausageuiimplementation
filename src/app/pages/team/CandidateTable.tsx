@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router';
-import { Check, FileText, FileUp, Loader2, Minus, ShieldCheck, Sparkles, Tags, UserMinus, Users } from 'lucide-react';
+import { Check, Cloud, FileText, FileUp, Loader2, Minus, ShieldCheck, Sparkles, Tags, UserMinus, Users } from 'lucide-react';
 import { fmtRelative, setupMissing, type TeamCandidateRow } from './teamApi';
 import { CandidateLoginButton } from './teamExtension';
 import { Avatar } from './ui';
@@ -161,6 +161,7 @@ export function CandidateTable({
                     <SetupChip ok={c.onboarded} label="Onboarding" icon={Tags} />
                     <SetupChip ok={c.consent} label="Consent" icon={ShieldCheck} />
                     <SetupChip ok={Boolean(c.naukriOptimizedAt)} label="Naukri profile optimized" icon={Sparkles} />
+                    {c.hasResume && <SetupChip ok={Boolean(c.cvInDrive)} label="CV file in Google Drive" icon={Cloud} />}
                   </div>
                 </td>
                 <td className="px-4 py-3 text-right">

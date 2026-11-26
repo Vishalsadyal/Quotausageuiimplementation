@@ -1257,6 +1257,19 @@ export default function OnboardingFlow(props: Props) {
           <div className="mt-3">
             <TextField type="number" label="Or type an exact amount" value={preferences.salaryMin} onChange={(v) => setPreferences((p) => ({ ...p, salaryMin: v }))} placeholder="e.g. 1200000" />
           </div>
+          {/* "15000" typed here is almost always a monthly salary: as a yearly figure it went into salary answers 12x too low. */}
+          {value >= 1000 && value < 100000 ? (
+            <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {value.toLocaleString()} looks like a monthly salary. This asks for the yearly amount.
+              <button
+                type="button"
+                onClick={() => setPreferences((p) => ({ ...p, salaryMin: String(value * 12) }))}
+                className="ml-2 font-semibold text-violet-700 underline underline-offset-2"
+              >
+                Use {(value * 12).toLocaleString()} per year
+              </button>
+            </div>
+          ) : null}
         </div>
       );
       break;
@@ -1777,8 +1790,16 @@ export default function OnboardingFlow(props: Props) {
               </button>
             ) : null}
             {step === TOTAL_STEPS && !requirePayment && !planProvidedBy ? (
-              <button type="button" onClick={() => void finish()} disabled={busy} className="text-sm font-semibold text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
-                Continue with Free (3 applies a day + 30 free recruiter messages)
+              // A full-width outlined button, not a small link: 55 of 112 unfinished sign-ups (Oct-Nov 2026)
+              // stopped on this screen, most likely not seeing that they could go on for free.
+              <button
+                type="button"
+                onClick={() => void finish()}
+                disabled={busy}
+                className="w-full rounded-full border-2 border-violet-200 bg-white py-3 text-base font-semibold text-violet-700 transition hover:border-violet-400 hover:bg-violet-50"
+              >
+                Continue with Free
+                <span className="block text-xs font-medium text-slate-500">3 applies a day + 30 free recruiter messages · upgrade any time</span>
               </button>
             ) : null}
             {/* No Skip anywhere except the extension step: phones can't install it, and they must still get through. */}

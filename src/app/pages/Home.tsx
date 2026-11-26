@@ -14,15 +14,20 @@ import {
   Clock,
   Shield,
   Sparkles,
-  Download,
   Phone,
   Mic
 } from 'lucide-react';
-import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { MediaSlot } from '../components/marketing/MediaSlot';
 import { HeroQuickStart } from '../components/HeroQuickStart';
 import { useExtensionStore } from '../hooks/useExtensionStore';
 import { ExtensionBrowserNote } from '../components/ExtensionBrowserNote';
+import { InstagramReelsSlider } from '../components/marketing/InstagramReelsSlider';
+import { ExtensionScreens } from '../components/marketing/ExtensionScreens';
+import { GuideBanner, guideThemeFor } from '../components/marketing/GuideBanner';
+import { ReviewsMarquee } from '../components/marketing/ReviewsMarquee';
+import { ChromeLogo, EdgeLogo } from '../components/BrowserLogos';
+import { FaqList } from '../components/marketing/FaqList';
+import { HOME_FAQS } from '../seo/featureFaqs';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -499,7 +504,7 @@ export default function Home() {
               Why Users Switch
             </div>
             <h2 className="text-4xl lg:text-5xl font-bold text-white mb-4">
-              Built for reliable runs, not blind mass apply
+              How is AutoApply CV different from mass apply bots?
             </h2>
             <p className="text-xl text-[#bdb8d4] max-w-4xl mx-auto">
               If you are comparing LiftmyCV, LazyApply, and other auto apply tools, focus on control quality:
@@ -578,10 +583,11 @@ export default function Home() {
                 Why Choose Us
               </div>
               <h2 className="text-4xl lg:text-5xl font-bold text-gray-900 mb-6">
-                Great companies are built by{' '}
+                Why do job seekers choose{' '}
                 <span className="bg-[#6047f5] bg-clip-text text-transparent">
-                  great people
+                  AutoApply CV
                 </span>
+                ?
               </h2>
               <p className="text-xl text-gray-600 leading-relaxed mb-8">
                 We help software engineers run smarter job search automation across LinkedIn, Naukri and Indeed, reach recruiters directly on WhatsApp and email, and get live help in interview calls.
@@ -624,7 +630,7 @@ export default function Home() {
               Features
             </div>
             <h2 className="text-4xl lg:text-5xl font-bold text-[#17152b] mb-4">
-              Job search automation tools that convert
+              What can AutoApply CV automate in your job search?
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
               From auto apply on LinkedIn, Naukri and Indeed to recruiter outreach, Interview Call AI, resume optimization and application tracking, built specifically for software engineers
@@ -665,23 +671,33 @@ export default function Home() {
               Chrome Extensions
             </div>
             <h2 className="text-4xl lg:text-5xl font-bold text-[#17152b] mb-4">
-              The #1 extensions for your hiring workflow
+              One Chrome extension for LinkedIn, Naukri and Indeed auto apply
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
               Install directly from the Chrome Web Store — no ZIP files, no developer mode, no load unpacked.
             </p>
           </div>
 
-          <div className="max-w-3xl mx-auto">
+          <div className="grid lg:grid-cols-2 gap-8 items-stretch">
             <div className="relative overflow-hidden rounded-[20px] p-8 sm:p-10 text-white bg-[linear-gradient(140deg,#17142e_0%,#261b52_58%,#131126_100%)] shadow-[0_24px_60px_rgba(35,27,66,.25)] flex flex-col">
               <div className="absolute w-72 h-72 rounded-full bg-[#8068ff] opacity-30 blur-[90px] -top-24 -right-16 pointer-events-none"></div>
               <div className="relative w-14 h-14 rounded-2xl bg-[#c8ff62] flex items-center justify-center mb-6 shadow-[0_0_24px_rgba(200,255,98,.25)]">
                 <Zap className="w-7 h-7 text-[#17142e]" />
               </div>
               <h3 className="relative text-2xl font-bold text-white mb-2">AutoApply CV Chrome Extension</h3>
-              <p className="relative text-[#bdb8d4] text-lg leading-relaxed flex-1 mb-8">
-                One extension for LinkedIn Easy Apply, Naukri and Indeed. Opens a sidebar on each site, fills application forms and Naukri's recruiter chatbot from your screening answers, sends WhatsApp and email outreach to recruiters, and tracks every submission.
-              </p>
+              <div className="relative flex-1 mb-8 space-y-4 text-[#bdb8d4] text-lg leading-relaxed">
+                <p>
+                  One extension for LinkedIn Easy Apply, Naukri and Indeed. It opens a sidebar on each site, fills
+                  application forms and Naukri's recruiter chatbot from your screening answers, sends WhatsApp and
+                  email outreach to recruiters, and tracks every submission.
+                </p>
+                <p>
+                  Save your answers once (experience, notice period, expected salary, work authorization) and they
+                  are filled on every form. It applies at a human pace, skips jobs you have already applied to, and
+                  you can start, pause or stop at any time. Every application and recruiter message shows up
+                  in your dashboard, so you always know what was sent and where to follow up.
+                </p>
+              </div>
               <div className="relative flex flex-col sm:flex-row gap-3">
                 <Link
                   to="/auto-apply-chrome-extension"
@@ -696,15 +712,57 @@ export default function Home() {
                   rel="noreferrer"
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/[0.06] px-6 py-3 font-bold text-white hover:bg-white/[0.12] hover:border-white/40 transition-all duration-200"
                 >
-                  <Download className="w-4 h-4" />
+                  {extensionStore.browser === 'edge' ? <EdgeLogo className="w-5 h-5" /> : <ChromeLogo className="w-5 h-5" />}
                   Install from {extensionStore.browser === 'edge' ? 'Edge Add-ons' : 'Web Store'}
                 </a>
               </div>
               <ExtensionBrowserNote store={extensionStore} tone="dark" className="relative mt-3" />
             </div>
+
+            {/* Right: store promo tile + what you get */}
+            <div className="flex flex-col gap-5">
+              <div className="rounded-[20px] overflow-hidden border border-[#e6e3ee] bg-white shadow-[0_24px_60px_rgba(35,27,66,.12)]">
+                <img
+                  src="/marketing/screens/promo-marquee.webp"
+                  alt="AutoApply CV Chrome extension: AI-powered LinkedIn auto apply copilot with 47 jobs applied"
+                  width={1400}
+                  height={560}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-auto block"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4 flex-1">
+                {[
+                  { icon: Target, title: '3 job sites', text: 'LinkedIn, Naukri and Indeed in one extension' },
+                  { icon: MessageSquare, title: 'Recruiter outreach', text: 'WhatsApp and email to HR from the sidebar' },
+                  { icon: Shield, title: 'Safe pacing', text: 'Human-like delays and duplicate skipping' },
+                  { icon: BarChart3, title: 'Every apply tracked', text: 'Synced to your dashboard automatically' },
+                ].map((item) => (
+                  <div key={item.title} className="rounded-2xl border border-[#e6e3ee] bg-[#f8f7fb] p-4">
+                    <span className="w-9 h-9 rounded-xl bg-[#eeeaff] text-[#6047f5] flex items-center justify-center mb-3">
+                      <item.icon className="w-4.5 h-4.5" />
+                    </span>
+                    <div className="font-bold text-[#17152b] text-[15px]">{item.title}</div>
+                    <div className="mt-1 text-[13px] text-gray-600 leading-relaxed">{item.text}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Real extension screenshots */}
+          <div className="mt-16">
+            <h3 className="text-2xl lg:text-3xl font-bold text-[#17152b] text-center mb-8">
+              See the extension at work
+            </h3>
+            <ExtensionScreens />
           </div>
         </div>
       </section>
+
+      {/* Instagram: "Follow us" block until reels are detected, then the reels slider */}
+      <InstagramReelsSlider />
 
       {/* Blog Section */}
       <section className="py-24 bg-[#f8f7fb] border-y border-[#e6e3ee]">
@@ -714,7 +772,7 @@ export default function Home() {
               Blog
             </div>
             <h2 className="text-4xl font-bold text-[#17152b] mb-4">
-              Free auto apply guides and SEO-friendly checklists
+              Free guides to auto apply, ATS resumes and recruiter outreach
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
               Learn how to auto apply with quality controls, improve your resume for ATS, and track outcomes to get more interviews.
@@ -739,19 +797,11 @@ export default function Home() {
                 to={guide.to}
                 className="group flex flex-col p-[18px] bg-white rounded-2xl border border-[#e6e3ee] shadow-[0_8px_24px_rgba(17,24,39,.05)] hover:-translate-y-1 hover:shadow-[0_24px_60px_rgba(35,27,66,.12)] transition-all duration-200"
               >
-                <div
-                  className={`h-32 rounded-xl mb-5 flex items-end p-4 ${
-                    [
-                      'bg-[linear-gradient(135deg,#6d28d9,#a855f7)]',
-                      'bg-[linear-gradient(135deg,#15803d,#84cc16)]',
-                      'bg-[linear-gradient(135deg,#111827,#4338ca)]',
-                    ][index % 3]
-                  }`}
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-white/90 bg-white/15 px-2.5 py-1 rounded-full">
-                    Guide {String(index + 1).padStart(2, '0')}
-                  </span>
-                </div>
+                <GuideBanner
+                  theme={guideThemeFor(`${guide.to} ${guide.title}`)}
+                  label={`Guide ${String(index + 1).padStart(2, '0')}`}
+                  className="h-36 mb-5"
+                />
                 <h3 className="text-lg font-bold text-[#17152b] mb-3 px-1">{guide.title}</h3>
                 <p className="mt-auto px-1 text-[#6047f5] font-semibold inline-flex items-center gap-2">
                   Read now
@@ -788,52 +838,98 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {testimonials.map((testimonial, index) => (
-              <article
-                key={index}
-                className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_2px_rgba(60,64,67,.15),0_1px_3px_1px_rgba(60,64,67,.08)] hover:shadow-[0_1px_3px_rgba(60,64,67,.2),0_4px_8px_3px_rgba(60,64,67,.1)] transition-shadow duration-200"
-              >
-                <div className="flex items-center gap-3">
-                  {testimonial.image ? (
-                    <ImageWithFallback
-                      src={testimonial.image}
-                      alt={testimonial.name}
-                      className="w-10 h-10 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center text-base font-medium text-white ${
-                        ['bg-[#1a73e8]', 'bg-[#e8710a]', 'bg-[#188038]', 'bg-[#a142f4]', 'bg-[#d93025]'][index % 5]
-                      }`}
-                    >
-                      {testimonial.name.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-medium text-gray-900 truncate">{testimonial.name}</div>
-                    <div className="text-xs text-gray-500 truncate">
-                      {testimonial.role} · {testimonial.company}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex gap-0.5 mt-4 mb-3" role="img" aria-label="Rated 5 out of 5">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-[#fbbc04] text-[#fbbc04]" />
-                  ))}
-                </div>
-                <p className="text-[15px] text-gray-700 leading-relaxed">
-                  {testimonial.content}
-                </p>
-              </article>
-            ))}
+        </div>
+        <ReviewsMarquee
+          fallback={testimonials.map((t) => ({
+            id: t.name,
+            name: t.name,
+            subtitle: `${t.role} · ${t.company}`,
+            rating: 5,
+            text: t.content,
+          }))}
+        />
+      </section>
+
+      {/* FAQ (same list as the FAQPage JSON-LD in seoConfig) */}
+      <section className="py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-3 gap-10 lg:gap-16 [&>*]:min-w-0">
+          {/* Left (1/3 on large screens): heading, intro and links. Stacks above the list on mobile. */}
+          <div className="text-center lg:text-left lg:sticky lg:top-24 lg:self-start">
+            <div className="inline-block px-4 py-2 bg-purple-50 rounded-full text-purple-700 font-semibold text-sm mb-6">
+              FAQ
+            </div>
+            <h2 className="text-4xl lg:text-5xl font-bold text-gray-900">Questions about auto apply</h2>
+            <p className="mt-5 text-lg text-gray-600 leading-relaxed">
+              Pricing, supported job sites, account safety and how screening questions are answered, in short.
+            </p>
+            <Link to="/faq" className="mt-6 inline-flex items-center gap-2 font-semibold text-[#6047f5] hover:underline">
+              More answers in the FAQ
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <div className="mt-8 rounded-2xl border border-gray-200 bg-[#f8f7fb] p-5 text-sm text-gray-600">
+              <p className="font-semibold text-gray-900">Still have a question?</p>
+              <p className="mt-1">
+                Email{' '}
+                <a href="mailto:help@autoapplycv.in" className="font-semibold text-[#6047f5] hover:underline">
+                  help@autoapplycv.in
+                </a>{' '}
+                or visit the{' '}
+                <Link to="/contact" className="font-semibold text-[#6047f5] hover:underline">
+                  contact page
+                </Link>
+                .
+              </p>
+            </div>
+          </div>
+          {/* Right (2/3): the list. Answers stay in the DOM via <details>. */}
+          <div className="lg:col-span-2">
+            <FaqList faqs={HOME_FAQS} />
           </div>
         </div>
       </section>
 
       {/* CTA Section */}
-      <section className="py-24 bg-gradient-to-br from-gray-50 to-purple-50">
-        <div className="max-w-4xl mx-auto px-6 lg:px-8 text-center">
+      <section className="relative overflow-hidden py-24 bg-gradient-to-br from-gray-50 to-purple-50">
+        <div className="absolute w-80 h-80 rounded-full bg-[#8068ff] opacity-[0.12] blur-[90px] -top-20 -left-20 pointer-events-none" />
+        <div className="absolute w-80 h-80 rounded-full bg-[#c8ff62] opacity-[0.18] blur-[90px] -bottom-24 -right-16 pointer-events-none" />
+        <div className="relative max-w-7xl mx-auto px-6 lg:px-8 grid xl:grid-cols-[minmax(0,1fr)_minmax(0,46rem)_minmax(0,1fr)] gap-10 items-center">
+          {/* Left side: product cards (wide screens only) */}
+          <div className="hidden xl:flex flex-col gap-5 pt-6" aria-hidden="true">
+            <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e6e3ee] shadow-[0_18px_40px_rgba(35,27,66,.10)] p-4 -rotate-2">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-8 h-8 rounded-lg bg-[#0a66c2] text-white text-xs font-bold flex items-center justify-center">in</span>
+                <div className="text-left">
+                  <div className="text-sm font-bold text-[#17152b]">LinkedIn Easy Apply</div>
+                  <div className="text-[11px] text-green-600 font-semibold">● Running</div>
+                </div>
+              </div>
+              <div className="flex items-end justify-between">
+                <span className="text-3xl font-extrabold text-[#6047f5]">47</span>
+                <span className="text-xs text-gray-500 mb-1">applied today</span>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
+                <div className="h-full w-[78%] rounded-full bg-[linear-gradient(90deg,#6047f5,#a855f7)]" />
+              </div>
+            </div>
+            <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e6e3ee] shadow-[0_18px_40px_rgba(35,27,66,.10)] p-4 ml-8 rotate-1 text-left">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#6047f5] mb-2">Answer bank</div>
+              {['Notice period: Immediate', 'Experience: 5+ years', 'Expected CTC: saved'].map((line) => (
+                <div key={line} className="flex items-center gap-2 mt-1.5 text-[13px] text-gray-700">
+                  <Check className="w-3.5 h-3.5 text-green-500 shrink-0" />
+                  {line}
+                </div>
+              ))}
+            </div>
+            <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e6e3ee] shadow-[0_18px_40px_rgba(35,27,66,.10)] p-4 -rotate-1 flex items-center gap-3">
+              <span className="w-9 h-9 rounded-xl bg-[#275df5] text-white flex items-center justify-center"><Target className="w-4.5 h-4.5" /></span>
+              <div className="text-left">
+                <div className="text-sm font-bold text-[#17152b]">Naukri + Indeed</div>
+                <div className="text-[11px] text-gray-500">Same extension, 3 job sites</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-center">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-purple-100 rounded-full text-purple-700 text-sm font-semibold mb-8">
             <Zap className="w-4 h-4" />
             Limited Time Offer
@@ -876,6 +972,40 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <Check className="w-5 h-5 text-green-500" />
               <span className="text-sm text-gray-600 font-medium">No Credit Card Required</span>
+            </div>
+          </div>
+          </div>
+
+          {/* Right side: outcome cards (wide screens only) */}
+          <div className="hidden xl:flex flex-col gap-5 pt-6" aria-hidden="true">
+            <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e6e3ee] shadow-[0_18px_40px_rgba(35,27,66,.10)] p-4 rotate-2 text-left">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="w-8 h-8 rounded-full bg-[#25d366] text-white flex items-center justify-center"><MessageSquare className="w-4 h-4" /></span>
+                <div>
+                  <div className="text-sm font-bold text-[#17152b]">Recruiter replied</div>
+                  <div className="text-[11px] text-gray-500">WhatsApp · 2m ago</div>
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#dcf8c6] px-3 py-2 text-[13px] text-gray-800">Hi! Your profile looks good. Are you free for a call tomorrow?</div>
+            </div>
+            <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e6e3ee] shadow-[0_18px_40px_rgba(35,27,66,.10)] p-4 mr-8 -rotate-1 text-left">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#eeeaff] text-[#6047f5] flex items-center justify-center"><Phone className="w-4 h-4" /></span>
+                <div>
+                  <div className="text-sm font-bold text-[#17152b]">Interview scheduled</div>
+                  <div className="text-[11px] text-gray-500">Tomorrow, 11:00 AM</div>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center gap-1.5 text-[12px] text-[#6047f5] font-semibold">
+                <Mic className="w-3.5 h-3.5" /> Interview Call AI ready
+              </div>
+            </div>
+            <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e6e3ee] shadow-[0_18px_40px_rgba(35,27,66,.10)] p-4 rotate-1 flex items-center gap-3">
+              <span className="w-9 h-9 rounded-xl bg-[#c8ff62] text-[#17142e] flex items-center justify-center"><TrendingUp className="w-4.5 h-4.5" /></span>
+              <div className="text-left">
+                <div className="text-sm font-bold text-[#17152b]">3x more callbacks</div>
+                <div className="text-[11px] text-gray-500">Track every application</div>
+              </div>
             </div>
           </div>
         </div>

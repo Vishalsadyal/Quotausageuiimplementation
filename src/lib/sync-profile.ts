@@ -239,6 +239,8 @@ export async function fetchLocationIds(names: Array<string | undefined>): Promis
 export async function syncProfileToExtension(
   user: SyncUser,
   screeningAnswers: Record<string, string>,
+  /** Extra extension settings, e.g. { authToken } from /team/campaign-signin (agency private window). */
+  extra: Record<string, unknown> = {},
 ): Promise<SyncResult> {
   if (typeof window === "undefined") return { ok: false, error: "Not in browser" };
 
@@ -325,7 +327,8 @@ export async function syncProfileToExtension(
   );
 
   const badWordsRaw = pickFirstNonEmpty(mergedAnswers, ["bad_words", "exclude_keywords"]);
-  const badWords = parsePreferenceListInput(badWordsRaw);
+  // Not cut at 25: users keep 100+ exclude keywords.
+  const badWords = String(badWordsRaw || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
   const blacklistedCompaniesRaw = pickFirstNonEmpty(mergedAnswers, ["blacklisted_companies", "company_blacklist"]);
   const blacklistedCompanies = parsePreferenceListInput(blacklistedCompaniesRaw);
   const oneWordRaw = pickFirstNonEmpty(mergedAnswers, ["one_word_keywords", "keywords"]);
@@ -383,6 +386,7 @@ export async function syncProfileToExtension(
     stateRegion,
     country,
     screeningAnswers: screeningAnswersForSync,
+    ...extra,
   };
 
   const ack = await new Promise<{ ok: boolean; error?: string; stored?: Record<string, unknown> }>((resolve) => {

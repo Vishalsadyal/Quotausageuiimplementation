@@ -259,11 +259,19 @@ const NAUKRI_CTC_RANGES: Array<[number, number]> = [[0, 3], [3, 6], [6, 10], [10
 const NAUKRI_WFH_TYPES: Record<string, string> = { onsite: "0", "on-site": "0", office: "0", remote: "2", hybrid: "3" };
 const NAUKRI_JOB_AGE: Record<string, string> = { "past 24 hours": "1", "past week": "7", "past month": "30" };
 
-/** A salary preference in lakhs: "6", "6 LPA" or rupees per year ("600000"). */
+/** A salary preference in lakhs: "6", "6 LPA", rupees per year ("600000") or per month ("15000").
+ *  Under ₹1 lakh is not a yearly CTC, so it is read as monthly (x12). Same rule as naukriLakhs in the extension. */
+/** Same rules as naukriLakhs in the extension (content_naukri.js): LPA text, ranges, monthly rupees, other currencies. */
 function salaryInLakhs(value: string) {
-  const amount = Number.parseFloat(String(value || "").replace(/[^0-9.]/g, ""));
+  const text = String(value || "").toLowerCase();
+  if (/\b(aed|usd|eur|gbp|sar|qar|kwd|omr|bhd|cad|aud|sgd|dollars?|dirhams?)\b|[$€£]/.test(text)) return null;
+  const match = text.replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+  const amount = match ? Number.parseFloat(match[0]) : NaN;
   if (!Number.isFinite(amount) || amount <= 0) return null;
-  return amount >= 1000 ? amount / 100000 : amount;
+  if (/\b(crores?|cr)\b/.test(text)) return amount * 100;
+  if (/\b(lpa|lakhs?|lacs?|l)\b/.test(text)) return amount;
+  if (amount < 1000) return amount;
+  return (amount < 100000 ? amount * 12 : amount) / 100000;
 }
 
 function naukriSearchUrl(
@@ -280,7 +288,9 @@ function naukriSearchUrl(
   if (Number.isFinite(years) && years >= 0) params.set("experience", String(years));
   for (const type of new Set(workModes.map((mode) => NAUKRI_WFH_TYPES[mode]).filter(Boolean))) params.append("wfhType", type);
   const low = salaryInLakhs(filters.salaryMin || "");
-  const high = salaryInLakhs(filters.salaryMax || "");
+  let high = salaryInLakhs(filters.salaryMax || "");
+  // An old "max" below the minimum would hide almost every job.
+  if (high !== null && low !== null && high <= low) high = null;
   if (low !== null || high !== null) {
     for (const [from, to] of NAUKRI_CTC_RANGES) {
       if ((low === null || to > low) && (high === null || from < high)) params.append("ctcFilter", `${from}to${to}`);
@@ -372,6 +382,8 @@ const PREFERENCE_FORM_FIELDS: Array<{ key: string; label: string; type: Screenin
   { key: "cp_pref_work_mode", label: "Remote / Onsite / Hybrid", type: "choice" },
   { key: "cp_pref_job_types", label: "Job Types", type: "multiselect" },
   { key: "cp_pref_desired_salary", label: "Desired Salary", type: "text" },
+  // The Salary filter also sets this: it is the minimum the Naukri search filters on (ctcFilter).
+  { key: "cp_pref_salary_min", label: "Salary Range Min", type: "number" },
   { key: "cp_pref_date_posted", label: "Date Posted", type: "choice" },
   { key: "cp_pref_distance", label: "Search Radius", type: "choice" },
   { key: "cp_pref_experience_levels", label: "Experience Level", type: "multiselect" },
@@ -1961,7 +1973,8 @@ export default function Jobs() {
       );
 
       const badWordsRaw = pickFirstNonEmpty(mergedAnswers, ["bad_words", "exclude_keywords"]);
-      const badWords = parsePreferenceListInput(badWordsRaw);
+      // Not cut at 25: users keep 100+ exclude keywords.
+      const badWords = String(badWordsRaw || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
       const blacklistedCompaniesRaw = pickFirstNonEmpty(mergedAnswers, ["blacklisted_companies", "company_blacklist"]);
       const blacklistedCompanies = parsePreferenceListInput(blacklistedCompaniesRaw);
       const oneWordRaw = pickFirstNonEmpty(mergedAnswers, ["one_word_keywords", "keywords"]);
@@ -1984,6 +1997,10 @@ export default function Jobs() {
       // Salary range for the Naukri search (ctcFilter); LinkedIn keeps using its own "salary" filter.
       if (prefIsSet("cp_pref_salary_min")) filterPayload.salaryMin = prefValue("cp_pref_salary_min");
       if (prefIsSet("cp_pref_salary_max")) filterPayload.salaryMax = prefValue("cp_pref_salary_max");
+      // The extension answers "expected salary" questions from this; without it they fell back to a made-up figure.
+      if (prefIsSet("cp_pref_desired_salary") || prefIsSet("cp_pref_salary_min")) {
+        filterPayload.desiredSalary = prefValue("cp_pref_desired_salary") || prefValue("cp_pref_salary_min");
+      }
       if (prefIsSet("cp_pref_sort_by")) {
         const sortBy = prefValue("cp_pref_sort_by");
         filterPayload.sortBy = sortBy === "No change" ? "" : sortBy;
@@ -2133,10 +2150,8 @@ export default function Jobs() {
 
   // Saves the Preferences filters on the account and pushes them to the extension.
   const savePreferences = async () => {
-    if (!extensionStatus.installed) {
-      setPrefsError("The extension is not detected. Please connect the extension first, then try again.");
-      return;
-    }
+    // No extension check here: the preferences are saved on the account either way (phones can't run the
+    // extension, and detection can miss). They are sent to the extension only when it is detected.
     if (badLocations.length) {
       setPrefsError("Change or remove the red locations first. Remote and hybrid belong in the Work mode filter.");
       return;
@@ -2185,11 +2200,13 @@ export default function Jobs() {
         setPendingClearSignal((n) => n + 1);
       }
       // Saved on the account either way; only say "sent" when the extension confirmed it.
-      const sentToExtension = await syncProfileToExtension(overrides);
+      const sentToExtension = extensionStatus.installed ? await syncProfileToExtension(overrides) : false;
       setPrefsSynced(sentToExtension);
       setPrefsSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
       const confirmation = lastSyncConfirmationRef.current;
-      if (!sentToExtension) {
+      if (!sentToExtension && !extensionStatus.installed) {
+        toast.success("Saved on your account", { id: toastId, description: "They will be sent to the extension once it is connected (refresh this page after installing it)." });
+      } else if (!sentToExtension) {
         toast.warning("Saved on your account", { id: toastId, description: "The extension did not confirm it got them. Check it is installed and reloaded, then save again." });
       } else if (confirmation && !confirmation.confirmed) {
         toast.warning("Saved, but the extension stored something different", { id: toastId, description: confirmation.mismatches.join(" · "), duration: 12000 });
@@ -4433,8 +4450,8 @@ export default function Jobs() {
               <div className="text-xs text-amber-900">
                 <div className="font-bold">The extension is not detected</div>
                 <div className="mt-0.5">
-                  Please connect the extension first, then try again. Install it and turn it on, then refresh this page. If you just reloaded the
-                  extension, refreshing this page is enough.
+                  You can still change and save your preferences: they are kept on your account and sent to the extension once it is connected.
+                  Install it and turn it on, then refresh this page. If you just reloaded the extension, refreshing this page is enough.
                 </div>
               </div>
               <button
@@ -4585,15 +4602,20 @@ export default function Jobs() {
               })()}
 
               {(() => {
-                const salary = prefDisplay("cp_pref_desired_salary");
+                // Onboarding saves the salary as "Salary Range Min" (the Naukri search filter); show and edit that
+                // same value here, or the pill looks empty and changing it never reaches the search.
+                const salary = prefDisplay("cp_pref_desired_salary") || prefDisplay("cp_pref_salary_min");
                 return (
                   <PrefPill id="salary" openId={openPrefFilter} setOpenId={setOpenPrefFilter} label={salary ? `Salary: ${salary}` : "Salary"} active={Boolean(salary)} wide>
                     <AnswerValueEditor
                       answerType="text"
-                      value={prefDisplay("cp_pref_desired_salary")}
-                      onChange={(value) => setPref("cp_pref_desired_salary", value)}
-                      placeholder="e.g. ₹12,00,000 / $80,000"
+                      value={salary}
+                      onChange={(value) =>
+                        setAnswerDrafts((prev) => ({ ...prev, cp_pref_desired_salary: value, cp_pref_salary_min: value }))
+                      }
+                      placeholder="Yearly, e.g. 600000 or 6 LPA"
                     />
+                    <p className="mt-1.5 text-[11px] text-gray-500">Your minimum yearly salary (CTC). An amount under ₹1,00,000 is read as monthly.</p>
                   </PrefPill>
                 );
               })()}
@@ -4649,7 +4671,7 @@ export default function Jobs() {
                 type="button"
                 data-guide="prefs-save"
                 onClick={() => void savePreferences()}
-                disabled={savingPrefs || badLocations.length > 0 || !extensionStatus.installed}
+                disabled={savingPrefs || badLocations.length > 0}
                 className="px-4 py-2 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold disabled:opacity-60 transition-colors"
               >
                 {savingPrefs ? (
@@ -5043,7 +5065,8 @@ function AnswerValueEditor({
   if (answerType === "multiselect") {
     return (
       <AnswerTagInput
-        values={parsePreferenceListInput(value)}
+        // Every saved item, not the first 25: editing a long list (e.g. 100+ exclude keywords) must not drop the rest.
+        values={String(value || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean)}
         onChange={(values) => onChange(stringifyPreferenceList(values))}
         placeholder={placeholder}
         presets={presets}

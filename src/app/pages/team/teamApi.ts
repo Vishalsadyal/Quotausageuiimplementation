@@ -12,6 +12,7 @@ export type TeamCandidateRow = {
   onboarded: boolean;
   /** When the extension last filled their Naukri profile (null = not yet). */
   naukriOptimizedAt?: string | null;
+  cvInDrive?: boolean; // CV file saved in the company Google Drive
   city: string;
   experienceYears: string;
   status: 'active' | 'paused';

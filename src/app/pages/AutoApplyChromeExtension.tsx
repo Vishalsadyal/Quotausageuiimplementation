@@ -1,8 +1,28 @@
 import MarketingInfoPage from "../components/marketing/MarketingInfoPage";
+import { CHROME_EXTENSION_FAQS, type FeatureFaq } from "../seo/featureFaqs";
+
+// Extra visible FAQs for this page only (the structured-data list is CHROME_EXTENSION_FAQS in seo/featureFaqs).
+const MORE_EXTENSION_FAQS: FeatureFaq[] = [
+  {
+    question: "How do I connect the extension to my account?",
+    answer: "Log in at autoapplycv.in and the extension syncs your profile, filters and saved answers automatically.",
+  },
+  {
+    question: "Does it work on Microsoft Edge?",
+    answer:
+      "The extension is built for Chrome today. A Microsoft Edge Add-ons listing has been submitted and is on the way.",
+  },
+  {
+    question: "Does it submit Upwork proposals for me?",
+    answer:
+      "No. On Pro Connect, the Upwork Proposal Copilot writes the cover letter and answers, but you review and submit every proposal yourself.",
+  },
+];
 
 export default function AutoApplyChromeExtension() {
   return (
     <MarketingInfoPage
+      showScreens
       eyebrow="Chrome Extension Copilot"
       title="Free Auto Apply Chrome Extension for LinkedIn, Naukri & Indeed"
       description="Apply to jobs in 1 click with the AutoApply CV Chrome extension. It opens a sidebar on LinkedIn, naukri.com, and Indeed, auto-fills screening questions from your answer bank, and logs applications directly to your dashboard."
@@ -188,22 +208,9 @@ export default function AutoApplyChromeExtension() {
             "Still stuck? Email help@autoapplycv.in with the job site and what you saw.",
           ],
         },
-        {
-          title: "Frequently Asked Questions About the Extension",
-          bullets: [
-            "Where can I download the Auto Apply Chrome extension? You can install it directly from the Chrome Web Store or download the CRX package from your dashboard.",
-            "Is the Chrome extension free to use? Yes. It includes 3 free auto-applies a day and full access to the screening answer bank. Each confirmed application on LinkedIn, Naukri, or Indeed uses 1 free daily apply or 1 Hire; Pro (₹99/month) is unlimited.",
-            "Does the extension read my personal passwords? No. It only accesses job posting and application form fields on supported job boards.",
-            "How do I connect the extension to my account? Simply log in to autoapplycv.in, and the extension syncs your profile and answers automatically.",
-            "Does it work on Microsoft Edge? The extension is built for Chrome today. A Microsoft Edge Add-ons listing has been submitted and is on the way.",
-            "Do I need to keep Chrome open while it applies? Yes. The extension works inside your browser on the real job site, so the browser and job site tab need to stay open during a run.",
-            "Can I stop it in the middle of a run? Yes. Pause or stop at any time from the panel. A job stopped before submission does not use a free apply or a Hire.",
-            "Does it submit Upwork proposals for me? No. On Pro Connect, the Upwork Proposal Copilot writes the cover letter and answers, but you review and submit every proposal yourself.",
-            "What happens with a screening question it has never seen? AI answers it from your resume and saved answers, and the answer is saved so you can check or change it in the dashboard. On Naukri, if it cannot answer, it asks you in the sidebar.",
-            "Can I use it for LinkedIn only? Yes. Run it on whichever job site you open. You can use only LinkedIn, only Naukri, only Indeed, or all three.",
-          ],
-        },
       ]}
+      faqTitle="Frequently Asked Questions About the Extension"
+      faqs={[...CHROME_EXTENSION_FAQS, ...MORE_EXTENSION_FAQS]}
       ctaTitle="Get the free Auto Apply Chrome extension"
       ctaDescription="Install in seconds, connect your answer bank, and let our copilot handle your LinkedIn, Naukri, and Indeed applications."
       primaryAction={{ label: "Install Chrome Extension", to: "/signup" }}

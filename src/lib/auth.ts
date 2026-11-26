@@ -41,6 +41,37 @@ function verifyAccessToken(token: string) {
   return jwt.verify(token, getJwtSecret()) as AccessTokenPayload & { exp: number; iat: number };
 }
 
+// Agency private windows (team login link ?to=site): the extension has ONE background for normal and private
+// windows, and its server calls carry the normal window's cookies (the agency owner). So the candidate's private
+// window hands the extension a bearer token for the candidate's own session; it is sent as
+// "Authorization: Bearer ..." and wins over the cookies. Bound to that session (revocable), 8 hours.
+const EXTENSION_TOKEN_TTL_SECONDS = 8 * 60 * 60;
+
+export function createExtensionAccessToken(user: AuthUser, sessionId: string) {
+  return jwt.sign({ id: user.id, email: user.email, role: user.role, sessionId, tokenType: "access" } satisfies AccessTokenPayload, getJwtSecret(), {
+    expiresIn: EXTENSION_TOKEN_TTL_SECONDS,
+  });
+}
+
+/** A valid "Authorization: Bearer" token on this request (its session still active), else null. */
+async function getAuthUserFromBearer() {
+  const header = (await headers()).get("authorization") || "";
+  const token = header.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!token) return null;
+  try {
+    const payload = verifyAccessToken(token);
+    if (payload.tokenType !== "access" || !payload.sessionId) return null;
+    const session = await prisma.session.findUnique({
+      where: { id: payload.sessionId },
+      select: { status: true, expiresAt: true, user: { select: { id: true, email: true, role: true } } },
+    });
+    if (!session || session.status !== "active" || session.expiresAt <= new Date() || session.user.id !== payload.id) return null;
+    return { sessionId: payload.sessionId, user: { id: session.user.id, email: session.user.email, role: session.user.role } as AuthUser };
+  } catch {
+    return null; // expired or invalid: the cookies decide
+  }
+}
+
 function createRefreshToken() {
   return randomBytes(48).toString("hex");
 }
@@ -237,6 +268,9 @@ export async function revokeByRefreshToken(rawRefreshToken: string) {
 }
 
 export async function getAuthUserFromRequest() {
+  const fromBearer = await getAuthUserFromBearer();
+  if (fromBearer) return fromBearer;
+
   const store = await cookies();
   const accessToken = store.get(ACCESS_COOKIE)?.value;
 

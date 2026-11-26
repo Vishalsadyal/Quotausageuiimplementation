@@ -5,6 +5,7 @@ import { ArrowLeft, Copy, ExternalLink, KeyRound, Loader2, MessageCircle, Pause,
 import { fmtDate, teamApi, useTeam } from './teamApi';
 import { JobSiteLogins } from './JobSiteLogins';
 import { NaukriProfileCard } from './NaukriProfileCard';
+import { CandidateCvFile } from './CandidateCvFile';
 import { CandidateLoginButton } from './teamExtension';
 import { Avatar, Pager } from './ui';
 import { AppLoader } from '../../components/AppLoader';
@@ -399,6 +400,7 @@ export default function TeamCandidate() {
       </div>
 
       <JobSiteLogins candidateId={c.id} candidateName={c.name} />
+      <CandidateCvFile candidateId={c.id} />
       <NaukriProfileCard candidateId={c.id} hasResume={c.hasResume} />
 
       <div className="space-y-3">

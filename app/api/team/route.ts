@@ -5,6 +5,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { candidateScope, candidateStats, istDayStart, requireTeamAccess, requireTeamOwner, teamIsActive, teamSeats } from "src/lib/team";
 import { isFreeTeam } from "src/lib/team-core";
 import { naukriOptimizedAt } from "src/lib/naukri-profile";
+import { cvInDriveUserIds } from "src/lib/google-drive";
 
 // Free agency plan: candidates keep their own free allowance of 3 applications a day (no Team Pro).
 const FREE_DAILY_APPLIES = 3;
@@ -32,7 +33,7 @@ export async function GET() {
     const from = new Date(today.getTime() - 6 * DAY);
     const userIds = candidates.map((c) => c.userId);
     // One round for the rest (each trip to the database counts when it is far away).
-    const [stats, recent, staffCount, staff, naukriDone] = await Promise.all([
+    const [stats, recent, staffCount, staff, naukriDone, inDrive] = await Promise.all([
       candidateStats(userIds),
       userIds.length
         ? prisma.application.findMany({ where: { userId: { in: userIds }, status: "submitted", submittedAt: { gte: from } }, select: { submittedAt: true } })
@@ -43,6 +44,8 @@ export async function GET() {
         : prisma.teamMember.findMany({ where: { teamId: team.id, status: "active" }, select: { id: true, name: true, email: true, role: true }, orderBy: { createdAt: "asc" } }),
       // When the extension last filled each candidate's Naukri profile.
       naukriOptimizedAt(userIds),
+      // CV file kept in the company Google Drive (src/lib/google-drive.ts).
+      cvInDriveUserIds(userIds),
     ]);
 
     const rows = candidates.map((c) => {
@@ -60,6 +63,7 @@ export async function GET() {
         hasResume: Boolean(c.user.resumeFileName),
         onboarded: c.user.onboardingCompleted,
         naukriOptimizedAt: naukriDone.get(c.userId)?.toISOString() ?? null,
+        cvInDrive: inDrive.has(c.userId),
         // Free team: 3 a day each, unless the candidate pays for their own plan.
         dailyCap: freeTeam && c.user.plan === "free" ? FREE_DAILY_APPLIES : c.dailyApplyCap ?? team.dailyApplyCap,
         assignedTo: c.assignedMember ? { id: c.assignedMember.id, name: c.assignedMember.name || c.assignedMember.email } : null,

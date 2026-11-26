@@ -100,9 +100,18 @@ export default function TeamCampaign() {
   const pct = target ? Math.round((applied / target) * 100) : 0;
   const running = tasks.filter((t) => t.status === 'running');
   const notReady = d.preflight?.filter((p) => !p.ready) || [];
+  // Manual mode opens the candidates from this Chrome, so it needs the extension here. Automatic mode runs in the
+  // worker Chrome profiles, so this browser's extension doesn't matter.
+  const extBlocked = c.runMode !== 'auto' && extProblem !== null;
 
   return (
     <div className="space-y-5">
+      {extBlocked && ['paused', 'cancelled', 'completed_with_errors'].includes(c.status) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">Resume / Restart needs the AutoApply CV extension in this Chrome (manual mode opens each candidate from here).</p>
+          <div className="mt-2"><ExtensionCheckRow /></div>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <Link to="/team/campaigns" className="mt-1 rounded-lg p-1.5 text-gray-500 hover:bg-gray-100" aria-label="Back to campaigns">
@@ -125,7 +134,7 @@ export default function TeamCampaign() {
             </button>
           )}
           {c.status === 'paused' && (
-            <button onClick={() => void act('resume')} disabled={busy !== '' || extProblem !== null} title={extProblem && extProblem !== 'checking' ? 'Fix the AutoApply CV extension first (not installed, old, or private windows off)' : ''} aria-busy={busy === 'resume'} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">
+            <button onClick={() => void act('resume')} disabled={busy !== '' || extBlocked} title={extBlocked && extProblem !== 'checking' ? 'Fix the AutoApply CV extension first (see the message below)' : ''} aria-busy={busy === 'resume'} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">
               {busy === 'resume' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} {busy === 'resume' ? 'Resuming…' : 'Resume'}
             </button>
           )}
@@ -137,8 +146,8 @@ export default function TeamCampaign() {
           {['cancelled', 'completed_with_errors'].includes(c.status) && c.startedAt && tasks.some((t) => ['stopped', 'failed'].includes(t.status) && t.submitted < t.target) && (
             <button
               onClick={() => void act('restart')}
-              disabled={busy !== '' || extProblem !== null}
-              title={extProblem && extProblem !== 'checking' ? 'Fix the AutoApply CV extension first' : 'Run the unfinished candidates again (applications already confirmed still count)'}
+              disabled={busy !== '' || extBlocked}
+              title={extBlocked && extProblem !== 'checking' ? 'Fix the AutoApply CV extension first (see the message below)' : 'Run the unfinished candidates again (applications already confirmed still count)'}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {busy === 'restart' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} {busy === 'restart' ? 'Restarting…' : 'Restart'}
@@ -191,7 +200,7 @@ export default function TeamCampaign() {
                 <Checkbox label="Confirm the launch" checked={confirm} onChange={setConfirm} />
                 <span aria-hidden="true">All checks passed. I confirm these candidates agreed and I want to start.</span>
               </div>
-              <button onClick={() => void act('launch')} disabled={!confirm || busy !== '' || extProblem !== null} title={extProblem && extProblem !== 'checking' ? 'Fix the extension first' : ''} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
+              <button onClick={() => void act('launch')} disabled={!confirm || busy !== '' || extBlocked} title={extBlocked && extProblem !== 'checking' ? 'Fix the extension first' : ''} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
                 {busy === 'launch' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />} Start campaign
               </button>
             </div>

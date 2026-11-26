@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Heart, Target, Users, TrendingUp, ArrowRight } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 
@@ -136,8 +136,11 @@ export default function About() {
                 control.
               </p>
               <p className="text-lg text-gray-600 leading-relaxed">
-                Our Chrome extension fills LinkedIn Easy Apply forms with answers you have saved and checked once, and
-                it also applies on Naukri (answering the recruiter chatbot) and to Indeed "Easily apply" jobs. It
+                Our <Link to="/auto-apply-chrome-extension" className="text-purple-700 font-semibold hover:underline">auto apply Chrome extension</Link> fills{' '}
+                <Link to="/auto-apply-linkedin" className="text-purple-700 font-semibold hover:underline">LinkedIn Easy Apply</Link> forms with answers you have saved and
+                checked once, and it also does <Link to="/naukri-auto-apply" className="text-purple-700 font-semibold hover:underline">Naukri auto apply</Link> (answering
+                the recruiter chatbot) and <Link to="/indeed-auto-apply" className="text-purple-700 font-semibold hover:underline">Indeed auto apply</Link> for "Easily
+                apply" jobs. It
                 skips jobs you have already applied to, and it pauses when a question needs a human answer. The dashboard
                 tailors your resume for applicant tracking systems and tracks every application from submission to
                 interview, so you can see what is actually working.
@@ -199,7 +202,8 @@ export default function About() {
         <div className="max-w-6xl mx-auto px-6 lg:px-8">
           <h2 className="text-4xl font-bold text-gray-900 mb-4">How it works</h2>
           <p className="text-lg text-gray-600 mb-10 max-w-3xl">
-            AutoApply CV has two parts: a Chrome extension and a web dashboard. They work together.
+            AutoApply CV has two parts: a Chrome extension and a web dashboard. They work together, as the{' '}
+            <Link to="/how-it-works" className="text-purple-700 font-semibold hover:underline">step-by-step setup guide</Link> shows.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             {[
@@ -259,10 +263,11 @@ export default function About() {
             ))}
           </div>
           <p className="mt-8 text-lg text-gray-600 leading-relaxed max-w-4xl">
-            Beyond applying, the dashboard includes an AI resume builder and ATS optimisation that pulls keywords from job
-            descriptions, an AI Assistant that knows your account, and recruiter outreach tools that send WhatsApp
-            messages and emails from your own WhatsApp Web and Gmail. Pro Connect adds HR Contacts, Interview Call AI and
-            the Upwork Proposal Copilot.
+            Beyond applying, the dashboard includes an <Link to="/features" className="text-purple-700 font-semibold hover:underline">AI resume builder and ATS
+            optimisation</Link> that pulls keywords from job descriptions, an AI Assistant that knows your account, and
+            recruiter outreach tools that send WhatsApp messages and emails from your own WhatsApp Web and Gmail. Pro
+            Connect adds <Link to="/hr-whatsapp-contacts" className="text-purple-700 font-semibold hover:underline">HR WhatsApp contacts</Link>,{' '}
+            <Link to="/interview-call-ai" className="text-purple-700 font-semibold hover:underline">Interview Call AI</Link> and the Upwork Proposal Copilot.
           </p>
         </div>
       </section>
@@ -292,7 +297,7 @@ export default function About() {
                   'Only a successful submission counts, as 1 free daily apply or 1 Hire.',
                   'Skipped jobs cost nothing: external apply only, already applied, or a validation error.',
                   'A run you stop before it submits costs nothing.',
-                  'Plans are bought for 30 days at a time. There is no yearly plan to commit to.',
+                  'Plans are paid monthly, or yearly at the price of 10 months. Cancel anytime and keep access until the paid period ends.',
                   'Prices are shown in rupees on the pricing page before you pay.',
                 ],
               },
@@ -366,11 +371,14 @@ export default function About() {
             ))}
           </div>
           <p className="mt-8 text-lg text-gray-600 leading-relaxed max-w-4xl">
-            Placement agencies and career coaches can use team plans to manage many candidates from one dashboard. Write to{' '}
+            See <Link to="/pricing" className="text-purple-700 font-semibold hover:underline">full pricing</Link>, including yearly plans. Placement agencies and career
+            coaches can use <Link to="/recruitment-agency" className="text-purple-700 font-semibold hover:underline">team plans for recruitment agencies</Link> to manage many
+            candidates from one dashboard. Write to{' '}
             <a href="mailto:partners@autoapplycv.in" className="text-purple-700 font-semibold hover:underline">
               partners@autoapplycv.in
             </a>{' '}
-            to talk about a team plan. For anything else, reach us at{' '}
+            to talk about a team plan. For setup problems, the <Link to="/help-center" className="text-purple-700 font-semibold hover:underline">help center</Link> has
+            step-by-step fixes. For anything else, reach us at{' '}
             <a href="mailto:help@autoapplycv.in" className="text-purple-700 font-semibold hover:underline">
               help@autoapplycv.in
             </a>

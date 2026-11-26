@@ -37,7 +37,14 @@
   function loginUrl() {
     const p = location.pathname.toLowerCase();
     // Naukri: the login page, or the login drawer the header "Login" opens on any page (.login-layer form).
-    if (SITE === "naukri") return p.includes("/nlogin") || p.includes("/login") || Boolean(document.querySelector('.login-layer input[type="password"], .naukri-drawer input[type="password"]'));
+    // Only an OPEN drawer counts: Naukri keeps the drawer's form in the page (hidden) after the login too.
+    if (SITE === "naukri") {
+      if (p.includes("/nlogin") || p.includes("/login")) return true;
+      return [...document.querySelectorAll('.login-layer input[type="password"], .naukri-drawer input[type="password"]')].some((el) => {
+        const r = el.getBoundingClientRect();
+        return el.offsetParent !== null && r.width > 0 && r.height > 0;
+      });
+    }
     if (SITE === "linkedin") return /^\/(login|uas\/login|checkpoint\/lg\/login|signup\/cold-join)/.test(p) || p === "/" && !document.querySelector("#global-nav");
     return host.startsWith("secure.") && (p.startsWith("/auth") || p.includes("/account/login"));
   }

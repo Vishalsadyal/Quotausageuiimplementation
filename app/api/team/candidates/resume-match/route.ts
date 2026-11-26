@@ -4,6 +4,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
 import { candidateScope, readResumeFile, requireTeamAccess, TeamInputError } from "src/lib/team";
 import { applyCandidateResume, assertResumeFile, contactsInText } from "src/lib/team-resume";
+import { saveCandidateCvToDrive } from "src/lib/google-drive";
 import { matchCvByName, suggestPeople } from "src/lib/cv-name-match";
 
 export const dynamic = "force-dynamic";
@@ -77,7 +78,16 @@ export async function POST(req: NextRequest) {
       teamId: result.team.id,
       finishOnboarding: form.get("finishOnboarding") !== "false",
     });
-    return ok("CV saved", { matched: true, matchedBy, file: fileName, candidateId: match.id, name: match.user.name, replaced: Boolean(match.user.resumeFileName), ...r });
+    // Bulk upload: the matched candidate's file goes to the company Google Drive (replacing their earlier CV there).
+    const drive = await saveCandidateCvToDrive({
+      userId: match.userId,
+      candidateName: match.user.name || "",
+      teamId: result.team.id,
+      teamName: result.team.name,
+      file,
+      actorUserId: result.auth.user.id,
+    });
+    return ok("CV saved", { matched: true, matchedBy, file: fileName, candidateId: match.id, name: match.user.name, replaced: Boolean(match.user.resumeFileName), ...r, drive });
   } catch (error) {
     if (error instanceof TeamInputError) return fail(error.message, error.status, error.code);
     return handleApiError(error, "Failed to save the CV");

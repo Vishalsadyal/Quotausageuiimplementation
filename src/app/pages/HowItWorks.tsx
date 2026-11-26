@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router';
 import { Download, Target, Rocket, Check, ArrowRight, Play, Shield, Clock, MessageSquare } from 'lucide-react';
 import { MediaSlot } from '../components/marketing/MediaSlot';
+import { HOW_IT_WORKS_FAQS, type FeatureFaq } from '../seo/featureFaqs';
 
 export default function HowItWorks() {
   const navigate = useNavigate();
@@ -199,48 +200,26 @@ export default function HowItWorks() {
     },
   ];
 
-  const faqs = [
+  // HOW_IT_WORKS_FAQS also feeds the FAQPage JSON-LD (seoConfig); these extras are visible only.
+  const moreFaqs: FeatureFaq[] = [
     {
-      q: 'Do I need technical knowledge to use AutoApply CV?',
-      a: 'No. You fill in your profile and filters in the dashboard, install the Chrome extension, and start runs from the job site.',
+      question: 'Do I need technical knowledge to use AutoApply CV?',
+      answer: 'No. You fill in your profile and filters in the dashboard, install the Chrome extension, and start runs from the job site.',
     },
     {
-      q: 'Does AutoApply CV ask for my LinkedIn, Naukri or Indeed password?',
-      a: 'No. For individual users it never stores or asks for job-site passwords. The extension works in your own browser where you are already signed in.',
+      question: 'Will auto apply get me a job?',
+      answer: 'It takes care of repetitive form filling so you have more time for recruiter outreach and interview preparation. It cannot promise interviews or a job. Your resume and the roles you target still matter most.',
     },
     {
-      q: 'Which jobs does it apply to?',
-      a: 'Only jobs that match your dashboard filters: LinkedIn Easy Apply jobs, Naukri jobs with Naukri\'s own Apply button, and Indeed "Easily apply" jobs. Jobs that need an external apply link can be skipped.',
+      question: 'Can I use it on Microsoft Edge?',
+      answer: 'The extension is available for Chrome now. The Microsoft Edge Add-ons listing is pending.',
     },
     {
-      q: 'How does it answer screening questions?',
-      a: 'From the answer bank you save once in the dashboard. When a new question comes up, AI answers it from your resume and saved answers, and you can edit any answer later.',
-    },
-    {
-      q: 'Can I stop a run halfway?',
-      a: 'Yes. You can pause or stop at any time and review the answers being used.',
-    },
-    {
-      q: 'Do skipped or failed applications cost anything?',
-      a: 'No. Only a successful submission counts as 1 free daily apply or 1 Hire. Skipped jobs and runs stopped before submitting cost nothing.',
-    },
-    {
-      q: 'Is it safe for my job site accounts?',
-      a: 'It runs in your own browser at a human pace, with pauses, and only on jobs that match your filters. Job sites have their own rules, so keep your daily volumes reasonable. No tool can promise that an account will never be restricted.',
-    },
-    {
-      q: 'Will auto apply get me a job?',
-      a: 'It takes care of repetitive form filling so you have more time for recruiter outreach and interview preparation. It cannot promise interviews or a job. Your resume and the roles you target still matter most.',
-    },
-    {
-      q: 'Can I use it on Microsoft Edge?',
-      a: 'The extension is available for Chrome now. The Microsoft Edge Add-ons listing is pending.',
-    },
-    {
-      q: 'Are plans monthly or yearly?',
-      a: 'Plans are bought for 30 days at a time. There is no yearly plan yet. For billing questions write to billing@autoapplycv.in.',
+      question: 'Are plans monthly or yearly?',
+      answer: 'Both. Monthly plans run for 30 days at a time, and yearly plans are paid once for 12 months at the price of 10 months. For billing questions write to billing@autoapplycv.in.',
     },
   ];
+  const faqs = [...HOW_IT_WORKS_FAQS, ...moreFaqs];
 
   return (
     <div className="bg-white">
@@ -472,7 +451,7 @@ export default function HowItWorks() {
         <div className="max-w-6xl mx-auto px-6 lg:px-8">
           <h2 className="text-4xl font-bold text-gray-900 mb-4 text-center">Upgrade options</h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto mb-10 text-center">
-            Start free and upgrade only if you need more. Plans run for 30 days at a time. Agencies can manage many candidates on Team plans.
+            Start free and upgrade only if you need more. Monthly plans run for 30 days at a time, and yearly plans cost the same as 10 months (2 months free). Agencies can manage many candidates on Team plans.
           </p>
           <div className="grid md:grid-cols-3 gap-6">
             {plans.map((plan) => (
@@ -510,9 +489,9 @@ export default function HowItWorks() {
           <h2 className="text-4xl font-bold text-gray-900 mb-10 text-center">How it works: FAQ</h2>
           <div className="space-y-4">
             {faqs.map((item) => (
-              <div key={item.q} className="rounded-2xl bg-white border border-gray-200 p-6 shadow-sm">
-                <h3 className="font-bold text-gray-900 mb-2">{item.q}</h3>
-                <p className="text-gray-600 leading-relaxed">{item.a}</p>
+              <div key={item.question} className="rounded-2xl bg-white border border-gray-200 p-6 shadow-sm">
+                <h3 className="font-bold text-gray-900 mb-2">{item.question}</h3>
+                <p className="text-gray-600 leading-relaxed">{item.answer}</p>
               </div>
             ))}
           </div>

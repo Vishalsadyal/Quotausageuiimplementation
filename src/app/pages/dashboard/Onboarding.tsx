@@ -2352,7 +2352,9 @@ export default function Onboarding() {
       requireVisa: profile.visaSponsorship || "No",
       usCitizenship: profile.workAuthorizationUS || "",
       yearsOfExperienceAnswer: preferences.yearsOfExperience || profile.yearsOfExperience,
-      desiredSalary: preferences.salaryMax || "",
+      // The onboarding flow only asks for the minimum yearly salary (salaryMin); without this fallback the
+      // extension had no expected salary and answered salary questions with a made-up default.
+      desiredSalary: preferences.salaryMax || preferences.salaryMin || "",
       noticePeriodDays: "",
       confidenceLevel: preferences.confidenceLevel,
       linkedinUrl: profile.linkedinUrl,

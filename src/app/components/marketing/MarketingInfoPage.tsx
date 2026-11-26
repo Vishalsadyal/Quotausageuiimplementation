@@ -1,5 +1,8 @@
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
+import { ExtensionScreens } from "./ExtensionScreens";
+import { FaqList } from "./FaqList";
+import type { FeatureFaq } from "../../seo/featureFaqs";
 
 type MarketingMetric = {
   label: string;
@@ -39,6 +42,11 @@ type MarketingInfoPageProps = {
   ctaDescription?: string;
   primaryAction?: MarketingAction;
   secondaryAction?: MarketingAction;
+  /** Show the real extension screenshots (Live copilot, Answer bank, Safety) under the hero. */
+  showScreens?: boolean;
+  /** Optional Q&A section above the CTA. Add faqPageJsonLd(...) for the same list in seoConfig. */
+  faqs?: FeatureFaq[];
+  faqTitle?: string;
 };
 
 export default function MarketingInfoPage({
@@ -51,6 +59,9 @@ export default function MarketingInfoPage({
   ctaDescription,
   primaryAction,
   secondaryAction,
+  showScreens = false,
+  faqs = [],
+  faqTitle = "Frequently Asked Questions",
 }: MarketingInfoPageProps) {
   return (
     <div className="bg-white">
@@ -80,6 +91,15 @@ export default function MarketingInfoPage({
           ) : null}
         </div>
       </section>
+
+      {showScreens ? (
+        <section className="pt-16 pb-4">
+          <div className="max-w-6xl mx-auto px-6 lg:px-8">
+            <h2 className="text-3xl font-bold text-gray-900 mb-8">See the extension at work</h2>
+            <ExtensionScreens />
+          </div>
+        </section>
+      ) : null}
 
       <section className="py-20">
         <div className="max-w-6xl mx-auto px-6 lg:px-8 space-y-16">
@@ -131,6 +151,15 @@ export default function MarketingInfoPage({
           ))}
         </div>
       </section>
+
+      {faqs.length > 0 ? (
+        <section className="pb-20">
+          <div className="max-w-4xl mx-auto px-6 lg:px-8">
+            <h2 className="text-3xl font-bold text-gray-900 mb-8">{faqTitle}</h2>
+            <FaqList faqs={faqs} />
+          </div>
+        </section>
+      ) : null}
 
       {ctaTitle || ctaDescription || primaryAction || secondaryAction ? (
         <section className="pb-20">

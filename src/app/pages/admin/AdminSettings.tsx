@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { KeyRound, Loader2, Plus, RefreshCw, Share2, ShieldCheck, Trash2 } from "lucide-react";
+import { InstagramReelsSettings } from "./InstagramReelsSettings";
 
 type MeUser = {
   id: string;
@@ -917,6 +918,8 @@ export default function AdminSettings() {
           </div>
         </div>
       </div>
+
+      <InstagramReelsSettings />
 
       <div className="bg-white rounded-2xl border-2 border-gray-200 p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">

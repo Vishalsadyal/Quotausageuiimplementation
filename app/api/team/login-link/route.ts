@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "src/lib/prisma";
-import { createSessionAndTokens } from "src/lib/auth";
+import { createExtensionAccessToken, createSessionAndTokens } from "src/lib/auth";
 import { writeAuditLog } from "src/lib/audit";
 import { checkTeamLoginToken } from "src/lib/team-login-link";
 
@@ -39,15 +39,15 @@ export async function GET(req: NextRequest) {
   const user = await prisma.user.findUnique({ where: { id: payload.u }, select: { id: true, email: true, role: true, name: true } });
   if (!user || user.role !== "user") return page(REASON_TEXT.not_allowed, 410);
 
-  const { accessToken, refreshToken } = await createSessionAndTokens({ id: user.id, email: user.email, role: user.role });
-  // ?to=site (extension opening a job site next): a tiny "Signed in" page instead of the whole dashboard, so the
-  // private window is ready at once; the extension then sends this same tab to Naukri / LinkedIn / Indeed.
+  const authUser = { id: user.id, email: user.email, role: user.role };
+  const { accessToken, refreshToken, sessionId } = await createSessionAndTokens(authUser);
+  // ?to=site (extension opening a job site next): /team/campaign-signin sends the candidate's settings and a bearer
+  // token for this session to the extension (its background otherwise acts as the normal window's account, the
+  // agency owner), sets the title "Signed in", and the extension sends this same tab to Naukri / LinkedIn / Indeed.
+  // The token rides in the #fragment, which is never sent to a server or logged.
   const toSite = req.nextUrl.searchParams.get("to") === "site";
   const response = toSite
-    ? new NextResponse(
-        `<!doctype html><html><head><meta charset="utf-8"><title>Signed in</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#F4F6F2;color:#16201C"><p>Signed in as <b>${String(user.name || "").replace(/[<>&"]/g, "")}</b>. Opening the job site…</p></body></html>`,
-        { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
-      )
+    ? NextResponse.redirect(`${req.nextUrl.origin}/team/campaign-signin#t=${encodeURIComponent(createExtensionAccessToken(authUser, sessionId))}`)
     : NextResponse.redirect(`${req.nextUrl.origin}/dashboard`);
   const isProd = process.env.NODE_ENV === "production";
   response.cookies.set("cp_access_token", accessToken, { httpOnly: true, sameSite: "lax", secure: isProd, path: "/", maxAge: Number(process.env.ACCESS_TOKEN_TTL_SECONDS || 15 * 60) });

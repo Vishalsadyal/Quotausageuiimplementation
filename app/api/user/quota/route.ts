@@ -29,7 +29,9 @@ export async function GET() {
       quotaUsed,
       quotaUsedRaw,
       quotaTotal,
-      quotaResetTime: summary.user.dailyHireResetTime.toISOString(),
+      // new Date(): on a Redis cache hit the summary comes back from JSON, so this is a string, not a Date
+      // (calling .toISOString() on it threw, and the route answered 500 for 30 s after every fresh read).
+      quotaResetTime: new Date(summary.user.dailyHireResetTime).toISOString(),
       plan: summary.user.plan,
       hireBalance: summary.user.hireBalance,
       freeRemaining: summary.freeRemaining,
