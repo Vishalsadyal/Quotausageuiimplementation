@@ -18,8 +18,8 @@ export function hasCompletedRequiredOnboarding(user: OnboardingUser | null | und
 
 // Accounts created from this moment on must buy a plan to finish onboarding (no "Continue with Free").
 // Older accounts, and anyone already on a paid plan (agency, referral reward), keep the free option.
-// Turned off on 2026-11-04: everyone can "Continue with Free" again. Set to true to bring the paywall back.
-export const ONBOARDING_PAYWALL_ENABLED = false;
+// Turned off on 2026-11-04, turned back on 2026-11-27: new accounts must pay again. Set to false to allow "Continue with Free".
+export const ONBOARDING_PAYWALL_ENABLED = true;
 export const ONBOARDING_PAYWALL_FROM = "2026-11-03T00:00:00+05:30";
 
 export function mustPayToFinishOnboarding(user: { plan?: string | null; createdAt?: string | null } | null | undefined) {
