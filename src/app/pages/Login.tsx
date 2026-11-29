@@ -3,6 +3,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router';
 import { motion } from 'motion/react';
 import { Mail, Lock, Eye, EyeOff, Sparkles, Shield, Zap, KeyRound, RefreshCcw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { MaintenanceCard, useMaintenance } from '../components/MaintenanceBanner';
 import { trackAuthSucceeded, trackFormFailed, trackFormSucceeded, trackGoogleSignInFailed } from 'src/lib/posthog-client';
 
 export default function Login() {
@@ -52,6 +53,7 @@ export default function Login() {
   };
   const [searchParams] = useSearchParams();
   const { login, refreshUser } = useAuth();
+  const maintenance = useMaintenance();
 
   // Sent here by the home-page resume upload when the resume's email already has an account.
   const existingAccount = searchParams.get('existing') === '1';
@@ -211,6 +213,10 @@ export default function Login() {
             transition={{ duration: 0.6 }}
           >
             <div className="glass rounded-3xl shadow-premium-lg p-6 lg:p-7 border-2 border-white">
+              {maintenance.active ? (
+                <MaintenanceCard />
+              ) : (
+              <>
               <div className="text-center mb-4">
                 <h2 className="text-2xl font-bold text-gray-900">Sign In</h2>
                 <p className="mt-1 text-sm text-gray-500">Welcome back. Continue your job search where you left off.</p>
@@ -405,6 +411,8 @@ export default function Login() {
                   Sign up for free
                 </Link>
               </p>
+              </>
+              )}
 
 
               <div className="text-center mt-2">

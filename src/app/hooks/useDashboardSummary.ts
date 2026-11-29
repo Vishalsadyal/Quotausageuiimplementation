@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ExtensionProvider } from "src/lib/extension-providers";
+import { isUserActive, onUserReturn } from "src/lib/user-activity";
 
 export type DashboardRecentItem = {
   id: string;
@@ -154,10 +155,13 @@ export function useDashboardSummary() {
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible" && Date.now() - lastLoadAt >= 30000) load();
     };
-    // Every 2 minutes, only while the tab is visible.
+    // Every 2 minutes, only while someone is using the tab (not a tab left open overnight).
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === "visible") load();
+      if (isUserActive()) load();
     }, 120000);
+    const offReturn = onUserReturn(() => {
+      if (Date.now() - lastLoadAt >= 30000) load();
+    });
 
     window.addEventListener("cp:extensionImported", onImported);
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -165,6 +169,7 @@ export function useDashboardSummary() {
     return () => {
       mountedRef.current = false;
       window.clearInterval(intervalId);
+      offReturn();
       window.removeEventListener("cp:extensionImported", onImported);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };

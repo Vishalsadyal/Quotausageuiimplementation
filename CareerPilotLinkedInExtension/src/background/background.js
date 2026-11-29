@@ -4653,6 +4653,11 @@ const CW_KEY = "cpCampaignWorker";
 const cwSite = (p) => ({ naukri: "Naukri", linkedin: "LinkedIn", indeed: "Indeed" })[p] || p;
 const CW_ALARM = "cpCampaignWorkerTick";
 const CW_STUCK_MS = 25 * 60 * 1000;
+/** Minutes between "any task?" checks after this many empty answers in a row. */
+function cwIdlePeriod(idleStreak) {
+  const n = Number(idleStreak || 0);
+  return n <= 2 ? 5.0 : n <= 5 ? 15.0 : 30.0;
+}
 let cwBusy = false;
 
 async function cwGet() {
@@ -4791,7 +4796,8 @@ async function cwTakeNext(s) {
     await cwSet({ status: needsLogin ? "needs_login" : "error" });
     if (needsLogin) {
       try {
-        chrome.alarms.create(CW_ALARM, { periodInMinutes: 5.0 });
+        // 30 min: asking every 5 min kept the database awake all night (Neon sleeps after 5 idle minutes).
+        chrome.alarms.create(CW_ALARM, { periodInMinutes: 30.0 });
       } catch {
         // ignore
       }
@@ -4810,14 +4816,19 @@ async function cwTakeNext(s) {
       host = "";
     }
     await cwLog(`${r.data?.reason || "Nothing to do right now."}${host ? ` (asked ${host})` : ""}`);
-    // Back off alarm to 5 minutes while idle to avoid burning serverless CPU
+    // Idle: back off 5 -> 15 -> 30 minutes. A worker left on with nothing to do asked every 5 minutes, day and
+    // night, so the database never slept. A campaign started on the dashboard is still picked up at once (the open
+    // campaign page asks every 20 s, see the "status" action below).
+    const idleStreak = Number(s.idleStreak || 0) + 1;
+    await cwSet({ idleStreak });
     try {
-      chrome.alarms.create(CW_ALARM, { periodInMinutes: 5.0 });
+      chrome.alarms.create(CW_ALARM, { periodInMinutes: cwIdlePeriod(idleStreak) });
     } catch {
       // ignore
     }
     return;
   }
+  if (s.idleStreak) await cwSet({ idleStreak: 0 });
   // Reset alarm to active cadence (1.0 minute) while running a task
   try {
     chrome.alarms.create(CW_ALARM, { periodInMinutes: 1.0 });
@@ -4898,7 +4909,7 @@ async function cwTick() {
 async function cwSetEnabled(enabled) {
   const s = await cwGet();
   if (enabled) {
-    await cwSet({ enabled: true, status: "starting", doneCount: 0 });
+    await cwSet({ enabled: true, status: "starting", doneCount: 0, idleStreak: 0 });
     chrome.alarms.create(CW_ALARM, { periodInMinutes: 1.0 });
     await cwLog("Campaign mode on. Looking for a task…");
     void cwTick();
@@ -4920,7 +4931,7 @@ async function cwEnsureAlarm() {
   if (!s.enabled) return false;
   const existing = await chrome.alarms.get(CW_ALARM).catch(() => null);
   if (!existing) {
-    const period = s.current ? 1.0 : (s.status === "idle" || s.status === "needs_login" ? 5.0 : 1.0);
+    const period = s.current ? 1.0 : s.status === "needs_login" ? 30.0 : s.status === "idle" ? cwIdlePeriod(s.idleStreak) : 1.0;
     chrome.alarms.create(CW_ALARM, { periodInMinutes: period });
     // The old private window (if any) did not survive a reload: let the dashboard retry that task.
     if (s.current && !(await cwWindowAlive(s.current.windowId))) await cwFinish(s, "window_closed", "The extension was reloaded; starting again.");

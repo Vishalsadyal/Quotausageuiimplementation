@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { isUserActive } from 'src/lib/user-activity';
 import { toast } from 'sonner';
 import { ArrowLeft, Bot, CheckCircle2, Download, Loader2, Pause, Play, Printer, RotateCcw, Rocket, Square, XCircle, MinusCircle } from 'lucide-react';
 import { teamApi } from './teamApi';
@@ -53,8 +54,9 @@ export default function TeamCampaign() {
   }, [load]);
   useEffect(() => {
     const intervalMs = live ? 15000 : 45000;
+    // Only while someone is using the page: an agency PC left on overnight kept the database awake.
     const poll = () => {
-      if (document.visibilityState === 'visible') {
+      if (isUserActive()) {
         void load();
       }
     };

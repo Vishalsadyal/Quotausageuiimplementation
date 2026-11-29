@@ -1,4 +1,5 @@
 import { useExtensionStore } from "../../hooks/useExtensionStore";
+import { isUserActive } from "src/lib/user-activity";
 import { ExtensionBrowserNote } from "../../components/ExtensionBrowserNote";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
@@ -2369,7 +2370,8 @@ export default function Jobs() {
     const JOBS_REFRESH_MS = 120000;
     const pollIntervalId = setInterval(() => {
       if (document.visibilityState === "visible") {
-        if (Date.now() - lastJobsLoadAt >= JOBS_REFRESH_MS) {
+        // Server call: skipped when nobody has used the tab for 15 min (a tab left open overnight).
+        if (Date.now() - lastJobsLoadAt >= JOBS_REFRESH_MS && isUserActive()) {
           lastJobsLoadAt = Date.now();
           void loadJobs(true);
         }

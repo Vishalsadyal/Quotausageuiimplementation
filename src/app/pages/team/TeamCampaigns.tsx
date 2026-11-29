@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { isUserActive } from 'src/lib/user-activity';
 import { Plus, Rocket } from 'lucide-react';
 import { fmtDate, teamApi } from './teamApi';
 import { AppLoader } from '../../components/AppLoader';
@@ -50,8 +51,9 @@ export default function TeamCampaigns() {
   }, [load]);
   useEffect(() => {
     const POLL_INTERVAL_MS = 45000;
+    // Only while someone is using the page: an agency PC left on overnight kept the database awake.
     const poll = () => {
-      if (document.visibilityState === 'visible') {
+      if (isUserActive()) {
         void load();
       }
     };

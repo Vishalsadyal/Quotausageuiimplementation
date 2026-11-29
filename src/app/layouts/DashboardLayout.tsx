@@ -45,6 +45,7 @@ import { PageTitleSlotContext } from '../components/PageTitle';
 import { toast } from 'sonner';
 import { GuideLauncher, GuideProvider } from '../components/guide/LiveGuide';
 import { AppLoader } from '../components/AppLoader';
+import MaintenanceBanner from '../components/MaintenanceBanner';
 import { useBrandedTab } from '../hooks/useBrandedTab';
 import { resolveSeo } from '../seo/seoConfig';
 
@@ -729,6 +730,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
 
         {/* Main Content Viewport */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+          <MaintenanceBanner className="mb-4" />
           <Suspense fallback={<AppLoader />}>
             <PageTitleSlotContext.Provider value={pageTitleSlot}>
               <Outlet />
