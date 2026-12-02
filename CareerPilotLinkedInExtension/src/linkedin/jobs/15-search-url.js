@@ -258,6 +258,7 @@ function searchRadiusToLinkedInParam(value) {
 function datePostedToLinkedInParam(value) {
   const v = normalizeLabel(value);
   if (v === "past 24 hours") return "r86400";
+  if (v === "past 3 days") return "r259200";
   if (v === "past week") return "r604800";
   if (v === "past month") return "r2592000";
   return "";
@@ -280,14 +281,15 @@ function onSiteToLinkedInParam(value) {
 
 function getBroaderDatePostedValue(currentValue) {
   const normalizedCurrent = normalizeLabel(currentValue);
-  if (normalizedCurrent === "past 24 hours") return "Past week";
+  if (normalizedCurrent === "past 24 hours") return "Past 3 days";
+  if (normalizedCurrent === "past 3 days") return "Past week";
   if (normalizedCurrent === "past week") return "Past month";
   if (normalizedCurrent === "past month") return "Any time";
   return "";
 }
 
 function getNextDatePostedValue(currentValue, stopAt24Hours = true) {
-  const options = ["Any time", "Past month", "Past week", "Past 24 hours"];
+  const options = ["Any time", "Past month", "Past week", "Past 3 days", "Past 24 hours"];
   const normalizedCurrent = normalizeLabel(currentValue);
   const currentIndex = Math.max(
     0,

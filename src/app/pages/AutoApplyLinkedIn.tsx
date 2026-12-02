@@ -254,7 +254,7 @@ export default function AutoApplyLinkedIn() {
               kicker: "Pro Connect",
               title: "HR Contacts",
               description:
-                "20 new recruiter contacts a day matched to your target roles, taken from public LinkedIn hiring posts and emailed to you every morning.",
+                "The full list of recruiter contacts matching your target roles, taken from public LinkedIn hiring posts, with new ones emailed to you every morning.",
             },
           ],
         },

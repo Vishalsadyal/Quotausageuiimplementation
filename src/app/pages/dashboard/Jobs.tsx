@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { upworkBetaEnabled, upworkSearchUrl, UPWORK_EXTENSION_VERSION, UPWORK_JOBS_PER_PAGE, UPWORK_KEYWORDS_MAX_CHARS, UPWORK_REQUIRES_PRO_CONNECT } from "src/lib/upwork";
 import { useParams, Link, Navigate } from "react-router";
+import { resolveSitePreferences } from "src/lib/site-preferences";
 import { JOBS_SECTIONS, jobsSectionFromSlug, jobsSectionPath, SHOW_INDEED_SWITCH } from "./jobsSections";
 import OutreachMessages from "./OutreachMessages";
 import { useAuth } from "../../context/AuthContext";
@@ -65,6 +66,8 @@ import {
   screeningGroupFor,
   screeningTypeTag,
   SHAREABLE_SCREENING_GROUPS,
+  screeningAnswerMaxChars,
+  CLEARABLE_LIST_ANSWER_KEYS,
 } from "src/lib/screening-groups";
 import { collectExtensionBridgeSnapshot, extensionMissingReason } from "src/lib/extension-bridge-client";
 import { ModuleHowItWorks } from "src/app/components/jobs/ModuleHowItWorks";
@@ -258,7 +261,7 @@ const JOB_TYPE_OPTIONS = ["Full-time", "Part-time", "Contract", "Internship", "T
 // jobAge = posted within N days. Keep it lowercase with no #hash, or Naukri's page fails to load.
 const NAUKRI_CTC_RANGES: Array<[number, number]> = [[0, 3], [3, 6], [6, 10], [10, 15], [15, 25], [25, 50], [50, 75], [75, 100]];
 const NAUKRI_WFH_TYPES: Record<string, string> = { onsite: "0", "on-site": "0", office: "0", remote: "2", hybrid: "3" };
-const NAUKRI_JOB_AGE: Record<string, string> = { "past 24 hours": "1", "past week": "7", "past month": "30" };
+const NAUKRI_JOB_AGE: Record<string, string> = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "30" };
 
 /** A salary preference in lakhs: "6", "6 LPA", rupees per year ("600000") or per month ("15000").
  *  Under ₹1 lakh is not a yearly CTC, so it is read as monthly (x12). Same rule as naukriLakhs in the extension. */
@@ -303,7 +306,7 @@ function naukriSearchUrl(
   return `https://www.naukri.com/${slug}-jobs${citySlug ? `-in-${citySlug}` : ""}?${params.toString()}`;
 }
 
-const INDEED_FROMAGE: Record<string, string> = { "past 24 hours": "1", "past week": "7", "past month": "14" };
+const INDEED_FROMAGE: Record<string, string> = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "14" };
 const INDEED_RADIUS_KM = [0, 5, 10, 15, 25, 35, 50, 100];
 
 // Indeed's filter codes for work mode / job type (seen in Indeed's job data): Remote DSQF7, Hybrid PAXZC, Full-time CF3CP.
@@ -352,7 +355,8 @@ function outreachPostsUrl(tool: "whatsapp" | "email", keyword: string) {
   return `https://www.linkedin.com/search/results/content/?keywords=${encodeURIComponent(query)}&sortBy=%5B%22date_posted%22%5D#autoapply-module=${tool}`;
 }
 
-const DATE_POSTED_OPTIONS = ["Any time", "Past month", "Past week", "Past 24 hours"];
+// "Past 3 days": asked for twice in feedback (fresher jobs get fewer applicants). All three sites support it.
+const DATE_POSTED_OPTIONS = ["Any time", "Past month", "Past week", "Past 3 days", "Past 24 hours"];
 const SORT_BY_OPTIONS = ["No change", "Most recent", "Most relevant"];
 const EXPERIENCE_LEVEL_OPTIONS = ["Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"];
 // LinkedIn takes the radius in miles and shows kilometres in some countries (25 miles = 40 km).
@@ -390,7 +394,16 @@ const PREFERENCE_FORM_FIELDS: Array<{ key: string; label: string; type: Screenin
   { key: "cp_pref_experience_levels", label: "Experience Level", type: "multiselect" },
   { key: "cp_pref_easy_apply_only", label: "Easy Apply Only", type: "choice" },
   { key: "cp_pref_sort_by", label: "Sort By", type: "choice" },
+  // One site only (Preferences tabs; empty = the All tab's). Naukri titles often differ from LinkedIn's
+  // ("Java Developer" vs "Java Fresher"), and a paying user asked for their own preferences.
+  { key: "cp_pref_linkedin_search_terms", label: "LinkedIn Job Titles", type: "multiselect" },
+  { key: "cp_pref_linkedin_locations", label: "LinkedIn Locations", type: "multiselect" },
+  { key: "cp_pref_naukri_search_terms", label: "Naukri Job Titles", type: "multiselect" },
+  { key: "cp_pref_naukri_locations", label: "Naukri Locations", type: "multiselect" },
+  { key: "cp_pref_indeed_search_terms", label: "Indeed Job Titles", type: "multiselect" },
+  { key: "cp_pref_indeed_locations", label: "Indeed Locations", type: "multiselect" },
 ];
+
 const ENGLISH_PROFICIENCY_OPTIONS = ["Native or bilingual", "Professional", "Limited", "Basic"];
 const EDUCATION_LEVEL_OPTIONS = [
   "High School",
@@ -913,6 +926,8 @@ export default function Jobs() {
   const [syncingSettings, setSyncingSettings] = useState(false);
   // Preferences page: which filter menu is open, and the save status.
   const [openPrefFilter, setOpenPrefFilter] = useState<string | null>(null);
+  // Preferences page tabs: LinkedIn (all search filters), Naukri, Indeed (their own job titles / locations).
+  const [prefSite, setPrefSite] = useState<"all" | "linkedin" | "naukri" | "indeed">("all");
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsSavedAt, setPrefsSavedAt] = useState("");
   // Text typed in the Job titles / Locations add boxes but not added yet; Save adds it (see savePreferences).
@@ -1195,16 +1210,19 @@ export default function Jobs() {
   };
 
   const handleAddExcludeTerm = async (excludeTerm: string) => {
-    const clean = excludeTerm.trim();
-    if (!clean) return;
-    const updated = Array.from(new Set([...activeExcludeList, clean]));
+    // A pasted list ("Sales, BPO, Night shift, ...") adds every word at once: users keep 100+ of them.
+    const terms = excludeTerm.split(/[,\n;|]+/).map((t) => t.trim()).filter(Boolean);
+    const clean = terms.join(", ");
+    if (!terms.length) return;
+    const have = new Set(activeExcludeList.map((e) => e.toLowerCase()));
+    const updated = [...activeExcludeList, ...terms.filter((t) => !have.has(t.toLowerCase()) && have.add(t.toLowerCase()))];
     const joined = updated.join(", ");
     setAnswerDrafts((prev) => ({ ...prev, bad_words: joined, exclude_keywords: joined }));
     await saveAnswerToSite("bad_words", "Blacklist / Exclude Keywords", joined, "multiselect", "manual");
     await saveAnswerToSite("exclude_keywords", "Blacklist / Exclude Keywords", joined, "multiselect", "manual");
     await syncProfileToExtension();
     setNewExcludeTermInput("");
-    setDictionaryToast(`✓ Added '${clean}' to Exclude / Skip Filter!`);
+    setDictionaryToast(terms.length > 1 ? `✓ Added ${terms.length} words to Exclude / Skip Filter!` : `✓ Added '${clean}' to Exclude / Skip Filter!`);
     setTimeout(() => setDictionaryToast(null), 3000);
   };
 
@@ -1547,13 +1565,14 @@ export default function Jobs() {
     const payload = {
       questionKey: String(questionKey || "").trim(),
       questionLabel: String(questionLabel || "").trim() || labelFromQuestionKey(questionKey),
-      // The Upwork keyword list is the one long answer (UPWORK_KEYWORDS_MAX_CHARS); the rest stop at 1000.
-      answer: compactAnswer(answer, questionKey === "upwork_keywords" ? UPWORK_KEYWORDS_MAX_CHARS : 1000),
+      // Keyword lists (Upwork keywords, 100+ exclude keywords) may be long; the rest stop at 1000.
+      answer: compactAnswer(answer, screeningAnswerMaxChars(questionKey)),
       answerType,
       source,
       lastUsed: new Date().toISOString(),
     };
-    if (!payload.questionKey || !payload.answer) return;
+    // An empty keyword / skill list is a real save ("Clear all"); it used to be dropped here, so the old list came back.
+    if (!payload.questionKey || (!payload.answer && !CLEARABLE_LIST_ANSWER_KEYS.has(payload.questionKey))) return;
 
     const res = await fetch("/api/user/screening/answers", {
       method: "POST",
@@ -1606,7 +1625,8 @@ export default function Jobs() {
         const questionKey = String(item?.questionKey || "").trim();
         const questionLabel = String(item?.questionLabel || "").trim();
         const answer = String(item?.answer || "").trim();
-        if (!questionKey || !answer) continue;
+        // A cleared keyword / skill list loads as "" (not missing), so the default words don't come back.
+        if (!questionKey || (!answer && !CLEARABLE_LIST_ANSWER_KEYS.has(questionKey))) continue;
         answerMap[questionKey] = answer;
         typeMap[questionKey] = item?.answerType || inferAnswerType(answer);
         if (questionLabel) {
@@ -1882,9 +1902,15 @@ export default function Jobs() {
       const draftsNow: Record<string, string> = { ...answerDrafts, ...overrides };
       for (const [rawKey, rawValue] of Object.entries(draftsNow)) {
         const answer = String(rawValue || "").trim();
-        if (!answer) continue;
+        if (!answer) {
+          // A list cleared in the form (a site tab's job titles, Clear all) must not keep its old saved value.
+          if (CLEARABLE_LIST_ANSWER_KEYS.has(rawKey)) delete mergedAnswers[rawKey];
+          continue;
+        }
         mergedAnswers[rawKey] = answer;
       }
+      // Preferences tabs: LinkedIn's own job titles / locations go to the main keys; Naukri's / Indeed's are resolved.
+      const siteLists = resolveSitePreferences(mergedAnswers);
 
       // These preferences are stored as screening answers on the site, but the extension expects them as settings.
       const preferredSearchLocation = pickFirstNonEmpty(mergedAnswers, [
@@ -2014,6 +2040,8 @@ export default function Jobs() {
       }
       // Always on (not user-changeable), even if an older saved answer says "No".
       filterPayload.easyApplyOnly = true;
+      // Naukri / Indeed job titles and locations (their own, else the All tab's; [] = the main settings).
+      Object.assign(filterPayload, siteLists);
 
       // LinkedIn location IDs: LinkedIn's new job search only takes the location as ?geoId=.
       const searchGeoIds = await fetchLocationIds([resolvedSearchLocation, ...filterLocations]);
@@ -2192,6 +2220,11 @@ export default function Jobs() {
       for (const field of PREFERENCE_FORM_FIELDS) {
         let value = String(draftsNow[field.key] ?? siteScreeningAnswers[field.key] ?? "").trim();
         if (!value && field.key === "cp_pref_experience_levels" && siteScreeningAnswers[field.key]) value = NO_EXPERIENCE_FILTER;
+        // A per-site list emptied here is saved empty, so it falls back to the main list (and stays that way).
+        if (!value && CLEARABLE_LIST_ANSWER_KEYS.has(field.key) && String(siteScreeningAnswers[field.key] || "").trim()) {
+          await saveAnswerToSite(field.key, field.label, "", field.type, "manual");
+          continue;
+        }
         if (!value) continue;
         await saveAnswerToSite(field.key, field.label, value, field.type, "manual");
       }
@@ -3024,8 +3057,9 @@ export default function Jobs() {
             badgeColor: "bg-cyan-100 text-cyan-800 border-cyan-200",
             activeRoute: "/dashboard/jobs/linkedin",
             isCurrent: false,
-            launchUrl: naukriSearchUrl(prefTitles[0] || "", {
-              city: prefList("cp_pref_search_locations")[0] || prefDisplay("cp_pref_search_location"),
+            // That site's own job titles / locations (Preferences > Naukri & Indeed) first, else the main ones.
+            launchUrl: naukriSearchUrl(prefList("cp_pref_naukri_search_terms")[0] || prefTitles[0] || "", {
+              city: prefList("cp_pref_naukri_locations")[0] || prefList("cp_pref_search_locations")[0] || prefDisplay("cp_pref_search_location"),
               years: prefDisplay("cp_pref_years_of_experience"),
               workModes: prefList("cp_pref_work_mode"),
               datePosted: prefDisplay("cp_pref_date_posted"),
@@ -3048,8 +3082,9 @@ export default function Jobs() {
             badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
             activeRoute: "/dashboard/jobs/linkedin",
             isCurrent: false,
-            launchUrl: indeedSearchUrl(prefTitles[0] || "", {
-              city: prefList("cp_pref_search_locations")[0] || prefDisplay("cp_pref_search_location"),
+            // That site's own job titles / locations (Preferences > Naukri & Indeed) first, else the main ones.
+            launchUrl: indeedSearchUrl(prefList("cp_pref_indeed_search_terms")[0] || prefTitles[0] || "", {
+              city: prefList("cp_pref_indeed_locations")[0] || prefList("cp_pref_search_locations")[0] || prefDisplay("cp_pref_search_location"),
               workModes: prefList("cp_pref_work_mode"),
               jobTypes: prefList("cp_pref_job_types"),
               datePosted: prefDisplay("cp_pref_date_posted"),
@@ -3123,7 +3158,7 @@ export default function Jobs() {
       id: "hr_contacts",
       name: "Direct HR WhatsApp Numbers",
       tagline: "Verified Recruiter Contacts Daily",
-      description: "Get 20 new recruiter WhatsApp numbers and emails a day, matched to your roles and ready to message.",
+      description: "Get every recruiter WhatsApp number and email that matches your roles, ready to message.",
       icon: Contact,
       badge: "Premium",
       badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
@@ -3475,7 +3510,7 @@ export default function Jobs() {
                                 {hrSummary.matchingYourRoles > 0 && <> · {hrSummary.matchingYourRoles} match your roles</>}
                               </span>
                             ) : (
-                              <span>20 new contacts a day</span>
+                              <span>Every contact matching your roles</span>
                             )}
                             <span className="text-gray-300">|</span>
                             <span>
@@ -4467,11 +4502,41 @@ export default function Jobs() {
               </button>
             </div>
           ) : null}
+          {/* All | LinkedIn | Naukri | Indeed (src/lib/site-preferences.ts). Filters are shared; a site tab can have its own titles / locations. */}
+          <div role="tablist" aria-label="Job site" className="inline-flex rounded-full border border-gray-200 bg-white p-1 shadow-xs">
+            {([
+              ["all", "All"],
+              ["linkedin", "LinkedIn"],
+              ["naukri", "Naukri"],
+              ["indeed", "Indeed"],
+            ] as const).map(([id, label]) => {
+              const customised = id !== "all" && (prefList(`cp_pref_${id}_search_terms`).length > 0 || prefList(`cp_pref_${id}_locations`).length > 0);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={prefSite === id}
+                  onClick={() => {
+                    setPrefSite(id);
+                    setOpenPrefFilter(null);
+                  }}
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${prefSite === id ? "bg-purple-600 text-white" : "text-gray-600 hover:bg-gray-100"}`}
+                >
+                  {label}
+                  {customised ? <span className={`ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${prefSite === id ? "bg-white" : "bg-purple-500"}`} title="Has its own job titles or locations" /> : null}
+                </button>
+              );
+            })}
+          </div>
           <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs p-4 space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-gray-900">Search filters</h3>
+              <h3 className="text-sm font-bold text-gray-900">
+                {prefSite === "all" ? "Search filters for all sites" : `${prefSite === "linkedin" ? "LinkedIn" : prefSite === "naukri" ? "Naukri" : "Indeed"} search filters`}
+              </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                These set the LinkedIn search the extension runs. A green filter is switched on.
+                A green filter is switched on. The filters are the same on LinkedIn, Naukri and Indeed: change one and it changes
+                for all three. Job titles and locations come from All; change them in a site's tab to use different ones there.
               </p>
             </div>
 
@@ -4639,7 +4704,9 @@ export default function Jobs() {
               })()}
             </div>
 
-            {/* The searched job titles and locations, always visible; remove one with its x */}
+            {/* Job titles and locations: All's on the All tab. A site tab shows the same chips (All's) until they are
+                edited there; only then is a list saved for that site. "Use All's" goes back. */}
+            {prefSite === "all" ? (
             <div className="space-y-2.5 border-t border-gray-100 pt-3">
               <PrefChipRow
                 title="Job titles"
@@ -4667,6 +4734,52 @@ export default function Jobs() {
                 </p>
               ) : null}
             </div>
+            ) : (
+              (() => {
+                const siteName = prefSite === "linkedin" ? "LinkedIn" : prefSite === "naukri" ? "Naukri" : "Indeed";
+                const titlesKey = `cp_pref_${prefSite}_search_terms`;
+                const placesKey = `cp_pref_${prefSite}_locations`;
+                const ownTitles = prefList(titlesKey);
+                const ownPlaces = prefList(placesKey);
+                const mainPlaces = prefList("cp_pref_search_locations");
+                const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v.toLowerCase() === b[i].toLowerCase());
+                // Edited back to exactly All's list = no own list (keeps following All).
+                const saveOwn = (key: string, values: string[], main: string[]) => setPrefListChecked([key], sameList(values, main) ? [] : values);
+                const followNote = (own: string[], what: string, key: string) =>
+                  own.length ? (
+                    <p className="text-[11px] text-purple-700">
+                      {siteName} uses its own {what}.{" "}
+                      <button type="button" onClick={() => setPrefListChecked([key], [])} className="font-semibold underline underline-offset-2">
+                        Use All&apos;s instead
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-gray-500">Same as All. Add or remove one to use different {what} on {siteName} only.</p>
+                  );
+                return (
+                  <div className="space-y-2.5 border-t border-gray-100 pt-3">
+                    <PrefChipRow
+                      title={`${siteName} job titles`}
+                      values={ownTitles.length ? ownTitles : prefTitles}
+                      onChange={(values) => saveOwn(titlesKey, values, prefTitles)}
+                      addPlaceholder="Add a job title and press Enter"
+                    />
+                    {followNote(ownTitles, "job titles", titlesKey)}
+                    <PrefChipRow
+                      title={`${siteName} locations`}
+                      values={ownPlaces.length ? ownPlaces : mainPlaces}
+                      onChange={(values) => saveOwn(placesKey, values, mainPlaces)}
+                      addPlaceholder="Add a city and press Enter"
+                      validate={locationEntryProblem}
+                    />
+                    {followNote(ownPlaces, "locations", placesKey)}
+                    {prefSite !== "linkedin" ? (
+                      <p className="text-[11px] text-gray-500">The run only applies to {siteName} jobs whose title matches these job titles.</p>
+                    ) : null}
+                  </div>
+                );
+              })()
+            )}
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button

@@ -357,6 +357,7 @@ function fairChanceHintMatches(text) {
 function datePostedToIndeedParam(value) {
   const normalized = normalizeLabel(value);
   if (normalized === "past 24 hours") return "1";
+  if (normalized === "past 3 days") return "3";
   if (normalized === "past week") return "7";
   if (normalized === "past month") return "30";
   return "";

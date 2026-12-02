@@ -37,6 +37,13 @@ function shouldSkipByRules(card, settings) {
     return { skip: true, reasonCode: "BAD_WORD_TITLE", reason: `"${titleWord}" found in the job title`, matchedWord: titleWord };
   }
 
+  // Lead / senior / manager titles for someone with under 3 years (src/shared/role-match.js): 388 such
+  // applies in Nov 2026 went to users with 0-2 years.
+  const seniorReason = typeof cpSeniorTitleReason === "function" ? cpSeniorTitleReason(titleRaw || title, settings?.currentExperience, settings?.searchTerms) : "";
+  if (seniorReason) {
+    return { skip: true, reasonCode: "EXPERIENCE_TOO_HIGH", reason: seniorReason };
+  }
+
   const activeKeyword = getCurrentSearchKeyword() || parseListSetting(settings?.searchTerms)[0] || "";
   if (activeKeyword && !isJobMatchingSearchKeywords(titleRaw || title, activeKeyword, settings)) {
     return {

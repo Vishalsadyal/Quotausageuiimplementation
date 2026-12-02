@@ -27,7 +27,7 @@ const MORE_HR_FAQS: FeatureFaq[] = [
   {
     question: "Can I get HR Contacts on the Pro plan?",
     answer:
-      "No. HR Contacts is only on Pro Connect (₹499/month). Pro (₹99/month) has unlimited auto apply and recruiter outreach from public hiring posts, but not the 20 daily matched contacts.",
+      "No. HR Contacts is only on Pro Connect (₹499/month). Pro (₹99/month) has unlimited auto apply and recruiter outreach from public hiring posts, but not the full list of matching HR contacts.",
   },
 ];
 
@@ -37,7 +37,7 @@ export default function HrWhatsappContacts() {
       <MarketingInfoPage
         eyebrow="HR Contacts · Pro Connect"
         title="Direct HR WhatsApp Numbers for Your Job Search"
-        description="Get 20 new recruiter contacts every day, matched to the roles you want: WhatsApp-checked HR numbers and recruiter emails that recruiters shared publicly in their LinkedIn hiring posts. Emailed to you every morning, and free to message in one click."
+        description="Get every recruiter contact that matches the roles you want: WhatsApp-checked HR numbers and recruiter emails that recruiters shared publicly in their LinkedIn hiring posts. New ones are emailed to you every morning, and free to message in one click."
         metrics={[
           { label: "New contacts", value: "20 / day", note: "Matched to your job roles" },
           { label: "Phone numbers", value: "WhatsApp-checked", note: "Plus recruiter emails" },
@@ -64,9 +64,9 @@ export default function HrWhatsappContacts() {
               },
               {
                 kicker: "Step 3",
-                title: "20 contacts every morning",
+                title: "Every matching recruiter, in one list",
                 description:
-                  "Each day you get 20 new recruiter contacts matched to your roles, emailed to you at about 9 AM IST and listed on the HR Contacts page of your dashboard.",
+                  "You see every recruiter contact that matches your roles on the HR Contacts page of your dashboard, and new ones are emailed to you at about 9 AM IST.",
               },
               {
                 kicker: "Step 4",
@@ -114,7 +114,7 @@ export default function HrWhatsappContacts() {
           {
             title: "What you get each day",
             bullets: [
-              "20 new recruiter contacts, matched to the target job roles in your profile.",
+              "The full list of recruiter contacts matching the target job roles in your profile.",
               "Phone numbers that were checked to be on WhatsApp, plus recruiter emails.",
               "Contacts that come from public LinkedIn hiring posts, where the recruiter asked candidates to get in touch.",
               "A morning email with the day's contacts, and the same list on the HR Contacts page of your dashboard.",
@@ -202,7 +202,7 @@ export default function HrWhatsappContacts() {
                 kicker: "Pro Connect",
                 title: "₹499/month",
                 description:
-                  "20 matched recruiter contacts a day, emailed every morning, free one-click messaging, Interview Call AI, and everything in Pro.",
+                  "The full list of recruiter contacts matching your roles, new ones emailed every morning, free one-click messaging, Interview Call AI, and everything in Pro.",
               },
               {
                 kicker: "Pro",
@@ -226,7 +226,7 @@ export default function HrWhatsappContacts() {
             bullets: faqBullets([...HR_CONTACTS_FAQS, ...MORE_HR_FAQS]),
           },
         ]}
-        ctaTitle="Get 20 recruiter contacts in your inbox tomorrow morning"
+        ctaTitle="Get the full list of recruiters hiring for your roles"
         ctaDescription="HR Contacts comes with Pro Connect at ₹499/month, together with Interview Call AI and unlimited auto apply."
         primaryAction={{ label: "Get Pro Connect", to: "/signup?plan=connect" }}
         secondaryAction={{ label: "Compare plans", to: "/pricing" }}

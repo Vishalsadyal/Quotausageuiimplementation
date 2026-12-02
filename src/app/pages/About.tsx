@@ -354,7 +354,7 @@ export default function About() {
                 name: 'Pro Connect',
                 price: '₹499 / month',
                 description:
-                  'Everything in Pro, plus 20 HR Contacts a day, Interview Call AI and the Upwork Proposal Copilot.',
+                  'Everything in Pro, plus the full list of HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.',
               },
               {
                 name: 'Hires',

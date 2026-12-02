@@ -825,7 +825,8 @@ async function saveAnswerToPortal({ questionKey, questionLabel, answer, answerTy
         authError = true;
         continue;
       }
-      if (res.ok) {
+      // 422 = the server refused it as not a real answer (the question copied back): don't retry it.
+      if (res.ok || res.status === 422) {
         setPreferredPortalOrigin(origin, { resetFailures: true });
         return { ok: true, authError: false };
       }
@@ -1516,6 +1517,33 @@ function hasWords(label, words) {
   return words.every((word) => label.includes(word));
 }
 
+function isGeneralExperienceLabel(n) {
+  if (/\d/.test(n)) return false; // "3+ years", "2-4 years": a yes / no about a minimum
+  // "Total years of experience", "Overall IT experience" (not "total experience in Kafka").
+  if (/\b(total|overall)\b/.test(n)) return !/\b(total|overall)\b.*\b(in|with|on|using)\b/.test(n);
+  return /^(how many )?(years? (of )?)?(work |professional )?experience( in years)?( do you (currently )?have)?$/.test(n);
+}
+
+/** True when the answer is the question copied back (same rule as src/lib/screening-answer-guard.ts). */
+function cpIsEchoAnswer(question, answer) {
+  const compact = (v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const q = compact(question);
+  const a = compact(answer);
+  if (a.length <= 12 || !q) return false;
+  if (a === q) return true;
+  if (q.includes(a) && a.length * 5 >= q.length * 4) return true;
+  if (a.includes(q) && a.length * 10 <= q.length * 13) return true;
+  return false;
+}
+
+/** Not a real answer: the question copied back, a bare unit, or "Skip". */
+function cpIsBadAnswer(question, answer) {
+  const text = String(answer ?? "").trim();
+  if (!text) return true;
+  if (/^(skip|annually|monthly|yearly|weekly|hourly|per annum|lakhs?|lacs?|inr|rupees)$/i.test(text)) return true;
+  return cpIsEchoAnswer(question, text);
+}
+
 function canonicalScreeningKey(label) {
   const n = normalizeLabel(label);
   if (!n) return "";
@@ -1550,7 +1578,9 @@ function canonicalScreeningKey(label) {
   if ((n.includes("salary") || n.includes("compensation") || n.includes("pay")) && n.includes("expect")) {
     return "expected_salary";
   }
-  if (n.includes("year") && n.includes("experience")) return "years_of_experience";
+  // Only the general question ("Years of experience", "Total experience"): "How many years of Kafka?" or
+  // "Do you have 15+ years in delivery?" used to read (and overwrite) the user's total years.
+  if (n.includes("year") && n.includes("experience") && isGeneralExperienceLabel(n)) return "years_of_experience";
   if (n.includes("bachelor") && n.includes("degree")) return "bachelors_degree_completed";
   if (n.includes("english") && n.includes("proficiency")) return "english_proficiency";
   if (n.includes("confidence") && n.includes("level")) return "cp_pref_confidence_level";
@@ -1616,6 +1646,14 @@ async function getSettings() {
     aboutCompanyGoodWords: normalizeArray(cpSettings?.aboutCompanyGoodWords ?? DEFAULT_SETTINGS.aboutCompanyGoodWords),
     badWords: normalizeArray(cpSettings?.badWords ?? DEFAULT_SETTINGS.badWords)
   };
+  // Answers that are the question copied back (keys are the question label / key) are never used.
+  if (merged.screeningAnswers && typeof merged.screeningAnswers === "object") {
+    const clean = {};
+    for (const [key, value] of Object.entries(merged.screeningAnswers)) {
+      if (!cpIsBadAnswer(String(key).replace(/_/g, " "), value)) clean[key] = value;
+    }
+    merged.screeningAnswers = clean;
+  }
 
   // One-time migration: older builds forced maxApplicationsPerRun to 3.
   // Raise the default so paid Hires / Pro users don't stop after 3 applications per run.
@@ -3829,6 +3867,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const answer = String(message.answer || "").trim();
       if (!questionKey || !answer) {
         sendResponse({ ok: false, error: "questionKey and answer are required" });
+        return;
+      }
+      // The field label read as the answer (or "Skip"): saving it made every later form copy the question.
+      if (cpIsBadAnswer(questionLabel || questionKey.replace(/_/g, " "), answer)) {
+        sendResponse({ ok: false, error: "Not a real answer (repeats the question)" });
         return;
       }
 

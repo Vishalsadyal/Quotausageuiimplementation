@@ -254,7 +254,7 @@ export default function InterviewCallAi() {
                 kicker: "Pro Connect",
                 title: "₹499/month",
                 description:
-                  "Interview Call AI, plus 20 matched HR contacts with WhatsApp numbers every day, plus everything in Pro, including unlimited auto-applies on LinkedIn, Naukri and Indeed.",
+                  "Interview Call AI, plus all HR contacts matching your roles (WhatsApp numbers and emails), plus everything in Pro, including unlimited auto-applies on LinkedIn, Naukri and Indeed.",
               },
               {
                 kicker: "Pro",

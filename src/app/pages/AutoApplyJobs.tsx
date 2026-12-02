@@ -159,7 +159,7 @@ export default function AutoApplyJobs() {
               kicker: "Pro Connect",
               title: "HR Contacts Every Morning",
               description:
-                "Get 20 new recruiter contacts a day matched to your target roles, with WhatsApp-checked numbers and recruiter emails, sent to your inbox every morning. Message them in 1 click.",
+                "Get every recruiter contact that matches your target roles, with WhatsApp-checked numbers and recruiter emails. New ones are sent to your inbox every morning. Message them in 1 click.",
             },
             {
               kicker: "Resume",

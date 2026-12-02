@@ -216,7 +216,7 @@ export default function NaukriAutoApply() {
                 kicker: "Pro Connect",
                 title: "₹499/month",
                 description:
-                  "Everything in Pro, plus 20 matched HR contacts a day with WhatsApp numbers, and Interview Call AI for live interviews.",
+                  "Everything in Pro, plus all HR contacts matching your roles (WhatsApp numbers and emails), and Interview Call AI for live interviews.",
               },
               {
                 kicker: "Hires",

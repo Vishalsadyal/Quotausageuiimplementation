@@ -146,6 +146,8 @@ function indeedPersist(key, value) {
 }
 
 const loadIndeedRun = () => indeedStore.run;
+// Pause-while-you-use-the-page banner shows only during an Indeed run (src/shared/user-hold.js).
+if (typeof cpSetRunActiveCheck === "function") cpSetRunActiveCheck(() => loadIndeedRun()?.status === "running");
 
 /** The page's visible text without our sidebar (its Activity log quotes Indeed's messages). */
 function indeedPageText() {
@@ -483,7 +485,8 @@ async function loadIndeedUserSettings() {
   }
   const response = await indeedMessage({ type: "CP_GET_BOOTSTRAP" }, 5000);
   if (response?.settings) {
-    indeedUserSettings = response.settings;
+    // Indeed's own job titles / locations from the dashboard win over the main ones (src/shared/role-match.js).
+    indeedUserSettings = typeof cpSiteSettings === "function" ? cpSiteSettings(response.settings, "indeed") : response.settings;
     indeedSettingsProblem = "";
   } else if (!indeedUserSettings) indeedSettingsProblem = "No answer from the extension yet (retrying every 5 s).";
   return indeedUserSettings || {};
@@ -521,7 +524,11 @@ function indeedExperienceReason({ title = "", experience = [], text = "" }, sett
   }
   const textYears = indeedTextYears(text);
   if (textYears !== null && textYears > years + 1) return `Asks for ${textYears}+ years of experience, you have ${years}`;
-  if (years < 3 && /\b(senior|sr\.?|lead|principal|architect|head|manager|director|staff engineer)\b/i.test(title)) return `Senior role ("${title.slice(0, 40)}"), you have ${years} years`;
+  // Shared rule (src/shared/role-match.js): also "Staff ..." titles, and not when your job titles ask for senior roles.
+  const senior = typeof cpSeniorTitleReason === "function"
+    ? cpSeniorTitleReason(title, years, settings?.searchTerms)
+    : years < 3 && /\b(senior|sr\.?|lead|principal|architect|head|manager|director|staff)\b/i.test(title) ? `Senior role ("${title.slice(0, 40)}"), you have ${years} years` : "";
+  if (senior) return senior;
   if (years >= 4 && /\b(intern|internship|fresher|trainee|apprentice)\b/i.test(title)) return `Fresher / intern role, you have ${years} years`;
   return "";
 }
@@ -546,6 +553,10 @@ function indeedFilterReason(job, settings) {
   if (blacklisted) return `Company on your blacklist (${blacklisted})`;
   const bad = indeedList(settings?.badWords).find((word) => indeedHasWord(title, word));
   if (bad) return `"${bad}" is in the title (your exclude keywords)`;
+  // The title must name a role from the dashboard job titles (src/shared/role-match.js): one skill word in
+  // Indeed's summary let "HR Recruiter Internship" and "CNC Programmer" through for developers.
+  const roleReason = typeof cpTitleTargetReason === "function" ? cpTitleTargetReason(title, settings?.searchTerms) : "";
+  if (roleReason) return roleReason;
 
   // Work mode: Remote / Hybrid / Onsite (Flexible = any). Indeed only marks remote and hybrid jobs.
   const modes = indeedList(settings?.onSite).map((m) => m.toLowerCase());
@@ -639,7 +650,7 @@ function indeedFilterCodes(settings) {
   return attrs.length ? `0kf:${attrs.join("")};` : "";
 }
 
-const INDEED_FROMAGE = { "past 24 hours": "1", "past week": "7", "past month": "14" };
+const INDEED_FROMAGE = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "14" };
 const INDEED_RADIUS_KM = [0, 5, 10, 15, 25, 35, 50, 100];
 /**
  * Indeed search for a job title from the dashboard's search filters (they decide the search, like on
@@ -1515,6 +1526,11 @@ async function runIndeedForm(run) {
 async function indeedRunTick() {
   const run = loadIndeedRun();
   if (!run || run.status !== "running" || indeedBusy || indeedLeaving) return;
+  // The user is clicking / typing on the page: hold the next step until they stop (src/shared/user-hold.js).
+  if (typeof cpHoldForUser === "function" && cpHoldForUser()) {
+    setIndeedStatus("Paused while you use the page…");
+    return;
+  }
   const problem = indeedPageProblem();
   if (problem === "offline") {
     setIndeedStatus("Offline…");
@@ -1925,6 +1941,8 @@ function unmountIndeedPanel() {
     if (document.hidden) return;
     const run = loadIndeedRun();
     if (recovering || !run || run.status !== "running" || navigator.onLine === false) return;
+    // Held because the user is using the page: not stuck.
+    if (typeof cpUserActiveWithin === "function" && cpUserActiveWithin(2 * 60000)) return;
     const idleMs = Date.now() - Number(run.progressAt || Date.now());
     if (idleMs < indeedTimeout(4 * 60000, 12 * 60000)) return;
     recovering = true;

@@ -5,7 +5,7 @@ const FEATURE_LINKS = [
   { to: "/auto-apply-linkedin", title: "LinkedIn Auto Apply", description: "Auto apply to LinkedIn Easy Apply jobs." },
   { to: "/naukri-auto-apply", title: "Naukri Auto Apply", description: "Apply to Naukri jobs and answer the recruiter chatbot." },
   { to: "/indeed-auto-apply", title: "Indeed Auto Apply", description: "Auto apply to Indeed \"Easily apply\" jobs." },
-  { to: "/hr-whatsapp-contacts", title: "HR WhatsApp Contacts", description: "20 matched recruiter contacts every day." },
+  { to: "/hr-whatsapp-contacts", title: "HR WhatsApp Contacts", description: "Every recruiter contact that matches your target roles." },
   { to: "/interview-call-ai", title: "Interview Call AI", description: "Short answers from your notes during live calls." },
   { to: "/auto-apply-chrome-extension", title: "Chrome Extension", description: "One extension for LinkedIn, Naukri and Indeed." },
   { to: "/pricing", title: "Pricing", description: "Free, Pro ₹99/month and Pro Connect ₹499/month." },

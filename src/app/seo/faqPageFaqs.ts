@@ -67,7 +67,7 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "What are HR Contacts?",
         answer:
-          "HR Contacts is part of the Pro Connect plan (₹499/month). You get 20 new recruiter contacts a day, matched to your target roles: WhatsApp-checked phone numbers and recruiter emails that recruiters shared publicly in LinkedIn hiring posts. They are emailed to you every morning and you can message them free with one click from the dashboard. Recruiters can ask to be removed at /remove-my-contact.",
+          "HR Contacts is part of the Pro Connect plan (₹499/month). You get the full list of recruiter contacts matching your target roles: WhatsApp-checked phone numbers and recruiter emails that recruiters shared publicly in LinkedIn hiring posts. New ones are emailed to you every morning and you can message them free with one click from the dashboard. Recruiters can ask to be removed at /remove-my-contact.",
       },
       {
         question: "What is Interview Call AI?",
@@ -87,7 +87,7 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "What does Pro Connect include?",
         answer:
-          "Pro Connect costs ₹499/month and includes everything in Pro (unlimited auto-apply) plus HR Contacts (20 new recruiter contacts a day, emailed every morning, with free 1-click messaging) and Interview Call AI.",
+          "Pro Connect costs ₹499/month and includes everything in Pro (unlimited auto-apply) plus HR Contacts (every recruiter contact matching your roles, new ones emailed every morning, with free 1-click messaging) and Interview Call AI.",
       },
       {
         question: "Can I upgrade or cancel my plan at any time?",

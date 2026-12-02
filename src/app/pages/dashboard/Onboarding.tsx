@@ -21,7 +21,7 @@ import { useAuth } from "../../context/AuthContext";
 import { ExtensionInstallGuide, type ExtensionInstallGuideStep } from "../../components/ExtensionInstallGuide";
 import { getExtensionProviderConfig } from "src/lib/extension-providers";
 import { clearPendingResume, readHeroLead, readPendingResume } from "src/lib/heroLead";
-import { looksLikeAnswerList } from "src/lib/screening-groups";
+import { looksLikeAnswerList, screeningAnswerMaxChars } from "src/lib/screening-groups";
 import { collectExtensionBridgeSnapshot } from "src/lib/extension-bridge-client";
 import {
   DASHBOARD_TOUR_EVENT_NAME,
@@ -991,7 +991,8 @@ export default function Onboarding() {
     source: ScreeningSource = "manual",
   ) => {
     const normalizedKey = toPayloadQuestionKey(questionKey || questionLabel);
-    const cleanAnswer = compactAnswer(answer);
+    // Exclude-keyword lists may be long (100+ words); they were cut at 1000 characters here.
+    const cleanAnswer = compactAnswer(answer, screeningAnswerMaxChars(normalizedKey));
     const cleanLabel = String(questionLabel || "").trim() || friendlyLabel(normalizedKey, "");
     if (!normalizedKey || !cleanAnswer || !cleanLabel) return;
 
@@ -1550,7 +1551,7 @@ export default function Onboarding() {
       .map((row) => ({
         questionKey: toPayloadQuestionKey(row.normalizedKey || row.questionLabel),
         questionLabel: String(row.questionLabel || "").trim(),
-        answer: compactAnswer(row.answer),
+        answer: compactAnswer(row.answer, screeningAnswerMaxChars(toPayloadQuestionKey(row.normalizedKey || row.questionLabel))),
       }))
       .filter((row) => Boolean(row.questionKey && row.questionLabel && row.answer))
       .slice(0, 250);
@@ -2239,7 +2240,7 @@ export default function Onboarding() {
       lastUsed?: string,
     ) => {
       const key = toPayloadQuestionKey(questionKey || questionLabel);
-      const value = compactAnswer(answer);
+      const value = compactAnswer(answer, screeningAnswerMaxChars(key));
       if (!key || !value) return;
       payloads.push({
         questionKey: key,

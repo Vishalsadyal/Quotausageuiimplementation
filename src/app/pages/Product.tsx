@@ -6,7 +6,7 @@ const MORE_PRODUCT_FAQS: FeatureFaq[] = [
   {
     question: "What are HR Contacts?",
     answer:
-      "On Pro Connect, you get 20 new recruiter contacts a day matched to your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts, emailed every morning. You can message them free in 1 click.",
+      "On Pro Connect, you get every recruiter contact that matches your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. New ones are emailed every morning. You can message them free in 1 click.",
   },
   {
     question: "Which languages does Interview Call AI understand?",
@@ -86,7 +86,7 @@ export default function Product() {
               kicker: "Pro Connect",
               title: "HR Contacts: Direct Recruiter WhatsApp Numbers",
               description:
-                "20 new recruiter contacts a day (WhatsApp-checked phone numbers and emails shared in public LinkedIn hiring posts), matched to your target roles, emailed every morning, with free 1-click messaging from the dashboard. ₹499/month.",
+                "The full list of recruiter contacts (WhatsApp-checked phone numbers and emails shared in public LinkedIn hiring posts) matching your target roles, new ones emailed every morning, with free 1-click messaging from the dashboard. ₹499/month.",
             },
             {
               kicker: "Pro Connect",
@@ -132,7 +132,7 @@ export default function Product() {
               kicker: "4. Reach out",
               title: "Recruiter Messages",
               description:
-                "Message recruiters who shared contact details in public LinkedIn hiring posts, on WhatsApp or email, from your own WhatsApp Web or Gmail. Pro Connect adds 20 HR Contacts a day.",
+                "Message recruiters who shared contact details in public LinkedIn hiring posts, on WhatsApp or email, from your own WhatsApp Web or Gmail. Pro Connect adds the full list of HR contacts matching your roles.",
             },
             {
               kicker: "5. Interview",
@@ -169,7 +169,7 @@ export default function Product() {
               kicker: "Pro Connect · ₹499/month",
               title: "Pro Plus Connections",
               description:
-                "Everything in Pro, plus HR Contacts (20 a day), Interview Call AI and the Upwork Proposal Copilot.",
+                "Everything in Pro, plus HR Contacts (all matching recruiter contacts), Interview Call AI and the Upwork Proposal Copilot.",
             },
             {
               kicker: "Hires · Pay as you go",

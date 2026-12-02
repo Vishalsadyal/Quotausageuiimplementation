@@ -11,14 +11,14 @@ AutoApply CV (https://www.autoapplycv.in) is an AI job search platform for softw
 - On LinkedIn, Naukri and Indeed, each confirmed application costs 1 free daily apply or 1 Hire; Pro and Pro Connect are unlimited. Every application is logged in the Applications tracker.
 - Jobs that require applying on a company website are skipped so the user can apply manually.
 - Recruiter outreach: WhatsApp and email outreach to recruiters from LinkedIn hiring posts, plus a LinkedIn auto-commenter.
-- HR Contacts (Pro Connect only): 20 new recruiter contacts a day (WhatsApp-checked phone numbers and recruiter emails shared publicly in LinkedIn hiring posts), matched to the user's target roles, emailed every morning, and messageable free with one click from /dashboard/hr-contacts. Recruiters can ask to be removed at /remove-my-contact.
+- HR Contacts (Pro Connect only): the full list of recruiter contacts (WhatsApp-checked phone numbers and recruiter emails shared publicly in LinkedIn hiring posts) matching the user's target roles in the job title or post description, with new ones emailed every morning, and messageable free with one click from /dashboard/hr-contacts. Recruiters can ask to be removed at /remove-my-contact.
 - Interview Call AI (formerly "Call Copilot", /dashboard/interview): keep the page open during an interview or client call; it listens and shows a short answer to each question from the user's own notes as soon as the other person stops talking. Works with any call app (Zoom, Google Meet, Teams, phone on speaker), English/Hindi/Hinglish, no extension needed, nothing from the call is saved. Included in Pro Connect and Coach.
 - The dashboard also tailors resumes for ATS (resume builder) and tracks every application.
 
 ## Plans and pricing
 - Free (₹0): 3 auto-apply actions per day, plus a one-time 30 free WhatsApp / email recruiter messages on signup (not for applies). Basic job matching, application tracker, resume builder, email notifications.
 - Pro (₹99 per month, limited 80% off offer vs ₹499): unlimited auto-apply, HR recruiter email & phone extractor, personal AI assistant that knows your account (free users get pre-written answers instead), direct WhatsApp support, advanced AI job matching, AI resume builder and optimization, interview preparation AI tools, weekly analytics, cover letter generator, LinkedIn, Naukri & Indeed auto-apply, priority support.
-- Pro Connect (₹499 per month): everything in Pro, plus HR Contacts (20 new recruiter contacts a day, emailed every morning, free 1-click messaging) and Interview Call AI.
+- Pro Connect (₹499 per month): everything in Pro, plus HR Contacts (every recruiter contact matching your roles, new ones emailed every morning, free 1-click messaging) and Interview Call AI.
 - Custom Hires wallet (pay as you go): 1 Hire = 1 submitted application. Minimum top-up ₹49. No monthly subscription. Paid Hires can be used beyond the free daily cap.
 - Payments are processed by Razorpay. Upgrade from Dashboard → Billing.
 - The free daily allowance resets every day at 00:00 UTC (5:30 AM IST).

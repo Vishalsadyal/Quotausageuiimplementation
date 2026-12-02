@@ -38,6 +38,21 @@ function parseBoundedInt(value: unknown, fallback: number, min: number, max: num
   return Math.max(min, Math.min(max, Math.floor(n)));
 }
 
+/**
+ * The job site of an entry. The job URL wins over the label: the extension's shared history sends Naukri and
+ * Indeed applies labelled "linkedin" too, which made a second (LinkedIn) record for the same job (6,060 duplicate
+ * rows in Nov 2026) and could charge the apply twice.
+ */
+function providerForEntry(label: unknown, data: unknown): ExtensionProvider {
+  const record = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const urls = [record.jobUrl, record.pageUrl].map((u) => String(u || "").toLowerCase());
+  if (urls.some((u) => u.includes("naukri.com"))) return "naukri";
+  if (urls.some((u) => /(^|\/\/|\.)indeed\./.test(u))) return "indeed";
+  if (urls.some((u) => u.includes("upwork.com"))) return "upwork";
+  if (urls.some((u) => u.includes("linkedin.com"))) return "linkedin";
+  return normalizeExtensionProvider(label || inferJobProvider(record));
+}
+
 function normalizeOutcome(value: unknown) {
   const v = String(value || "").trim().toUpperCase();
   if (v === "APPLIED" || v === "FAILED" || v === "SKIPPED" || v === "EXTERNAL") return v;
@@ -89,7 +104,7 @@ export async function POST(req: NextRequest) {
         outcomeType: normalizeOutcome(e?.outcomeType),
         entryId: String(e?.entryId || "").trim(),
         runId: String(e?.runId || "").trim(),
-        provider: normalizeExtensionProvider(e?.provider || inferJobProvider(e?.data)),
+        provider: providerForEntry(e?.provider, e?.data),
         data: e?.data && typeof e.data === "object" ? (e.data as Record<string, unknown>) : {},
       }))
       .filter((e) => Boolean(e.ts));
@@ -151,7 +166,8 @@ export async function POST(req: NextRequest) {
       const workLocation = String(data.workLocation || "").trim();
       const reasonCode = String(data.reasonCode || "").trim();
       // Why it was skipped, in words, and the exclude word that caused it ("Sales" found in the job description).
-      const reason = entry.outcomeType === "SKIPPED" ? String(data.reason || "").trim().slice(0, 200) : "";
+      // Failures keep their reason too (1,731 Naukri and 494 Indeed failures in Nov 2026 were stored with none).
+      const reason = entry.outcomeType === "SKIPPED" || entry.outcomeType === "FAILED" ? String(data.reason || "").trim().slice(0, 200) : "";
       const matchedWord = String(data.matchedWord || "").trim().slice(0, 80);
       const runId = String(entry.runId || "").trim();
       const sourceKey = extensionSourceKey(provider);

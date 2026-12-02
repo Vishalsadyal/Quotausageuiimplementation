@@ -329,6 +329,8 @@ async function runCycle(settings) {
   }
 
   for (const card of cardsToProcess) {
+    // The user is clicking / typing on the page: wait until they stop before opening the next job.
+    if (typeof cpWaitForUser === "function") await cpWaitForUser();
     const state = (await sendMessage({ type: "CP_GET_BOOTSTRAP" })).state;
     if (!state.running || state.paused) return false;
 

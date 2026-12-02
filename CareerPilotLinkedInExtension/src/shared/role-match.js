@@ -1,0 +1,124 @@
+/**
+ * Shared job-title checks for the Naukri, Indeed and LinkedIn runs (loaded before each site's content script).
+ *
+ * Why: an audit of 1 Nov - 2 Dec 2026 found ~44% of Naukri applies and ~18% of Indeed applies had a title
+ * with no word in common with the user's target job titles ("IT Intern", "Digital Marketing Intern",
+ * "Financial Planning" for a Java developer). Naukri / Indeed only checked that one skill word appeared
+ * anywhere in the job (Naukri's skill tags, Indeed's summary), and generic words ("Agile", "Git", "SQL",
+ * "ChatGPT") are in almost every job. 492 senior / lead / manager jobs also went to users with under 3 years.
+ */
+
+// Words in a job title that don't say which role it is ("Senior Java Developer" -> role word "java").
+const CP_ROLE_GENERIC = new Set(
+  (
+    "developer developers engineer engineers engineering programmer programmers intern interns internship trainee trainees " +
+    "fresher freshers graduate graduates junior jr senior sr lead associate assistant principal staff head chief " +
+    "executive specialist consultant officer member professional expert i ii iii iv v 1 2 3 4 " +
+    "the and or of for in with to at on a an remote hybrid onsite wfh office work from home full time part contract " +
+    "permanent temporary urgent urgently immediate immediately joiner joiners hiring opening openings vacancy required " +
+    "requirement wanted job jobs role roles position positions team opportunity level entry mid it"
+  ).split(" "),
+);
+
+// Same role, different words.
+const CP_ROLE_SYNONYMS = {
+  fullstack: ["full", "stack", "mern", "mean"],
+  backend: ["back", "server", "api"],
+  frontend: ["front", "ui"],
+  sde: ["software"],
+  swe: ["software"],
+  j2ee: ["java"],
+  springboot: ["spring", "boot", "java"],
+  reactjs: ["react"],
+  nodejs: ["node"],
+  dotnet: ["net"],
+  golang: ["go"],
+  ml: ["machine", "learning"],
+  ai: ["artificial", "intelligence"],
+  qa: ["quality", "test", "testing", "tester"],
+  sdet: ["test", "testing", "qa", "automation"],
+  devops: ["sre", "reliability"],
+  hr: ["human", "resources", "recruiter", "talent"],
+};
+
+/** "Full-Stack .NET / React.js Developer (Java)" -> ["fullstack", "dotnet", "reactjs", "java"]. */
+function cpRoleTokens(text) {
+  const t = ` ${String(text || "").toLowerCase()} `
+    .replace(/full[\s-]*stack/g, " fullstack ")
+    .replace(/back[\s-]*end/g, " backend ")
+    .replace(/front[\s-]*end/g, " frontend ")
+    .replace(/spring[\s-]*boot/g, " springboot ")
+    .replace(/react[\s.]*js/g, " reactjs ")
+    .replace(/node[\s.]*js/g, " nodejs ")
+    .replace(/\.net\b|\bdot[\s-]*net\b/g, " dotnet ")
+    .replace(/c\+\+/g, " cpp ")
+    .replace(/c#/g, " csharp ")
+    .replace(/[^a-z0-9]+/g, " ");
+  return t.split(" ").filter((w) => w && !CP_ROLE_GENERIC.has(w));
+}
+
+/** A token and everything it also stands for ("fullstack" -> fullstack, full, stack, mern, mean). */
+function cpRoleExpand(tokens) {
+  const out = new Set();
+  for (const token of tokens) {
+    out.add(token);
+    for (const alias of CP_ROLE_SYNONYMS[token] || []) out.add(alias);
+    for (const [key, aliases] of Object.entries(CP_ROLE_SYNONYMS)) if (aliases.includes(token)) out.add(key);
+  }
+  return out;
+}
+
+function cpRoleList(value) {
+  return (Array.isArray(value) ? value : String(value || "").split(/[,\n;|]/)).map((v) => String(v || "").trim()).filter(Boolean);
+}
+
+/**
+ * Does the job title fit one of the target job titles? "" = yes (or no targets set), otherwise the reason.
+ * A title fits when it shares a role word with any target ("Associate Software Engineer" fits "Software
+ * Engineer", "Node Js Backend Developer" fits "Backend Engineer"); generic words like "Engineer" or "Intern" alone don't count.
+ */
+function cpTitleTargetReason(title, searchTerms) {
+  const targets = cpRoleList(searchTerms);
+  if (!targets.length || !String(title || "").trim()) return "";
+  const titleWords = cpRoleExpand(cpRoleTokens(title));
+  if (!titleWords.size) return `"${String(title).slice(0, 50)}" doesn't name a role from your job titles`;
+  for (const target of targets) {
+    const targetWords = cpRoleExpand(cpRoleTokens(target));
+    // A target with no role word ("Fresher", "Intern", "IT Jobs") can't narrow anything: any title fits.
+    if (!targetWords.size) return "";
+    for (const w of targetWords) if (titleWords.has(w)) return "";
+  }
+  const shown = targets.slice(0, 4).join(", ") + (targets.length > 4 ? ", ..." : "");
+  return `Title doesn't match your job titles (${shown})`;
+}
+
+/** A senior / lead / manager title for someone with under 3 years: the reason, else "". */
+const CP_SENIOR_RE = /\b(senior|sr\.?|lead|principal|staff|architect|head|manager|director|vp|avp|chief)\b/i;
+
+/**
+ * A senior / lead / manager title for someone with under 3 years: the reason, else "".
+ * Not when the user's own job titles ask for such roles ("Senior .NET Developer", "Engineering Manager").
+ */
+function cpSeniorTitleReason(title, years, searchTerms) {
+  const y = Number(years);
+  if (!Number.isFinite(y) || y < 0 || y >= 3) return "";
+  if (!CP_SENIOR_RE.test(String(title || ""))) return "";
+  if (cpRoleList(searchTerms).some((term) => CP_SENIOR_RE.test(term))) return "";
+  return `Senior role ("${String(title).slice(0, 40)}"), you have ${y} years`;
+}
+
+/**
+ * The settings a Naukri / Indeed run uses: that site's own job titles and locations from the dashboard
+ * (Preferences > Naukri & Indeed) when set, else the main ones. Applied once where each site loads settings.
+ */
+function cpSiteSettings(settings, site) {
+  const s = settings && typeof settings === "object" ? settings : {};
+  const titles = cpRoleList(s[`${site}SearchTerms`]);
+  const places = cpRoleList(s[`${site}Locations`]);
+  if (!titles.length && !places.length) return s;
+  return {
+    ...s,
+    ...(titles.length ? { searchTerms: titles } : {}),
+    ...(places.length ? { searchLocation: places[0], filterLocations: places } : {}),
+  };
+}

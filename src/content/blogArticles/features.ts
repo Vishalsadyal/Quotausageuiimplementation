@@ -219,7 +219,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>For a broader comparison that also covers company career sites, see <a href="/blog/auto-apply-job-boards-linkedin-indeed-company">LinkedIn vs Indeed vs company sites</a>.</p>
 
     <h2>Beyond applying: reaching recruiters directly</h2>
-    <p>Applications are one channel. On LinkedIn, many recruiters publish hiring posts with their email or WhatsApp number, and AutoApply CV can help you reach them by WhatsApp or email. If you want those contacts delivered to you, the Pro Connect plan (₹499/month) adds 20 matched <a href="/hr-whatsapp-contacts">HR contacts</a> a day on top of everything in Pro.</p>
+    <p>Applications are one channel. On LinkedIn, many recruiters publish hiring posts with their email or WhatsApp number, and AutoApply CV can help you reach them by WhatsApp or email. If you want those contacts delivered to you, the Pro Connect plan (₹499/month) adds the full list of <a href="/hr-whatsapp-contacts">HR contacts</a> matching your roles on top of everything in Pro.</p>
 
     <h2>Frequently asked questions</h2>
     <h3>Do I need three different tools?</h3>
@@ -243,7 +243,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>Avoid paid "HR database" lists sold on Telegram or WhatsApp groups. The numbers are often old, the people on them never agreed to be contacted, and messaging them is far more likely to get you reported than hired.</p>
 
     <h2>Getting matched contacts without searching every day</h2>
-    <p>Searching LinkedIn posts by hand works, but it takes time every day. AutoApply CV's HR Contacts feature does the collecting for you: it gathers recruiter numbers and emails that recruiters shared publicly in LinkedIn hiring posts, checks that phone numbers are on WhatsApp, and matches them to the target roles in your profile. You get 20 new recruiter contacts a day, emailed every morning at about 9 AM IST and listed in your dashboard, where you can message them free in one click. It is part of the Pro Connect plan at ₹499/month, which also includes everything in Pro. Details are on the <a href="/hr-whatsapp-contacts">HR WhatsApp contacts page</a>.</p>
+    <p>Searching LinkedIn posts by hand works, but it takes time every day. AutoApply CV's HR Contacts feature does the collecting for you: it gathers recruiter numbers and emails that recruiters shared publicly in LinkedIn hiring posts, checks that phone numbers are on WhatsApp, and matches them to the target roles in your profile. You get every recruiter contact that matches your roles, listed in your dashboard, with new ones emailed every morning at about 9 AM IST, where you can message them free in one click. It is part of the Pro Connect plan at ₹499/month, which also includes everything in Pro. Details are on the <a href="/hr-whatsapp-contacts">HR WhatsApp contacts page</a>.</p>
 
     <h2>What to send: the first message</h2>
     <p>A recruiter with an open role may receive dozens of messages a day on WhatsApp. Yours should take ten seconds to read and give them everything they need to decide. Include:</p>
@@ -290,7 +290,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <h3>Should I send my resume in the first message?</h3>
     <p>Yes. Attach it as a PDF so the recruiter doesn't need to ask.</p>
     <h3>How many contacts does Pro Connect include?</h3>
-    <p>20 new recruiter contacts a day, matched to your target roles. See <a href="/pricing">pricing</a> for plan details.</p>
+    <p>The full list of recruiter contacts matching your target roles. See <a href="/pricing">pricing</a> for plan details.</p>
 
     <h2>Your next step</h2>
     <p>Write your own version of the first message above, with your role, experience, notice period and location, and save it in your phone's notes. Then find one hiring post for your role today and send it.</p>

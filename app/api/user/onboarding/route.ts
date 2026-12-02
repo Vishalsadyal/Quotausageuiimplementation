@@ -36,8 +36,9 @@ const onboardingDraftSchema = z.object({
       salaryMin: z.string().max(80).optional(),
       salaryMax: z.string().max(80).optional(),
       preferredCountries: z.string().max(800).optional(),
-      excludedCompanies: z.string().max(1600).optional(),
-      excludedKeywords: z.string().max(1600).optional(),
+      // 100+ exclude keywords / companies: was 1600 characters, which made the whole draft save fail.
+      excludedCompanies: z.string().max(20000).optional(),
+      excludedKeywords: z.string().max(20000).optional(),
       educationLevel: z.string().max(100).optional(),
       englishProficiency: z.string().max(100).optional(),
     })
@@ -48,7 +49,7 @@ const onboardingDraftSchema = z.object({
       z.object({
         questionKey: z.string().max(160),
         questionLabel: z.string().max(500),
-        answer: z.string().max(1000),
+        answer: z.string().max(20000), // exclude-keyword lists are long (see LONG_LIST_ANSWER_KEYS)
       }),
     )
     .max(300)

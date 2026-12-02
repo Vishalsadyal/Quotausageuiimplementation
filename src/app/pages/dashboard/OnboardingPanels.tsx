@@ -332,7 +332,7 @@ const PLAN_COMPARE: Record<"pro" | "connect" | "coach", { name: string; rows: Ar
     rows: [
       ["Auto-applies per day", "3", "Unlimited"],
       ["Recruiter outreach", "Hires", "Unlimited"],
-      ["New HR contacts a day", "No", "20"],
+      ["HR contacts for your roles", "3 a day", "Full list"],
       ["Daily contacts email", "No", "Yes"],
       ["Interview Call AI", "No", "Yes"],
       ["Upwork Proposal Copilot", "No", "Yes"],

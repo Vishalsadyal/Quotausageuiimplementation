@@ -197,7 +197,7 @@ export default function Pricing() {
       description: 'Pro plus recruiter contacts',
       features: [
         'Everything in Pro',
-        '20 matched HR contacts a day',
+        'Full list of HR contacts for your roles',
         'Verified WhatsApp numbers and emails',
         'Daily contacts email',
         'Interview Call AI',
@@ -599,7 +599,7 @@ export default function Pricing() {
             <p>
               Pro Connect adds{' '}
               <Link to="/hr-whatsapp-contacts" className="font-semibold text-purple-700 hover:underline">HR WhatsApp contacts</Link>{' '}
-              (20 matched recruiter contacts a day) and{' '}
+              (every recruiter contact matching your roles) and{' '}
               <Link to="/interview-call-ai" className="font-semibold text-purple-700 hover:underline">Interview Call AI</Link>{' '}
               for live answers in interview calls. Placement agencies can manage many candidates with{' '}
               <Link to="/recruitment-agency" className="font-semibold text-purple-700 hover:underline">team plans for recruitment agencies</Link>.

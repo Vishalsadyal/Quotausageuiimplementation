@@ -184,7 +184,7 @@ export default function Home() {
     {
       icon: Phone,
       title: 'Recruiter Outreach & HR WhatsApp Contacts',
-      description: 'Message recruiters from LinkedIn hiring posts on WhatsApp or email. Pro Connect adds 20 new recruiter contacts a day, emailed every morning.',
+      description: 'Message recruiters from LinkedIn hiring posts on WhatsApp or email. Pro Connect adds the full list of recruiter contacts matching your roles, with new ones emailed every morning.',
       gradient: 'from-emerald-500 to-teal-500'
     },
     {

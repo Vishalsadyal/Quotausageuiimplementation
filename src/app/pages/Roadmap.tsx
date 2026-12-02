@@ -76,7 +76,7 @@ export default function Roadmap() {
             {
               kicker: "October 2026",
               title: "Pro Connect with HR Contacts",
-              description: "A ₹499 per month plan: everything in Pro plus 20 recruiter contacts a day from public LinkedIn hiring posts, emailed every morning.",
+              description: "A ₹499 per month plan: everything in Pro plus the full list of recruiter contacts from public LinkedIn hiring posts that match your roles, with new ones emailed every morning.",
             },
             {
               kicker: "October 2026",

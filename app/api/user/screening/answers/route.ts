@@ -5,7 +5,11 @@ import { requireAuth } from "src/lib/guards";
 import { ok, fail, handleApiError, parsePagination } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
 import { writeAuditLog } from "src/lib/audit";
-import { forcedScreeningAnswerType } from "src/lib/screening-groups";
+import { CLEARABLE_LIST_ANSWER_KEYS, forcedScreeningAnswerType, LONG_LIST_ANSWER_KEYS, screeningGroupFor, screeningRuleKey } from "src/lib/screening-groups";
+import { badAnswerReason, isEchoAnswer } from "src/lib/screening-answer-guard";
+
+// General profile answers: only a question asking that same thing may write them.
+const PROFILE_KEYS = new Set(["years_of_experience", "notice_period_days", "notice_period", "current_ctc", "expected_ctc"]);
 import { latestAnswerRows } from "src/lib/latest-answers";
 import {
   AnswerType,
@@ -21,16 +25,21 @@ const answerTypeSchema = z.enum(["text", "boolean", "number", "choice", "multise
 const sourceSchema = z.enum(["manual", "linkedin_import", "resume_parse", "extension_capture", "system"]);
 
 // Answers hold up to 1000 characters. Keyword lists (Upwork keywords, exclude / skip keywords) can have 100+ words, so they may be longer.
-const LONG_ANSWER_KEYS = new Set(["upwork_keywords", "bad_words", "exclude_keywords"]);
+const LONG_ANSWER_KEYS = LONG_LIST_ANSWER_KEYS;
 
 const saveAnswerSchema = z
   .object({
     questionKey: z.string().trim().min(1).max(160),
     questionLabel: z.string().trim().min(1).max(500),
-    answer: z.string().trim().min(1).max(UPWORK_KEYWORDS_MAX_CHARS),
+    // Empty only for a keyword / skill list being cleared (refine below).
+    answer: z.string().trim().max(UPWORK_KEYWORDS_MAX_CHARS),
     answerType: answerTypeSchema.optional().default("text"),
     source: sourceSchema.optional().default("manual"),
     lastUsed: z.string().trim().max(80).optional(),
+  })
+  .refine((value) => value.answer.length > 0 || CLEARABLE_LIST_ANSWER_KEYS.has(value.questionKey), {
+    message: "Answer is required",
+    path: ["answer"],
   })
   .refine((value) => LONG_ANSWER_KEYS.has(value.questionKey) || value.answer.length <= 1000, {
     message: "Answer is too long (1000 characters max)",
@@ -100,7 +109,8 @@ export async function GET(req: Request) {
         const questionKey = String(meta.questionKey || "").trim();
         const questionLabel = String(meta.questionLabel || "").trim();
         const answer = String(meta.answer || "").trim();
-        if (!questionKey || !questionLabel || !answer) continue;
+        if (!questionKey || !questionLabel) continue;
+        if (!answer && !CLEARABLE_LIST_ANSWER_KEYS.has(questionKey)) continue;
         if (!latestByKey.has(questionKey)) {
           latestByKey.set(questionKey, {
             questionKey,
@@ -172,6 +182,29 @@ export async function POST(req: NextRequest) {
 
     if (!answersList.length) {
       return fail("Invalid answer payload", 400);
+    }
+
+    // Never store the question copied back as its answer (it was reused on every later form), a bare unit
+    // ("Annually") or a salary with no amount. Typed by the user on the dashboard ("manual") is kept as is.
+    const rejected: Array<{ questionKey: string; reason: string }> = [];
+    for (let i = answersList.length - 1; i >= 0; i--) {
+      const item = answersList[i];
+      if (!item.answer && CLEARABLE_LIST_ANSWER_KEYS.has(item.questionKey)) continue; // "Clear all" on a list
+      const reason = item.source === "manual" ? (isEchoAnswer(item.questionLabel, item.answer) ? "answer repeats the question" : "") : badAnswerReason(item.questionLabel, item.answer);
+      if (reason) {
+        rejected.push({ questionKey: item.questionKey, reason });
+        answersList.splice(i, 1);
+        continue;
+      }
+      // "How many years of experience in AWS?" saved under the general years_of_experience key replaced the
+      // user's real years with 0. A question about one thing keeps its own key.
+      if (PROFILE_KEYS.has(item.questionKey) && item.questionLabel && screeningGroupFor(item.questionLabel) !== screeningGroupFor(item.questionKey)) {
+        const own = screeningRuleKey(item.questionLabel).slice(0, 160);
+        if (own && !PROFILE_KEYS.has(own)) item.questionKey = own;
+      }
+    }
+    if (!answersList.length) {
+      return fail(`Answer not saved: ${rejected[0]?.reason || "not a real answer"}`, 422);
     }
 
     // A summary or other free-text answer is text, even when it has commas and was sent as multiselect.

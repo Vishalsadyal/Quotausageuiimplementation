@@ -1,8 +1,10 @@
 import crypto from "crypto";
+import { EXP_BUCKETS, OTHER_ROLES, matchesExp, passesJobFilter, type HrPoolFacets } from "src/lib/hr-job-filters";
 import { promises as dns } from "dns";
 import { prisma } from "src/lib/prisma";
 import { sendMail } from "src/lib/mail";
-import { hasHrContacts } from "src/lib/plans";
+import { hasHrContacts, planAmountPaise } from "src/lib/plans";
+import { evaluateDiscountForOrder } from "src/lib/discounts";
 import { extractJobDetails, stripPostHeader } from "src/lib/hr-job-details";
 
 /**
@@ -17,7 +19,8 @@ import { extractJobDetails, stripPostHeader } from "src/lib/hr-job-details";
  *   removeContact              recruiter opt-out (keeps only a hash)
  */
 
-export const DAILY_LIMIT = 20;
+// Kept for older callers: the first page size (Pro Connect now sees every matching contact, see HR_PAGE_SIZE).
+export const DAILY_LIMIT = 50;
 /** A recruiter goes to at most this many users per 7 days, so nobody gets flooded. */
 export const WEEKLY_PER_CONTACT_CAP = 25;
 /** Contacts not seen again within this window are no longer handed out. */
@@ -291,49 +294,192 @@ function scoreContact(
 }
 
 /**
- * Today's contacts for a Pro Connect user: tops the day up to DAILY_LIMIT with contacts they have
- * never received, best role match first, then verified, then freshest. Safe to call repeatedly.
+ * Pro Connect sees every pool contact that matches their roles (title or post description), not 20 a day:
+ * HR_PAGE_SIZE are added when the page opens, "Load more" adds the next HR_PAGE_SIZE (best match first,
+ * honouring the page's filters), up to HR_DAILY_VIEW_CAP a day so the pool can't be scraped in one go.
  */
-export async function assignDailyContacts(userId: string, day = istDay()) {
-  const already = await prisma.hrContactDelivery.count({ where: { userId, day } });
-  const need = DAILY_LIMIT - already;
-  if (need <= 0) return 0;
+export const HR_PAGE_SIZE = 50;
+export const HR_DAILY_VIEW_CAP = Number(process.env.HR_CONTACTS_DAILY_VIEW_CAP || 300);
+
+export type HrContactFilter = { role?: string; mode?: string; type?: string; exp?: string; location?: string };
+
+type PoolContact = {
+  id: string;
+  kind: string;
+  keywords: string;
+  jobTitle: string;
+  company: string;
+  postUrl: string;
+  workMode: string;
+  jobType: string;
+  expMin: number | null;
+  expMax: number | null;
+  location: string;
+  waStatus: string;
+  emailStatus: string;
+  lastSeenAt: Date;
+  contributorCount: number;
+  delivered: boolean;
+  weekDeliveries: number;
+  roles: string[];
+};
+
+/**
+ * The contacts this user may see: fresh (CONTACT_TTL_DAYS), not known to be invalid, not ones they found
+ * themselves, and matching one of their roles in the job title or post description. With no roles set, all.
+ */
+// Each user's pool for a minute, so changing a filter or loading more doesn't re-read ~2,000 contacts.
+// "Load more" marks the cached rows it hands out as delivered (assignMoreContacts), so the cache stays right.
+const POOL_CACHE_MS = 60_000;
+const poolCache = new Map<string, { at: number; contacts: PoolContact[] }>();
+
+export async function hrPool(userId: string, rolePhrases: string[]) {
+  const cacheKey = `${userId}|${rolePhrases.join("|")}`;
+  const cached = poolCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < POOL_CACHE_MS) return cached.contacts;
 
   const now = Date.now();
-  const candidates = await prisma.hrContact.findMany({
-    where: {
-      lastSeenAt: { gte: new Date(now - CONTACT_TTL_DAYS * DAY_MS) },
-      deliveries: { none: { userId } },
-      sightings: { none: { userId } }, // they already have contacts they found themselves
-      NOT: [{ kind: "phone", waStatus: "invalid" }, { kind: "email", emailStatus: "invalid" }],
-    },
-    orderBy: { lastSeenAt: "desc" },
-    take: 600,
-    select: {
-      id: true,
-      kind: true,
-      keywords: true,
-      waStatus: true,
-      emailStatus: true,
-      lastSeenAt: true,
-      contributorCount: true,
-      _count: { select: { deliveries: { where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } } } } },
-    },
-  });
+  // Three flat queries in parallel. Per-contact sub-counts (deliveries to this user, deliveries this week)
+  // made this take ~4 s for 2,000 contacts.
+  const [rows, mine, weekly] = await Promise.all([
+    prisma.hrContact.findMany({
+      where: {
+        lastSeenAt: { gte: new Date(now - CONTACT_TTL_DAYS * DAY_MS) },
+        sightings: { none: { userId } },
+        NOT: [{ kind: "phone", waStatus: "invalid" }, { kind: "email", emailStatus: "invalid" }],
+      },
+      orderBy: { lastSeenAt: "desc" },
+      take: 5000,
+      select: {
+        id: true,
+        kind: true,
+        keywords: true,
+        jobTitle: true,
+        company: true,
+        postUrl: true,
+        workMode: true,
+        jobType: true,
+        expMin: true,
+        expMax: true,
+        location: true,
+        waStatus: true,
+        emailStatus: true,
+        lastSeenAt: true,
+        contributorCount: true,
+      },
+    }),
+    prisma.hrContactDelivery.findMany({ where: { userId }, select: { contactId: true } }),
+    prisma.hrContactDelivery.groupBy({
+      by: ["contactId"],
+      where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } },
+      _count: { _all: true },
+    }),
+  ]);
+  const delivered = new Set(mine.map((d) => d.contactId));
+  const weekCount = new Map(weekly.map((w) => [w.contactId, w._count._all]));
 
-  const wanted = await userRoleKeywords(userId);
-  const picked = candidates
-    .filter((c) => c._count.deliveries < WEEKLY_PER_CONTACT_CAP)
+  const contacts: PoolContact[] = [];
+  for (const r of rows) {
+    const roles = rolePhrases.filter((phrase) => contactMatchesRole(r.keywords, phrase));
+    if (rolePhrases.length && !roles.length) continue; // not about any of their roles
+    contacts.push({ ...r, delivered: delivered.has(r.id), weekDeliveries: weekCount.get(r.id) || 0, roles });
+  }
+  poolCache.set(cacheKey, { at: Date.now(), contacts });
+  if (poolCache.size > 500) poolCache.delete(poolCache.keys().next().value as string);
+  return contacts;
+}
+
+function passesContactFilter(c: PoolContact, f: HrContactFilter) {
+  if (f.role && (f.role === OTHER_ROLES ? c.roles.length > 0 : !c.roles.includes(f.role))) return false;
+  return passesJobFilter(c, { modes: f.mode ? [f.mode] : [], types: f.type ? [f.type] : [], exp: f.exp || "", location: f.location || "" });
+}
+
+/** Counts for every filter option over the whole pool (shown next to each option, also as a peek to free users). */
+export function poolFacets(contacts: PoolContact[]): HrPoolFacets {
+  const facets: HrPoolFacets = {
+    total: contacts.length,
+    roles: {},
+    otherRoles: 0,
+    modes: {},
+    types: {},
+    exp: {},
+    locations: [],
+    onWhatsApp: 0,
+    emails: 0,
+    newThisWeek: 0,
+  };
+  const places = new Map<string, number>();
+  const weekAgo = Date.now() - 7 * DAY_MS;
+  for (const c of contacts) {
+    if (c.kind === "phone" && c.waStatus === "valid") facets.onWhatsApp += 1;
+    if (c.kind === "email") facets.emails += 1;
+    if (c.lastSeenAt.getTime() >= weekAgo) facets.newThisWeek += 1;
+    if (!c.roles.length) facets.otherRoles += 1;
+    for (const r of c.roles) facets.roles[r] = (facets.roles[r] || 0) + 1;
+    if (c.workMode) facets.modes[c.workMode] = (facets.modes[c.workMode] || 0) + 1;
+    if (c.jobType) facets.types[c.jobType] = (facets.types[c.jobType] || 0) + 1;
+    for (const b of EXP_BUCKETS) if (matchesExp(c, b.key)) facets.exp[b.key] = (facets.exp[b.key] || 0) + 1;
+    for (const place of c.location.split(",").map((x) => x.trim()).filter(Boolean)) places.set(place, (places.get(place) || 0) + 1);
+  }
+  facets.locations = Array.from(places.entries()).sort((a, b) => b[1] - a[1]).slice(0, 30);
+  return facets;
+}
+
+/** Pool contacts not yet shown to this user that pass the filter (and the weekly per-recruiter cap). */
+export function unseenMatching(contacts: PoolContact[], filter: HrContactFilter = {}) {
+  return contacts.filter((c) => !c.delivered && c.weekDeliveries < WEEKLY_PER_CONTACT_CAP && passesContactFilter(c, filter));
+}
+
+/**
+ * Adds up to `count` more contacts to today's list (best match first, honouring the filter), never past
+ * HR_DAILY_VIEW_CAP for the day. Returns how many were added.
+ */
+export async function assignMoreContacts(
+  userId: string,
+  contacts: PoolContact[],
+  count: number,
+  filter: HrContactFilter = {},
+  day = istDay(),
+  // Already known by the caller (saves a database round trip each).
+  known: { shownToday?: number; wanted?: Set<string> } = {},
+) {
+  const already = known.shownToday ?? (await prisma.hrContactDelivery.count({ where: { userId, day } }));
+  const room = Math.min(count, HR_DAILY_VIEW_CAP - already);
+  if (room <= 0) return 0;
+  const wanted = known.wanted ?? (await userRoleKeywords(userId));
+  const now = Date.now();
+  const picked = unseenMatching(contacts, filter)
     .map((c) => ({ id: c.id, score: scoreContact(c, wanted, now) }))
     .sort((a, b) => b.score - a.score)
-    .slice(0, need);
+    .slice(0, room);
   if (!picked.length) return 0;
-
   const res = await prisma.hrContactDelivery.createMany({
     data: picked.map((p) => ({ userId, contactId: p.id, day })),
     skipDuplicates: true,
   });
+  for (const p of picked) {
+    const c = contacts.find((x) => x.id === p.id);
+    if (c) c.delivered = true;
+  }
   return res.count;
+}
+
+/**
+ * Today's first page for a Pro Connect user (the daily job and the first page open): tops the day up to
+ * HR_PAGE_SIZE matching contacts they have never received. Safe to call repeatedly.
+ */
+export async function assignDailyContacts(userId: string, day = istDay()) {
+  const already = await prisma.hrContactDelivery.count({ where: { userId, day } });
+  const need = HR_PAGE_SIZE - already;
+  if (need <= 0) return 0;
+  const contacts = await hrPool(userId, await userRolePhrases(userId));
+  return assignMoreContacts(userId, contacts, need, {}, day);
+}
+
+/** Where a matched role was found: the job title, or only the post description. */
+export function matchedWhere(jobTitle: string, roles: string[]) {
+  const titleWords = roleKeywords(jobTitle).join(" ");
+  return Object.fromEntries(roles.map((r) => [r, contactMatchesRole(titleWords, r) ? "title" : "description"])) as Record<string, "title" | "description">;
 }
 
 export const DELIVERY_SELECT = {
@@ -372,8 +518,30 @@ export const FREE_DEMO_CONTACTS = 3;
  * Not stored as deliveries, so it never eats into the 20 a day after upgrading. The pick is the same
  * all day (seeded by user + day) and differs between users, so the same recruiters are not shown to everyone.
  */
-export async function pickDemoContacts(userId: string, day = istDay()) {
+export async function pickDemoContacts(
+  userId: string,
+  day = istDay(),
+  // The user's pool (hrPool) and role words when the caller has them: then only ~12 full rows are read
+  // instead of 300 with their post text (that took ~1.4 s).
+  known: { pool?: PoolContact[]; wanted?: Set<string> } = {},
+) {
   const now = Date.now();
+  if (known.pool) {
+    const wanted = known.wanted ?? (await userRoleKeywords(userId));
+    const seed = (id: string) => parseInt(crypto.createHash("md5").update(`${userId}:${day}:${id}`).digest("hex").slice(0, 6), 16) / 0xffffff;
+    const ranked = known.pool
+      .filter((c) => now - c.lastSeenAt.getTime() < 14 * DAY_MS)
+      .map((c) => ({ id: c.id, score: scoreContact(c, wanted, now) + (c.jobTitle ? 3 : 0) + (c.postUrl ? 2 : 0) + seed(c.id) * 8 }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 12);
+    if (!ranked.length) return [];
+    const rows = await prisma.hrContact.findMany({ where: { id: { in: ranked.map((r) => r.id) } }, select: DELIVERY_SELECT.contact.select });
+    const order = new Map(ranked.map((r, i) => [r.id, i]));
+    const sorted = rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    // The demo sells the plan: complete contacts (a job title and real post text) first.
+    const complete = sorted.filter((c) => c.jobTitle && c.postSnippet.length >= 80);
+    return (complete.length >= FREE_DEMO_CONTACTS ? complete : sorted).slice(0, FREE_DEMO_CONTACTS);
+  }
   const candidates = await prisma.hrContact.findMany({
     where: {
       lastSeenAt: { gte: new Date(now - 14 * DAY_MS) },
@@ -456,4 +624,35 @@ export async function sendDailyContactsEmail(userId: string, day = istDay()) {
   });
   await prisma.hrContactDelivery.updateMany({ where: { id: { in: deliveries.map((d) => d.id) } }, data: { emailedAt: new Date() } });
   return deliveries.length;
+}
+
+/**
+ * The Pro Connect offer this user can use right now (e.g. GOINDIA: ₹99 for 30 days), for the HR Contacts upgrade
+ * card: an active plan_connect code that has started, has not ended, has uses left and this user has not used.
+ * `endsAt` is the code's real end date (null = no end date set, so the page shows no "offer ends" timer).
+ */
+export async function connectOfferFor(userId: string) {
+  const now = new Date();
+  const codes = await prisma.discountCode.findMany({
+    where: {
+      active: true,
+      target: { in: ["plan_connect", "all"] },
+      AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
+    },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+    select: { code: true, endsAt: true },
+  });
+  const baseRupees = Math.round(planAmountPaise("connect") / 100);
+  for (const c of codes) {
+    try {
+      const applied = await evaluateDiscountForOrder({ codeInput: c.code, userId, context: "plan_connect", baseRupees, now });
+      if (applied && applied.finalRupees < baseRupees) {
+        return { code: applied.code, priceRupees: applied.finalRupees, baseRupees, endsAt: c.endsAt ? c.endsAt.toISOString() : null };
+      }
+    } catch {
+      // not usable by this user (used already, limit reached...): try the next code
+    }
+  }
+  return null;
 }

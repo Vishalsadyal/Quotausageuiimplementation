@@ -153,7 +153,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         {
           "@type": "Offer",
           name: "Pro Connect",
-          description: "Everything in Pro, plus 20 matched HR contacts a day and Interview Call AI, billed monthly.",
+          description: "Everything in Pro, plus all HR contacts matching your roles and Interview Call AI, billed monthly.",
           price: "499",
           priceCurrency: "INR",
           priceSpecification: {
@@ -468,7 +468,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/hr-whatsapp-contacts": {
     title: "HR WhatsApp Numbers & Recruiter Contacts | AutoApply CV",
     description:
-      "Get 20 recruiter contacts a day in India: WhatsApp-checked HR numbers and emails from LinkedIn hiring posts, matched to your roles. Pro Connect ₹499/month.",
+      "Every recruiter contact for your roles in India: WhatsApp-checked HR numbers and emails from LinkedIn hiring posts. Pro Connect ₹499/month.",
     index: true,
     structuredData: [
       {
@@ -480,7 +480,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         areaServed: { "@type": "Country", name: "India" },
         provider: { "@type": "Organization", name: "AutoApply CV", url: "https://www.autoapplycv.in" },
         description:
-          "20 new recruiter contacts a day, with WhatsApp-checked phone numbers and recruiter emails shared publicly in LinkedIn hiring posts, matched to your target roles and emailed every morning.",
+          "The full list of recruiter contacts matching your target roles, with WhatsApp-checked phone numbers and recruiter emails shared publicly in LinkedIn hiring posts. New ones are emailed every morning.",
         offers: {
           "@type": "Offer",
           name: "Pro Connect",
@@ -496,7 +496,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         name: "How to get HR WhatsApp contacts for your job search",
         step: [
           { "@type": "HowToStep", name: "Choose Pro Connect", text: "Sign up, choose Pro Connect and add your target job roles to your profile." },
-          { "@type": "HowToStep", name: "Receive daily contacts", text: "Get 20 new matched recruiter contacts every morning by email and in your dashboard." },
+          { "@type": "HowToStep", name: "See your matching contacts", text: "See every recruiter contact matching your roles in your dashboard, with new ones emailed every morning." },
           { "@type": "HowToStep", name: "Message recruiters", text: "Message each recruiter on WhatsApp or email in one click, free." },
         ],
       },

@@ -79,7 +79,7 @@ export default function AutoApply() {
               kicker: "Pro Connect · ₹499/month",
               title: "Pro Plus Recruiter Contacts",
               description:
-                "Everything in Pro, plus HR Contacts (20 new recruiter contacts a day), Interview Call AI for live interview calls, and the Upwork Proposal Copilot for freelancers.",
+                "Everything in Pro, plus HR Contacts (the full list of recruiter contacts matching your roles), Interview Call AI for live interview calls, and the Upwork Proposal Copilot for freelancers.",
             },
           ],
         },

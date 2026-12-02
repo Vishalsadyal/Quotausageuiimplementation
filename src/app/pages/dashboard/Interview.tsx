@@ -253,7 +253,7 @@ export default function Interview() {
   return (
     <LockedPreview
       title="A quick answer for every interview question, live"
-      description="Keep this page open during your interview or client call. It listens and shows a short answer, from your own notes, as soon as the other person stops talking. Works with any call app, in English, Hindi or Hinglish. Included in Pro Connect with 20 HR contacts a day and everything in Pro."
+      description="Keep this page open during your interview or client call. It listens and shows a short answer, from your own notes, as soon as the other person stops talking. Works with any call app, in English, Hindi or Hinglish. Included in Pro Connect with the full list of HR contacts matching your roles and everything in Pro."
     >
       <CallCopilot preview />
     </LockedPreview>

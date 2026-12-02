@@ -5,25 +5,33 @@ import { ok, fail, handleApiError } from "src/lib/api";
 import { prisma } from "src/lib/prisma";
 import { hasHrContacts } from "src/lib/plans";
 import {
-  DAILY_LIMIT,
   DELIVERY_SELECT,
   FREE_DEMO_CONTACTS,
+  HR_DAILY_VIEW_CAP,
+  HR_PAGE_SIZE,
   pickDemoContacts,
-  assignDailyContacts,
+  assignMoreContacts,
+  connectOfferFor,
   contactMatchesRole,
+  hrPool,
   istDay,
+  matchedWhere,
+  poolFacets,
+  unseenMatching,
   userRoleKeywords,
   userRolePhrases,
+  type HrContactFilter,
 } from "src/lib/hr-contacts";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/user/hr-contacts?history=1
+ * GET /api/user/hr-contacts?history=1&more=1&role=&mode=&type=&exp=&location=
  *
- * Pro Connect: today's contacts (assigned on first open of the day if the daily job has not run
- * yet) plus, with history=1, earlier days. Other plans: FREE_DEMO_CONTACTS real contacts a day as a
- * free demo, plus a locked preview with counts only (no more numbers or emails) of the rest.
+ * Pro Connect: every pool contact matching their roles (job title or post description), HR_PAGE_SIZE at a
+ * time: the first page on open, the next with more=1 (best match first, honouring the filters), up to
+ * HR_DAILY_VIEW_CAP a day. With history=1, earlier days too. Other plans: FREE_DEMO_CONTACTS real contacts a
+ * day as a free demo, plus a locked preview. Both get `pool`: filter counts over all matching contacts.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -31,75 +39,104 @@ export async function GET(req: NextRequest) {
     if ("error" in authResult) return authResult.error;
     const userId = authResult.auth.user.id;
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { plan: true, shareOutreachContacts: true, hrContactsDailyEmail: true },
-    });
+    // Independent reads run together: each round trip to the database costs ~300 ms.
+    const day = istDay();
+    const [user, rolePhrases, wanted, shownToday] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { plan: true, shareOutreachContacts: true, hrContactsDailyEmail: true },
+      }),
+      userRolePhrases(userId),
+      userRoleKeywords(userId),
+      prisma.hrContactDelivery.count({ where: { userId, day } }),
+    ]);
     if (!user) return fail("User not found", 404, "USER_NOT_FOUND");
     const settings = { shareOutreachContacts: user.shareOutreachContacts, dailyEmail: user.hrContactsDailyEmail };
+
+    const pool = await hrPool(userId, rolePhrases);
+    const facets = poolFacets(pool);
 
     if (!hasHrContacts(user.plan)) {
       // Locked: how many fresh contacts match this user's roles, plus a few role/company teasers.
       const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-      const recent = await prisma.hrContact.findMany({
-        where: { lastSeenAt: { gte: since } },
-        orderBy: { lastSeenAt: "desc" },
-        take: 300,
-        select: { jobTitle: true, company: true, keywords: true },
-      });
-      const wanted = await userRoleKeywords(userId);
-      const matching = recent.filter((c) => !wanted.size || c.keywords.split(" ").some((w) => wanted.has(w)));
-      const rolePhrases = await userRolePhrases(userId);
-      const demo = (await pickDemoContacts(userId)).map(({ keywords, ...contact }) => ({
+      // From the pool already in memory: only a count and the 3 demo contacts' rows are read.
+      const [freshThisWeek, demoContacts, offer] = await Promise.all([
+        prisma.hrContact.count({ where: { lastSeenAt: { gte: since } } }),
+        pickDemoContacts(userId, istDay(), { pool, wanted }),
+        connectOfferFor(userId),
+      ]);
+      const matching = pool.filter((c) => c.lastSeenAt >= since);
+      const demo = demoContacts.map(({ keywords, ...contact }) => ({
         id: `demo-${contact.id}`,
         day: istDay(),
         sentAt: null,
         contact,
         matchedRoles: rolePhrases.filter((phrase) => contactMatchesRole(keywords, phrase)),
+        matchedWhere: matchedWhere(contact.jobTitle, rolePhrases.filter((phrase) => contactMatchesRole(keywords, phrase))),
       }));
       return ok("HR Contacts locked", {
         unlocked: false,
-        dailyLimit: DAILY_LIMIT,
+        dailyLimit: HR_DAILY_VIEW_CAP,
+        pool: facets,
+        offer,
         demoLimit: FREE_DEMO_CONTACTS,
         demo,
         rolePhrases,
         settings,
         preview: {
-          freshThisWeek: recent.length,
+          freshThisWeek,
           matchingYourRoles: matching.length,
           samples: matching.slice(0, 6).map((c) => ({ jobTitle: c.jobTitle, company: c.company })),
         },
       });
     }
 
-    const day = istDay();
-    await assignDailyContacts(userId, day);
-    const today = await prisma.hrContactDelivery.findMany({
-      where: { userId, day },
-      orderBy: { createdAt: "asc" },
-      select: DELIVERY_SELECT,
-    });
-    const history = req.nextUrl.searchParams.get("history")
-      ? await prisma.hrContactDelivery.findMany({
-          where: { userId, day: { not: day } },
-          orderBy: [{ day: "desc" }, { createdAt: "asc" }],
-          take: 300,
-          select: DELIVERY_SELECT,
-        })
-      : [];
+    const params = req.nextUrl.searchParams;
+    const filter: HrContactFilter = {
+      role: params.get("role") || undefined,
+      mode: params.get("mode") || undefined,
+      type: params.get("type") || undefined,
+      exp: params.get("exp") || undefined,
+      location: params.get("location") || undefined,
+    };
+    if (params.get("more")) {
+      await assignMoreContacts(userId, pool, HR_PAGE_SIZE, filter, day, { shownToday, wanted });
+    } else if (shownToday < HR_PAGE_SIZE) {
+      await assignMoreContacts(userId, pool, HR_PAGE_SIZE - shownToday, {}, day, { shownToday, wanted });
+    }
+    const [today, history] = await Promise.all([
+      prisma.hrContactDelivery.findMany({
+        where: { userId, day },
+        orderBy: { createdAt: "asc" },
+        select: DELIVERY_SELECT,
+      }),
+      params.get("history")
+        ? prisma.hrContactDelivery.findMany({
+            where: { userId, day: { not: day } },
+            orderBy: [{ day: "desc" }, { createdAt: "asc" }],
+            take: 300,
+            select: DELIVERY_SELECT,
+          })
+        : Promise.resolve([]),
+    ]);
 
-    // Which of the user's roles each contact fits, so the page can filter by role.
-    const rolePhrases = await userRolePhrases(userId);
-    const withRoles = <T extends { contact: { keywords: string } }>(rows: T[]) =>
+    // Which of the user's roles each contact fits (and whether in the job title or only the post), for the cards.
+    const withRoles = <T extends { contact: { keywords: string; jobTitle: string } }>(rows: T[]) =>
       rows.map((row) => {
         const { keywords, ...contact } = row.contact;
-        return { ...row, contact, matchedRoles: rolePhrases.filter((phrase) => contactMatchesRole(keywords, phrase)) };
+        const matchedRoles = rolePhrases.filter((phrase) => contactMatchesRole(keywords, phrase));
+        return { ...row, contact, matchedRoles, matchedWhere: matchedWhere(contact.jobTitle, matchedRoles) };
       });
 
     return ok("HR Contacts", {
       unlocked: true,
       day,
-      dailyLimit: DAILY_LIMIT,
+      dailyLimit: HR_DAILY_VIEW_CAP,
+      pageSize: HR_PAGE_SIZE,
+      viewedToday: today.length,
+      // Not yet shown and matching the current filters (what "Load more" can still add).
+      available: unseenMatching(pool, filter).length,
+      pool: facets,
       settings,
       roles: Array.from(await userRoleKeywords(userId)).slice(0, 12),
       rolePhrases,

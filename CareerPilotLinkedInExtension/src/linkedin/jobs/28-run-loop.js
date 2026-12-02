@@ -9,6 +9,10 @@
  * Map of all parts and functions: docs/CODE_MAP.md
  */
 
+// Pause-while-you-use-the-page banner shows only while the LinkedIn run loop is going (src/shared/user-hold.js,
+// loaded after 01-config.js, so this is registered here).
+if (typeof cpSetRunActiveCheck === "function") cpSetRunActiveCheck(() => runningLoop);
+
 async function runAutomationLoop() {
   if (runningLoop) return;
   runningLoop = true;

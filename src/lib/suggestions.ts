@@ -40,7 +40,7 @@ export function suggestionMessage(input: {
   const hi = `Hi ${firstName(input.name)}`;
   if (input.status === "built") {
     return rewarded
-      ? `${hi}, your idea "${idea}" is now live on AutoApply CV 🎉 As promised, you've got Pro Connect free for 1 month${until}: unlimited auto-apply + 20 fresh HR contacts every day. Thank you for helping us build it! ${siteUrl()}/dashboard`
+      ? `${hi}, your idea "${idea}" is now live on AutoApply CV 🎉 As promised, you've got Pro Connect free for 1 month${until}: unlimited auto-apply + the full list of HR contacts matching your roles. Thank you for helping us build it! ${siteUrl()}/dashboard`
       : `${hi}, your idea "${idea}" is now live on AutoApply CV 🎉 Thank you for helping us build it! ${siteUrl()}/dashboard`;
   }
   if (input.status === "useful") {

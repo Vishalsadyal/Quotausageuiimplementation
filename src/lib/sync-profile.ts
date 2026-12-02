@@ -1,3 +1,4 @@
+import { resolveSitePreferences } from "src/lib/site-preferences";
 import { collectExtensionBridgeSnapshot } from "src/lib/extension-bridge-client";
 
 const EXT_BRIDGE_PING_TIMEOUT_MS = 4500;
@@ -261,6 +262,8 @@ export async function syncProfileToExtension(
   }
 
   const mergedAnswers: Record<string, string> = { ...screeningAnswers };
+  // Preferences tabs: LinkedIn's own job titles / locations go to the main keys; Naukri's / Indeed's are resolved.
+  const siteLists = resolveSitePreferences(mergedAnswers);
 
   const preferredSearchLocation = pickFirstNonEmpty(mergedAnswers, ["cp_pref_search_location", "careerpilot_preference_search_location"]);
   const preferredSearchTermsRaw = pickFirstNonEmpty(mergedAnswers, ["cp_pref_search_terms", "preferred_job_titles", "careerpilot_preference_search_terms"]);
@@ -377,6 +380,8 @@ export async function syncProfileToExtension(
     maxSkipsPerRun: 50,
     blacklistedCompanies,
     badWords,
+    // Naukri / Indeed job titles and locations (their own, else the All tab's; [] = the main settings).
+    ...siteLists,
     fullName,
     firstName,
     lastName,

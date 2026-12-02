@@ -67,7 +67,7 @@ type PaidPlanChoice = "pro" | "connect" | "coach";
 // rupees = the monthly price (src/lib/plans.ts planAmountPaise); yearly is 10x that for 365 days (2 months free).
 const PLAN_CARDS: Array<{ id: PaidPlanChoice; name: string; rupees: number; tagline: string; badge?: string }> = [
   { id: "pro", name: "Pro", rupees: 99, tagline: "Unlimited auto-apply + recruiter outreach", badge: "Best value" },
-  { id: "connect", name: "Pro Connect", rupees: 499, tagline: "Pro + 20 recruiter contacts a day" },
+  { id: "connect", name: "Pro Connect", rupees: 499, tagline: "Pro + every recruiter contact for your roles" },
   { id: "coach", name: "Career Coach", rupees: 1849, tagline: "1-on-1 human guidance + automation" },
 ];
 const YEARLY_MONTHS_CHARGED = 10;
@@ -115,7 +115,7 @@ const CITY_SUGGESTIONS = ["Bengaluru", "Hyderabad", "Pune", "Mumbai", "Delhi NCR
 const EXCLUDE_SUGGESTIONS = ["Unpaid", "Commission only", "Night shift", "Internship", "Junior", "Security Clearance", "Sales"];
 const COUNTRY_SUGGESTIONS = ["India", "United States", "United Kingdom", "Canada", "Germany", "United Arab Emirates", "Singapore", "Australia", "Netherlands", "Ireland"];
 const DEFAULT_EXCLUDE = ["Internship", "Junior", "Unpaid", "Security Clearance"];
-const DATE_POSTED_OPTIONS = ["Past 24 hours", "Past week", "Past month", "Any time"];
+const DATE_POSTED_OPTIONS = ["Past 24 hours", "Past 3 days", "Past week", "Past month", "Any time"];
 const EXPERIENCE_LEVEL_OPTIONS = ["Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"];
 const CONFIDENCE_CARDS = [
   { value: "5", label: "Wide net", hint: "Apply to most related jobs" },
@@ -592,6 +592,12 @@ export default function OnboardingFlow(props: Props) {
   const [excludeKeywords, setExcludeKeywords] = useState<string[]>([]);
   const [datePosted, setDatePosted] = useState("Past week");
   const [experienceLevels, setExperienceLevels] = useState<string[]>([]);
+  // Screen 17 also asks current CTC and notice period: without them the bot guessed ("Negotiable", "7.5" for a
+  // fresher, the question copied back). 51 of 112 active appliers had no current CTC, 69 no notice period.
+  const [currentCtc, setCurrentCtc] = useState("");
+  const [noticePeriod, setNoticePeriod] = useState("");
+  // Screen 15 also asks relocation: 476 asks ("Are you based in Pune or willing to relocate?") were guessed by the AI.
+  const [relocate, setRelocate] = useState("");
   const [messages, setMessages] = useState({ wa: "", emailSubject: "", emailBody: "" });
   const [extrasLoaded, setExtrasLoaded] = useState(false);
   const [chosenPlan, setChosenPlan] = useState<PaidPlanChoice>("pro");
@@ -624,6 +630,9 @@ export default function OnboardingFlow(props: Props) {
         setExcludeKeywords(savedExclude.length ? savedExclude : DEFAULT_EXCLUDE);
         setDatePosted(read("cp_pref_date_posted") || "Past week");
         setExperienceLevels(splitList(read("cp_pref_experience_levels")).filter((v) => v !== "Any"));
+        setCurrentCtc(read("current_ctc", "cp_pref_current_ctc"));
+        setNoticePeriod(read("notice_period_days", "notice_period"));
+        setRelocate(read("willing_to_relocate", "comfortable_relocation"));
         const saved = messagesJson?.data?.messages || {};
         const fallback = defaultMessages(profile.fullName, profile.portfolioUrl);
         setMessages({
@@ -815,6 +824,22 @@ export default function OnboardingFlow(props: Props) {
   };
 
   const persistStep = async (s: number) => {
+    if (s === 15 && relocate) {
+      await saveAnswer("willing_to_relocate", "Willing to relocate?", relocate, "boolean", "manual");
+      await saveAnswer("comfortable_relocation", "Willing to relocate?", relocate, "boolean", "manual");
+    }
+    if (s === 17) {
+      // A fresher (under 1 year) with nothing typed has no current CTC: 0, never a guess.
+      const ctc = currentCtc.trim() || (Number(yearsValue) < 1 ? "0" : "");
+      if (ctc) {
+        await saveAnswer("current_ctc", "Current CTC (per year)", ctc, "number", "manual");
+        await saveAnswer("cp_pref_current_ctc", "Current CTC (per year)", ctc, "number", "manual");
+      }
+      if (noticePeriod.trim()) await saveAnswer("notice_period_days", "Notice period (days)", noticePeriod.trim(), "number", "manual");
+      if (String(preferences.salaryMin || "").trim()) {
+        await saveAnswer("expected_ctc", "Expected CTC (per year)", String(preferences.salaryMin).trim(), "number", "manual");
+      }
+    }
     if (s === 18 && skills.length) {
       await saveList([["core_skills", "Technical Skills & Competencies"], ["skills", "Technical Skills & Competencies"]], skills);
     }
@@ -1213,6 +1238,26 @@ export default function OnboardingFlow(props: Props) {
           reject={(v) => (isRemoteLike(v) ? "Remote / work from home is not a location. Pick Remote on the previous screen." : null)}
         />
       );
+      body = (
+        <div>
+          {body}
+          <div className="mx-auto mt-5 w-full max-w-xl">
+            <div className="mb-1.5 text-sm font-semibold text-slate-700">Willing to relocate for the right job?</div>
+            <div className="flex gap-2">
+              {["Yes", "No"].map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setRelocate(v)}
+                  className={`flex-1 rounded-2xl border-2 py-2.5 text-sm font-semibold transition ${relocate === v ? "border-violet-500 bg-violet-600 text-white" : "border-transparent bg-white text-slate-800 shadow-sm hover:border-violet-200"}`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
       break;
     case 16:
       title = "Which countries should we search?";
@@ -1229,8 +1274,8 @@ export default function OnboardingFlow(props: Props) {
       );
       break;
     case 17: {
-      title = "What's your desired minimum annual salary?";
-      hint = "In your local currency. We use it to answer salary questions.";
+      title = "Salary & notice period";
+      hint = "Desired minimum per year in your local currency, plus current CTC and notice period. Used to answer salary and joining questions.";
       optional = true;
       const value = Number(preferences.salaryMin || 0);
       body = (
@@ -1270,6 +1315,30 @@ export default function OnboardingFlow(props: Props) {
               </button>
             </div>
           ) : null}
+          <div className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+            <TextField
+              type="number"
+              label="Current CTC per year (0 if fresher)"
+              value={currentCtc}
+              onChange={setCurrentCtc}
+              placeholder={Number(yearsValue) < 1 ? "0" : "e.g. 450000"}
+            />
+            <div>
+              <div className="mb-1.5 text-sm font-semibold text-slate-700">Notice period</div>
+              <div className="flex flex-wrap gap-2">
+                {[["0", "Immediate"], ["15", "15 days"], ["30", "30 days"], ["60", "60 days"], ["90", "90 days"]].map(([days, label]) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setNoticePeriod(days)}
+                    className={`rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition ${noticePeriod === days ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-violet-200"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       );
       break;

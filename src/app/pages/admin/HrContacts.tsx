@@ -173,7 +173,7 @@ export default function HrContacts() {
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
           <div className="border-b border-gray-100 px-4 py-3">
             <h2 className="font-semibold text-gray-900">Pro Connect receivers</h2>
-            <p className="text-xs text-gray-500">Contacts handed out (20 a day) and how many the user actually messaged.</p>
+            <p className="text-xs text-gray-500">Contacts opened by each user (up to 300 a day) and how many the user actually messaged.</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

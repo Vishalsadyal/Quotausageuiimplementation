@@ -125,6 +125,8 @@ function naukriWrite(storage, key, value) {
 }
 
 const loadNaukriRun = () => naukriRead(sessionStorage, NAUKRI_RUN_KEY, null);
+// Pause-while-you-use-the-page banner shows only during a Naukri run (src/shared/user-hold.js).
+if (typeof cpSetRunActiveCheck === "function") cpSetRunActiveCheck(() => loadNaukriRun()?.status === "running");
 const saveNaukriRun = (run) => naukriWrite(sessionStorage, NAUKRI_RUN_KEY, run);
 
 /** Live applications sent today (resets each day). */
@@ -681,7 +683,8 @@ function loadNaukriUserSettings() {
       chrome.runtime.sendMessage({ type: "CP_GET_BOOTSTRAP" }, (response) => {
         void chrome.runtime.lastError;
         clearTimeout(timer);
-        if (response?.settings) naukriUserSettings = response.settings;
+        // Naukri's own job titles / locations from the dashboard win over the main ones (src/shared/role-match.js).
+        if (response?.settings) naukriUserSettings = typeof cpSiteSettings === "function" ? cpSiteSettings(response.settings, "naukri") : response.settings;
         resolve(naukriUserSettings || {});
       });
     } catch {
@@ -718,6 +721,12 @@ function naukriFilterReason(job, settings) {
   if (blacklisted) return `Company on your blacklist (${blacklisted})`;
   const bad = naukriList(settings?.badWords).find((word) => naukriHasWord(title, word));
   if (bad) return `"${bad}" is in the title (your exclude keywords)`;
+  // The title must name a role from the dashboard job titles (src/shared/role-match.js). A skill word in
+  // Naukri's tags was enough before, so "IT Intern" / "Digital Marketing Intern" went to Java developers.
+  const roleReason = typeof cpTitleTargetReason === "function" ? cpTitleTargetReason(title, settings?.searchTerms) : "";
+  if (roleReason) return roleReason;
+  const seniorReason = typeof cpSeniorTitleReason === "function" ? cpSeniorTitleReason(title, settings?.currentExperience, settings?.searchTerms) : "";
+  if (seniorReason) return seniorReason;
 
   const years = Number(settings?.currentExperience);
   if (Number.isFinite(years) && years >= 0 && info.minExp != null) {
@@ -740,7 +749,7 @@ function naukriFilterReason(job, settings) {
 // jobAge = posted within N days. The dashboard's "Open Naukri Jobs" button builds the same URL (Jobs.tsx).
 const NAUKRI_CTC_RANGES = [[0, 3], [3, 6], [6, 10], [10, 15], [15, 25], [25, 50], [50, 75], [75, 100]];
 const NAUKRI_WFH_TYPES = { onsite: "0", "on-site": "0", office: "0", remote: "2", hybrid: "3" };
-const NAUKRI_JOB_AGE = { "past 24 hours": "1", "past week": "7", "past month": "30" };
+const NAUKRI_JOB_AGE = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "30" };
 
 /** Rupees per year from a rupee amount. Under ₹1 lakh is not a yearly CTC: it is a monthly salary ("15000"), so x12. */
 function naukriYearlyRupees(rupees) {
@@ -837,7 +846,11 @@ async function startNaukriRun() {
   }
   const settings = await loadNaukriUserSettings();
   // This page's search first, then every target job title from the dashboard.
-  const terms = [...new Set([naukriCurrentTerm(), ...naukriList(settings.searchTerms).map((t) => t.toLowerCase())].filter(Boolean))];
+  // This page's search only when it fits the dashboard job titles: a run started on a "photography" page
+  // searched (and applied to) photography first.
+  const pageTerm = naukriCurrentTerm();
+  const pageTermFits = !pageTerm || typeof cpTitleTargetReason !== "function" || !cpTitleTargetReason(pageTerm, settings.searchTerms);
+  const terms = [...new Set([pageTermFits ? pageTerm : "", ...naukriList(settings.searchTerms).map((t) => t.toLowerCase())].filter(Boolean))];
 
   const run = {
     status: "running",
@@ -1783,6 +1796,11 @@ function naukriGoTo(url) {
 async function naukriRunTick() {
   const run = loadNaukriRun();
   if (!run || run.status !== "running" || naukriBusy || naukriLeaving) return;
+  // The user is clicking / typing on the page: hold the next step until they stop (src/shared/user-hold.js).
+  if (typeof cpHoldForUser === "function" && cpHoldForUser()) {
+    setNaukriStatus("Paused while you use the page…");
+    return;
+  }
 
   // Offline: hold everything (countdowns resume when the connection is back). Other page problems
   // (logged out, captcha, Naukri error page, expired job) are handled before anything else.
@@ -2208,6 +2226,8 @@ function unmountNaukriPanel() {
     if (document.hidden) return;
     const run = loadNaukriRun();
     if (recovering || !run || run.status !== "running" || navigator.onLine === false) return;
+    // Held because the user is using the page: not stuck.
+    if (typeof cpUserActiveWithin === "function" && cpUserActiveWithin(2 * 60000)) return;
     const idleMs = Date.now() - Number(run.progressAt || Date.now());
     if (idleMs < naukriTimeout(4 * 60000, 12 * 60000)) return;
     recovering = true;

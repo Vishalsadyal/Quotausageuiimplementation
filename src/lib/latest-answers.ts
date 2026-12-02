@@ -11,7 +11,10 @@ export type LatestAnswerRow = {
   createdAt: Date;
 };
 
-/** Newest saved answer per question key for one user (rows with no label or no answer are skipped). */
+/**
+ * Newest saved answer per question key for one user. Rows with no label, or no answer, are skipped, except an
+ * empty save of a keyword / skill list ("Clear all"), which comes back as "" so the list stays cleared.
+ */
 export async function latestAnswerRows(userId: string): Promise<LatestAnswerRow[]> {
   const rows = await prisma.$queryRaw<Array<{ questionKey: string; metadataJson: unknown; createdAt: Date }>>`
     SELECT DISTINCT ON (q."questionKey") q."questionKey", q."metadataJson", q."createdAt"
@@ -22,8 +25,42 @@ export async function latestAnswerRows(userId: string): Promise<LatestAnswerRow[
         AND a."action" = 'user.screening_answer_saved'
         AND coalesce(trim(a."metadataJson"->>'questionKey'), '') <> ''
         AND coalesce(trim(a."metadataJson"->>'questionLabel'), '') <> ''
-        AND coalesce(trim(a."metadataJson"->>'answer'), '') <> ''
+        -- An empty save is a "Clear all" of a keyword / skill list (CLEARABLE_LIST_ANSWER_KEYS): it must stay the
+        -- newest answer, or the old list came back on reload.
+        AND (
+          coalesce(trim(a."metadataJson"->>'answer'), '') <> ''
+          OR trim(a."metadataJson"->>'questionKey') IN (
+            'upwork_keywords', 'bad_words', 'exclude_keywords', 'excluded_keywords', 'cp_pref_excluded_keywords',
+            'blacklist_exclude_keywords', 'blacklisted_companies', 'company_blacklist',
+            'core_skills', 'skills', 'one_word_keywords', 'two_words_keywords',
+            'cp_pref_linkedin_search_terms', 'cp_pref_linkedin_locations',
+            'cp_pref_naukri_search_terms', 'cp_pref_naukri_locations', 'cp_pref_indeed_search_terms', 'cp_pref_indeed_locations'
+          )
+        )
     ) q
+    -- Skip answers that are the question copied back (3,716 saved by 2 Dec 2026, see screening-answer-guard.ts):
+    -- the newest real answer to that question is used instead. Same rule as isEchoAnswer().
+    WHERE lower(trim(q."metadataJson"->>'answer')) NOT IN ('skip', 'annually', 'monthly', 'yearly', 'per annum', 'lakhs', 'lacs', 'inr')
+    -- A salary amount question answered with no number ("Negotiable"): same rule as badAnswerReason().
+    AND NOT (
+      q."metadataJson"->>'questionLabel' ~* '(ctc|salary|compensation|package|lpa|stipend|remuneration)'
+      AND q."metadataJson"->>'questionLabel' !~* '(comfortable|okay|ok with|agree|accept|align|fine with|willing)'
+      AND q."metadataJson"->>'answer' !~ '[0-9]'
+    )
+    AND NOT (
+      length(regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g')) > 12
+      AND (
+        regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g') = regexp_replace(lower(q."metadataJson"->>'questionLabel'), '[^a-z0-9]', '', 'g')
+        OR (
+          strpos(regexp_replace(lower(q."metadataJson"->>'questionLabel'), '[^a-z0-9]', '', 'g'), regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g')) > 0
+          AND length(regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g')) * 5 >= length(regexp_replace(lower(q."metadataJson"->>'questionLabel'), '[^a-z0-9]', '', 'g')) * 4
+        )
+        OR (
+          strpos(regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g'), regexp_replace(lower(q."metadataJson"->>'questionLabel'), '[^a-z0-9]', '', 'g')) > 0
+          AND length(regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g')) * 10 <= length(regexp_replace(lower(q."metadataJson"->>'questionLabel'), '[^a-z0-9]', '', 'g')) * 13
+        )
+      )
+    )
     ORDER BY q."questionKey", q."createdAt" DESC
   `;
   return rows

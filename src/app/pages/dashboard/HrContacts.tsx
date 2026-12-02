@@ -15,6 +15,8 @@ import { Switch } from "../../components/ui/switch";
 import { useAuth } from "../../context/AuthContext";
 import { LockedPreview } from "../../components/LockedPreview";
 import { EMPTY_JOB_FILTER, EXP_BUCKETS, JOB_TYPES, JobBadges, PostDescription, WORK_MODES, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
+import { OTHER_ROLES, type HrPoolFacets } from "src/lib/hr-job-filters";
+import { HrConnectUpsell } from "../../components/HrConnectUpsell";
 
 import { PageTitle } from "../../components/PageTitle";
 // HR Contacts: recruiters other AutoApply CV users messaged from public LinkedIn hiring posts.
@@ -40,7 +42,15 @@ type HrContactRow = {
   lastSeenAt: string;
   contributorCount: number;
 };
-type Delivery = { id: string; day: string; sentAt: string | null; contact: HrContactRow; matchedRoles: string[] };
+type Delivery = {
+  id: string;
+  day: string;
+  sentAt: string | null;
+  contact: HrContactRow;
+  matchedRoles: string[];
+  // Where each matched role was found: the job title, or only the post description.
+  matchedWhere?: Record<string, "title" | "description">;
+};
 type Settings = { shareOutreachContacts: boolean; dailyEmail: boolean };
 type HrContactsData =
   | {
@@ -50,12 +60,17 @@ type HrContactsData =
       demo: Delivery[];
       rolePhrases: string[];
       settings: Settings;
+      pool: HrPoolFacets;
       preview: { freshThisWeek: number; matchingYourRoles: number; samples: Array<{ jobTitle: string; company: string }> };
     }
   | {
       unlocked: true;
       day: string;
-      dailyLimit: number;
+      dailyLimit: number; // contacts that can be shown a day (anti-scraping cap)
+      pageSize: number;
+      viewedToday: number;
+      available: number; // not shown yet and matching the current filters
+      pool: HrPoolFacets;
       settings: Settings;
       roles: string[];
       rolePhrases: string[];
@@ -63,30 +78,33 @@ type HrContactsData =
       history: Delivery[];
     };
 
-/** Filter key for contacts that fit none of the user's roles. */
-const OTHER_ROLES = "__other__";
-
 function passesRoles(d: Delivery, roles: string[]) {
   return roles.length === 0 || roles.some((r) => (r === OTHER_ROLES ? d.matchedRoles.length === 0 : d.matchedRoles.includes(r)));
 }
 
-/** Chip counts for the role and job filters, and the location list, from the contacts being viewed. */
-function facetsOf(rows: Delivery[]) {
-  const roleCounts = new Map<string, number>();
-  let otherRoles = 0;
-  const modes: Record<string, number> = {};
-  const types: Record<string, number> = {};
-  const places = new Map<string, number>();
-  for (const d of rows) {
-    const c = d.contact;
-    if (d.matchedRoles.length === 0) otherRoles += 1;
-    for (const r of d.matchedRoles) roleCounts.set(r, (roleCounts.get(r) || 0) + 1);
-    if (c.workMode) modes[c.workMode] = (modes[c.workMode] || 0) + 1;
-    if (c.jobType) types[c.jobType] = (types[c.jobType] || 0) + 1;
-    for (const place of c.location.split(",").map((p) => p.trim()).filter(Boolean)) places.set(place, (places.get(place) || 0) + 1);
-  }
-  const locations = Array.from(places.entries()).sort((a, b) => b[1] - a[1]).map(([place]) => place).slice(0, 30);
-  return { roleCounts, otherRoles, total: rows.length, jobCounts: { modes, types }, locations };
+/**
+ * How many pool contacts match the page's filters, from the pool counts: exact for one filter; with several,
+ * the smallest single count (an upper bound, never more than really match).
+ */
+function filteredPoolCount(pool: HrPoolFacets, roles: string[], job: JobFilterState) {
+  const counts: number[] = [];
+  if (roles[0]) counts.push(roles[0] === OTHER_ROLES ? pool.otherRoles : pool.roles[roles[0]] || 0);
+  if (job.modes[0]) counts.push(pool.modes[job.modes[0]] || 0);
+  if (job.types[0]) counts.push(pool.types[job.types[0]] || 0);
+  if (job.exp) counts.push(pool.exp[job.exp] || 0);
+  if (job.location) counts.push(pool.locations.find(([place]) => place === job.location)?.[1] || 0);
+  return counts.length ? Math.min(...counts) : pool.total;
+}
+
+/** The page's filters as API query parameters (Pro Connect's "Load more" and the "available" count use them). */
+function filterParams(roles: string[], job: JobFilterState) {
+  const p = new URLSearchParams();
+  if (roles[0]) p.set("role", roles[0]);
+  if (job.modes[0]) p.set("mode", job.modes[0]);
+  if (job.types[0]) p.set("type", job.types[0]);
+  if (job.exp) p.set("exp", job.exp);
+  if (job.location) p.set("location", job.location);
+  return p;
 }
 
 function timeAgo(iso: string) {
@@ -115,20 +133,32 @@ export default function HrContacts() {
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [jobFilter, setJobFilter] = useState<JobFilterState>(EMPTY_JOB_FILTER);
 
-  const load = useCallback(async (withHistory = false) => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(`/api/user/hr-contacts${withHistory ? "?history=1" : ""}`, { credentials: "include" });
-      const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.success) throw new Error(body?.message || "Could not load HR contacts");
-      setData(body.data as HrContactsData);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load HR contacts");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // The filters go to the API too: "available" (and Load more) count only contacts matching them.
+  const load = useCallback(
+    async (withHistory = false, more = false) => {
+      if (more) setLoadingMore(true);
+      else setLoading(true);
+      setError("");
+      try {
+        const params = filterParams(roleFilter, jobFilter);
+        if (withHistory) params.set("history", "1");
+        if (more) params.set("more", "1");
+        const query = params.toString();
+        const res = await fetch(`/api/user/hr-contacts${query ? `?${query}` : ""}`, { credentials: "include" });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.success) throw new Error(body?.message || "Could not load HR contacts");
+        setData(body.data as HrContactsData);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load HR contacts");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [roleFilter, jobFilter]
+  );
 
   useEffect(() => {
     void load(tab === "history");
@@ -193,8 +223,8 @@ export default function HrContacts() {
     }
   };
 
-  // Role filter: any selected role (or "Other") keeps a contact. The daily 20 is unchanged; this only hides rows.
-  // Job filters (work mode, job type, experience, location) apply on top of the role filter.
+  // Role filter: any selected role (or "Other") keeps a contact; job filters apply on top. They hide loaded rows,
+  // and "Load more" fetches more contacts that match them.
   const passesRoleFilter = useCallback(
     (d: Delivery) =>
       passesJobFilter(d.contact, jobFilter) && passesRoles(d, roleFilter),
@@ -210,8 +240,6 @@ export default function HrContacts() {
     return Array.from(groups.entries());
   }, [data, passesRoleFilter]);
 
-  // Chip counts for the list being viewed (Today or Earlier).
-  const facets = useMemo(() => facetsOf(data?.unlocked ? (tab === "today" ? data.today : data.history) : []), [data, tab]);
 
 
   return (
@@ -225,14 +253,14 @@ export default function HrContacts() {
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold">
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">{data.demo.length} free today</span>
               <Link to="/dashboard/billing" className="whitespace-nowrap text-emerald-700 hover:underline">
-                Get {data.dailyLimit}/day →
+                See all {data.pool.total} →
               </Link>
             </span>
           ) : null
         }
         tip={
           data && data.unlocked === false && data.demo.length > 0
-            ? `Your ${data.demo.length} free HR contacts for today: real recruiters hiring now, message them for free. Pro Connect gives you ${data.dailyLimit} like these every day.`
+            ? `Your ${data.demo.length} free HR contacts for today: real recruiters hiring now, message them for free. Pro Connect shows you all ${data.pool.total} recruiters hiring for your roles.`
             : null
         }
       />
@@ -260,7 +288,7 @@ export default function HrContacts() {
                   onClick={() => setTab(t)}
                   className={`rounded-lg px-3 py-1.5 ${tab === t ? "bg-emerald-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}
                 >
-                  {t === "today" ? `Today (${data.today.length}/${data.dailyLimit})` : "Earlier"}
+                  {t === "today" ? `Today (${data.today.length})` : "Earlier"}
                 </button>
               ))}
             </div>
@@ -268,7 +296,7 @@ export default function HrContacts() {
 
           <FilterRow
             roles={data.rolePhrases}
-            facets={facets}
+            facets={data.pool}
             shown={tab === "today" ? visibleToday.length : historyByDay.reduce((n, [, items]) => n + items.length, 0)}
             role={roleFilter[0] || ""}
             onRole={(r) => setRoleFilter(r ? [r] : [])}
@@ -286,10 +314,41 @@ export default function HrContacts() {
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center text-sm text-gray-500">
                 {data.today.length
-                  ? "No contacts match these filters today. Clear the filters to see all of today's contacts."
+                  ? data.available > 0
+                    ? "None of the loaded contacts match these filters yet. Load more below to get ones that do."
+                    : "No contacts match these filters. Clear the filters to see all of today's contacts."
                   : "No new contacts right now. New recruiters are added all day, check back later."}
               </div>
             ))}
+
+          {/* Load more: the next page of contacts matching the filters, up to the daily view limit. */}
+          {tab === "today" && (
+            <div className="flex flex-col items-center gap-1.5 py-1">
+              {data.viewedToday >= data.dailyLimit ? (
+                <p className="text-xs text-gray-500">
+                  You&apos;ve opened {data.viewedToday} contacts today, the daily limit. {data.available > 0 ? `${data.available} more are waiting for you tomorrow.` : ""}
+                </p>
+              ) : data.available > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void load(false, true)}
+                    disabled={loadingMore}
+                    className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {loadingMore ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    Load {Math.min(data.pageSize, data.available, data.dailyLimit - data.viewedToday)} more
+                  </button>
+                  <span className="text-[11px] text-gray-500">
+                    {data.available} more {roleFilter.length || jobFilter.modes.length || jobFilter.types.length || jobFilter.exp || jobFilter.location ? "match these filters" : "match your roles"} ·{" "}
+                    {data.viewedToday} of {data.dailyLimit} opened today
+                  </span>
+                </>
+              ) : data.today.length ? (
+                <p className="text-xs text-gray-500">That&apos;s every matching contact for now. New recruiters are added all day.</p>
+              ) : null}
+            </div>
+          )}
 
           {tab === "history" &&
             (historyByDay.length ? (
@@ -328,7 +387,7 @@ export default function HrContacts() {
           {data.unlocked && (
             <SettingRow
               title="Email me my contacts every morning"
-              description={`Your ${data.dailyLimit} contacts for the day, sent to ${user?.email || "your email"} at about 9 AM IST.`}
+              description={`Your first ${data.pageSize} matching contacts of the day, sent to ${user?.email || "your email"} at about 9 AM IST.`}
               checked={data.settings.dailyEmail}
               busy={savingSetting === "dailyEmail"}
               onChange={(v) => void saveSetting("dailyEmail", v)}
@@ -363,7 +422,7 @@ function FilterRow({
   onJob,
 }: {
   roles: string[];
-  facets: ReturnType<typeof facetsOf>;
+  facets: HrPoolFacets; // counts over every matching contact in the pool, not only the loaded ones
   shown: number;
   role: string;
   onRole: (role: string) => void;
@@ -371,8 +430,8 @@ function FilterRow({
   onJob: (next: JobFilterState) => void;
 }) {
   const active = Boolean(role || job.modes.length || job.types.length || job.exp || job.location);
-  // Roles with no contacts in this list are left out (the selected one always stays).
-  const roleOptions = roles.filter((r) => (facets.roleCounts.get(r) || 0) > 0 || r === role);
+  // Roles with no contacts in the pool are left out (the selected one always stays).
+  const roleOptions = roles.filter((r) => (facets.roles[r] || 0) > 0 || r === role);
   const select = (on: boolean) =>
     `h-8 rounded-lg border px-2 text-xs ${on ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800" : "border-gray-200 bg-white text-gray-700"}`;
   const count = (n: number | undefined) => ` (${n || 0})`;
@@ -383,7 +442,7 @@ function FilterRow({
         <select value={role} onChange={(e) => onRole(e.target.value)} aria-label="Role" className={select(!!role)}>
           <option value="">All roles{count(facets.total)}</option>
           {roleOptions.map((r) => (
-            <option key={r} value={r}>{r}{count(facets.roleCounts.get(r))}</option>
+            <option key={r} value={r}>{r}{count(facets.roles[r])}</option>
           ))}
           {facets.otherRoles > 0 && <option value={OTHER_ROLES}>Other roles{count(facets.otherRoles)}</option>}
         </select>
@@ -395,29 +454,29 @@ function FilterRow({
       <select value={job.modes[0] || ""} onChange={(e) => onJob({ ...job, modes: e.target.value ? [e.target.value] : [] })} aria-label="Work mode" className={select(job.modes.length > 0)}>
         <option value="">Any work mode</option>
         {WORK_MODES.map((m) => (
-          <option key={m.key} value={m.key}>{m.label}{count(facets.jobCounts.modes[m.key])}</option>
+          <option key={m.key} value={m.key}>{m.label}{count(facets.modes[m.key])}</option>
         ))}
       </select>
       <select value={job.types[0] || ""} onChange={(e) => onJob({ ...job, types: e.target.value ? [e.target.value] : [] })} aria-label="Job type" className={select(job.types.length > 0)}>
         <option value="">Any job type</option>
         {JOB_TYPES.map((t) => (
-          <option key={t.key} value={t.key}>{t.label}{count(facets.jobCounts.types[t.key])}</option>
+          <option key={t.key} value={t.key}>{t.label}{count(facets.types[t.key])}</option>
         ))}
       </select>
       <select value={job.exp} onChange={(e) => onJob({ ...job, exp: e.target.value })} aria-label="Experience" className={select(!!job.exp)}>
         <option value="">Any experience</option>
         {EXP_BUCKETS.map((b) => (
-          <option key={b.key} value={b.key}>{b.label}</option>
+          <option key={b.key} value={b.key}>{b.label}{count(facets.exp[b.key])}</option>
         ))}
       </select>
       <select value={job.location} onChange={(e) => onJob({ ...job, location: e.target.value })} aria-label="Location" className={select(!!job.location)}>
         <option value="">Any location</option>
-        {facets.locations.map((l) => (
-          <option key={l} value={l}>{l}</option>
+        {facets.locations.map(([l, n]) => (
+          <option key={l} value={l}>{l}{count(n)}</option>
         ))}
       </select>
       <span className="ml-auto text-[11px] text-gray-500">
-        {active ? `Showing ${shown} of ${facets.total}` : `${facets.total} contact${facets.total === 1 ? "" : "s"}`}
+        {active ? `Showing ${shown} loaded · ${facets.total} match your roles` : `${facets.total} contact${facets.total === 1 ? "" : "s"} match your roles`}
         {active && (
           <button
             type="button"
@@ -489,17 +548,29 @@ function LockedView({
   onCopy: (c: HrContactRow) => void;
 }) {
   const { preview, demo } = data;
-  const lockedCount = Math.max(0, data.dailyLimit - demo.length);
-  // The same filters Pro Connect has, working on today's free contacts.
+  const lockedCount = Math.max(0, data.pool.total - demo.length);
+  // The same filters Pro Connect has, working on today's free contacts. The counts are the whole pool's:
+  // a peek at how many recruiters Pro Connect would show for each option.
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [jobFilter, setJobFilter] = useState<JobFilterState>(EMPTY_JOB_FILTER);
-  const facets = useMemo(() => facetsOf(demo), [demo]);
+  const facets = data.pool;
   const shown = useMemo(() => demo.filter((d) => passesJobFilter(d.contact, jobFilter) && passesRoles(d, roleFilter)), [demo, jobFilter, roleFilter]);
   // Blurred cards stand for the rest of the daily list; they are made up, never real contacts.
   const samples = useMemo(() => sampleDeliveries(preview.samples), [preview.samples]);
   const noop = () => undefined;
+  const topRole = Object.entries(data.pool.roles).sort((a, b) => b[1] - a[1])[0]?.[0];
   return (
     <div className="space-y-4">
+      {/* The one upgrade banner, at the top of the page. When the filters find no free contact it shows
+          how many Pro Connect contacts match them instead. */}
+      <HrConnectUpsell
+        pool={data.pool}
+        samples={preview.samples}
+        topRole={topRole}
+        slim
+        matchingFilters={demo.length > 0 && shown.length === 0 ? filteredPoolCount(data.pool, roleFilter, jobFilter) : undefined}
+      />
+
       {demo.length > 0 && (
         <div className="space-y-2">
           <FilterRow
@@ -518,22 +589,23 @@ function LockedView({
               ))}
             </div>
           ) : (
-            <div className="rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center text-sm text-gray-500">
-              None of today's free contacts match these filters. Pro Connect gives you {data.dailyLimit} a day to choose from.
+            <div className="rounded-2xl border border-gray-200 bg-white px-6 py-4 text-center text-sm text-gray-500">
+              None of today&apos;s free contacts match these filters.
             </div>
           )}
         </div>
       )}
 
       <LockedPreview
+        bare
         title={
           demo.length > 0
-            ? `${lockedCount} more HR contacts are waiting for you today`
+            ? `${lockedCount} more HR contacts match your roles`
             : preview.matchingYourRoles > 0
               ? `${preview.matchingYourRoles} recruiters hiring for your roles this week`
               : `${preview.freshThisWeek} recruiters shared their contact this week`
         }
-        description={`Get ${data.dailyLimit} new HR contacts every day, WhatsApp-checked numbers and recruiter emails from real hiring posts, plus an email with the list every morning. Includes everything in Pro.`}
+        description={`See every HR contact hiring for your roles (${data.pool.total} right now), WhatsApp-checked numbers and recruiter emails from real hiring posts, plus an email with new ones every morning. Includes everything in Pro.`}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {samples.map((d) => (
@@ -587,6 +659,19 @@ function ContactCard({
         )}
         {c.contributorCount > 1 && <span className="text-[10px] text-gray-400">found by {c.contributorCount} users</span>}
       </div>
+
+      {/* Why it is listed: the user's role / skill it matched, in the job title or the post description. */}
+      {delivery.matchedRoles.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Matched</span>
+          {delivery.matchedRoles.slice(0, 4).map((role) => (
+            <span key={role} className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+              {role}
+              <span className="font-normal text-violet-500"> · in {delivery.matchedWhere?.[role] === "title" ? "title" : "description"}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       <JobBadges c={c} />
 

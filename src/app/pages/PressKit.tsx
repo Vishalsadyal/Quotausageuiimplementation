@@ -57,7 +57,7 @@ export default function PressKit() {
             "Distribution: Chrome Web Store.",
             "Platforms: LinkedIn Easy Apply; Naukri (applies with Naukri's own Apply and answers its recruiter chatbot); Indeed (\"Easily apply\" jobs only). All from the same Chrome extension.",
             "Pricing: Free plan with 3 auto-apply actions per day plus 30 free recruiter messages on signup; Pro at ₹99 per month for unlimited auto-apply; Pro Connect at ₹499 per month (Pro plus HR Contacts and Interview Call AI); pay-as-you-go Hires wallet.",
-            "Core features: LinkedIn, Naukri, and Indeed auto-apply, answer bank, duplicate prevention, WhatsApp and email recruiter outreach, HR Contacts (20 recruiter contacts a day on Pro Connect), Interview Call AI, LinkedIn auto-commenter, AI resume tailoring, application tracker.",
+            "Core features: LinkedIn, Naukri, and Indeed auto-apply, answer bank, duplicate prevention, WhatsApp and email recruiter outreach, HR Contacts (the full list of recruiter contacts matching your roles, on Pro Connect), Interview Call AI, LinkedIn auto-commenter, AI resume tailoring, application tracker.",
           ],
         },
         {
@@ -107,7 +107,7 @@ export default function PressKit() {
             "AI resume builder and ATS optimisation using keywords from job descriptions.",
             "AI Assistant in the dashboard that knows the user's account.",
             "Recruiter outreach by WhatsApp and email from the user's own WhatsApp Web and Gmail, plus a LinkedIn auto-commenter.",
-            "HR Contacts (Pro Connect): 20 new recruiter contacts a day from public LinkedIn hiring posts, emailed every morning.",
+            "HR Contacts (Pro Connect): every recruiter contact from public LinkedIn hiring posts that matches the user's target roles, with new ones emailed every morning.",
             "Interview Call AI (Pro Connect): a live-call copilot that understands English, Hindi and Hinglish and shows short answers from the user's own notes and resume.",
             "Upwork Proposal Copilot (Pro Connect): drafts cover letters and answers client questions. The user always reviews and submits.",
             "Chrome side panel support for the extension.",

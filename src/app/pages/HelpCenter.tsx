@@ -100,7 +100,7 @@ export default function HelpCenter() {
           bullets: [
             "Free plan: 3 auto-apply actions per day plus 30 free recruiter messages on signup.",
             "Pro plan: unlimited auto-apply for ₹99 per month, with advanced job matching and priority support.",
-            "Pro Connect plan: ₹499 per month, everything in Pro plus 20 new recruiter contacts a day (HR Contacts) and Interview Call AI.",
+            "Pro Connect plan: ₹499 per month, everything in Pro plus the full list of recruiter contacts matching your roles (HR Contacts) and Interview Call AI.",
             "Hires wallet: pay as you go, where 1 Hire equals 1 submitted application, with no monthly subscription.",
             "Skipped, paused, or stopped jobs are never charged.",
           ],
@@ -235,7 +235,7 @@ export default function HelpCenter() {
             {
               kicker: "Pro Connect",
               title: "₹499 per month",
-              description: "Everything in Pro, plus HR Contacts (20 a day), Interview Call AI and the Upwork Proposal Copilot.",
+              description: "Everything in Pro, plus HR Contacts (all matching recruiter contacts), Interview Call AI and the Upwork Proposal Copilot.",
             },
             {
               kicker: "Hires",
@@ -261,7 +261,7 @@ export default function HelpCenter() {
             "Every message is sent from your own WhatsApp Web or Gmail, so replies come straight to you.",
             "The LinkedIn auto-commenter can post comments on hiring posts for you, so recruiters notice your interest.",
             "Free accounts get 30 recruiter messages on signup. Pro has unlimited outreach. On Hires, each message uses 1 Hire.",
-            "HR Contacts on Pro Connect gives you 20 new recruiter contacts a day matched to your target roles, emailed to you every morning.",
+            "HR Contacts on Pro Connect gives you every recruiter contact that matches your target roles, with new ones emailed to you every morning.",
             "HR Contacts include WhatsApp-checked phone numbers and recruiter emails taken from public hiring posts. You can message them in one click.",
             "Write short, polite, personal messages. Mention the role and one reason you fit. Do not send the same contact many messages.",
             "Recruiters who do not want to be listed can ask to be removed at /remove-my-contact.",

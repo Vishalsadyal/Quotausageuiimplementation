@@ -105,7 +105,7 @@ export const HR_CONTACTS_FAQS: FeatureFaq[] = [
   {
     question: "How many recruiter contacts do I get?",
     answer:
-      "20 new recruiter contacts a day, matched to the job roles in your profile, with phone numbers and recruiter emails. They are emailed to you every morning.",
+      "The full list of recruiter contacts matching the job roles in your profile, with phone numbers and recruiter emails. New ones are emailed to you every morning.",
   },
   {
     question: "How much does it cost?",
@@ -178,7 +178,7 @@ export const PRICING_FAQS: FeatureFaq[] = [
   {
     question: "What is the difference between Pro and Pro Connect?",
     answer:
-      "Pro (₹99/month) gives unlimited auto apply and recruiter outreach. Pro Connect (₹499/month) includes everything in Pro, plus 20 matched HR contacts a day, Interview Call AI and the Upwork Proposal Copilot.",
+      "Pro (₹99/month) gives unlimited auto apply and recruiter outreach. Pro Connect (₹499/month) includes everything in Pro, plus all HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.",
   },
   {
     question: "Is there a yearly plan?",
@@ -221,7 +221,7 @@ export const FEATURES_FAQS: FeatureFaq[] = [
   {
     question: "What are HR Contacts?",
     answer:
-      "HR Contacts is part of Pro Connect (₹499/month): 20 new recruiter contacts a day, matched to your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. They are emailed to you every morning and you can message them free in 1 click.",
+      "HR Contacts is part of Pro Connect (₹499/month): every recruiter contact that matches your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. New ones are emailed to you every morning and you can message them free in 1 click.",
   },
   {
     question: "What is Interview Call AI?",
