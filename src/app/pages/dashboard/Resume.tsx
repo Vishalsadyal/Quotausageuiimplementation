@@ -1,22 +1,29 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo, useDeferredValue } from "react";
 import { useNavigate } from "react-router";
-import { ExternalLink, Loader2, AlertCircle, CheckCircle2, UploadCloud, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { ExternalLink, Loader2, AlertCircle, CheckCircle2, UploadCloud, Sparkles, ArrowLeft, Download, Eye } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import ResumeDataForm, { type ResumeFormData } from "../../components/resume/ResumeDataForm";
-import ResumeTemplateCard, { TEMPLATES } from "../../components/resume/ResumeTemplateCard";
+import ResumeTemplateCard, { TEMPLATES, ResumeThumbnail, AtsFlag, ATS_RATING } from "../../components/resume/ResumeTemplateCard";
 import ResumePreviewModal from "../../components/resume/ResumePreviewModal";
+import { AtsScoreButton, ResumeAtsPanel, AI_FIXABLE } from "../../components/resume/AtsScoreChecker";
+import AtsAskDialog from "../../components/resume/AtsAskDialog";
+import { focusAtsField } from "../../components/resume/atsFieldFocus";
+import { htmlToPlainText, scoreResume, type AtsCheck } from "src/lib/ats-score";
 import {
   templateClassic,
   templateModern,
   templateProfessional,
   type ResumeData,
 } from "../../../lib/resume-templates";
+import { EXTRA_TEMPLATES } from "../../../lib/resume-templates-extra";
 
 import { PageTitle } from "../../components/PageTitle";
 const TEMPLATE_FN: Record<string, (d: ResumeData) => string> = {
   classic: templateClassic,
   modern: templateModern,
   professional: templateProfessional,
+  ...Object.fromEntries(EXTRA_TEMPLATES.map((t) => [t.id, t.render])),
 };
 
 type SkillCategory = "frontend" | "backend" | "other";
@@ -175,10 +182,12 @@ export default function Resume() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
+  // The templates gallery shows first; Edit opens the editor for one template with a live preview beside it.
+  const [editing, setEditing] = useState(false);
+
   // Preview modal state
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewHtml, setPreviewHtml] = useState("");
-  const [previewName, setPreviewName] = useState("");
+  const [previewId, setPreviewId] = useState("classic");
 
   // Fetch resume data on mount
   useEffect(() => {
@@ -259,15 +268,23 @@ export default function Resume() {
 
   const handlePreview = useCallback(
     (templateId: string) => {
-      const fn = TEMPLATE_FN[templateId];
-      if (!fn) return;
-      const html = fn(toResumeData(formData));
-      setPreviewHtml(html);
-      setPreviewName(TEMPLATES.find((t) => t.id === templateId)?.name || templateId);
+      if (!TEMPLATE_FN[templateId]) return;
+      setPreviewId(templateId);
       setPreviewOpen(true);
     },
-    [formData],
+    [],
   );
+
+  // The popup's ← → arrows: step through all templates, wrapping round at the ends.
+  const previewIndex = Math.max(0, TEMPLATES.findIndex((t) => t.id === previewId));
+  const stepPreview = useCallback((dir: 1 | -1) => {
+    setPreviewId((id) => {
+      const i = Math.max(0, TEMPLATES.findIndex((t) => t.id === id));
+      return TEMPLATES[(i + dir + TEMPLATES.length) % TEMPLATES.length].id;
+    });
+  }, []);
+  const previewPrev = useCallback(() => stepPreview(-1), [stepPreview]);
+  const previewNext = useCallback(() => stepPreview(1), [stepPreview]);
 
   const handleDownload = useCallback(
     (templateId: string) => {
@@ -285,6 +302,127 @@ export default function Resume() {
       URL.revokeObjectURL(url);
     },
     [formData],
+  );
+
+  // Every template filled with the user's data (thumbnails + live preview). Deferred so typing stays smooth.
+  const deferredForm = useDeferredValue(formData);
+  const htmlById = useMemo(() => {
+    const data = toResumeData(deferredForm);
+    return Object.fromEntries(TEMPLATES.map((t) => [t.id, TEMPLATE_FN[t.id]?.(data) || ""]));
+  }, [deferredForm]);
+
+  const openEditor = useCallback((templateId: string) => {
+    setSelectedTemplate(templateId);
+    setEditing(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  // Clicking an ATS tip: open the editor if needed, then jump to the field that fixes it.
+  const editorRef = useRef<HTMLDivElement>(null);
+  // The user's resume scored live (same rules as the panel), for "Fix all with AI" and the ask dialog.
+  const atsNow = useMemo(() => scoreResume(htmlToPlainText(htmlById[selectedTemplate] || "")), [htmlById, selectedTemplate]);
+  const atsTodo = useMemo(() => atsNow.checks.filter((c) => c.score < c.max), [atsNow]);
+
+  // "Fix all with AI" — one click, one AI call (POST /api/user/resume/ai-fix): measurable results (realistic
+  // estimated numbers), 8+ different action verbs, no "I/my", a fuller summary, and skills already named in the
+  // user's own text. Applied to the form with Undo. The ask dialog opens ONLY for what can't be guessed:
+  // missing contact details or a missing section. Otherwise a toast shows the new score (Review = dialog).
+  const [aiBusy, setAiBusy] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [aiDone, setAiDone] = useState<string | null>(null);
+  // Numbers the AI estimated (job -1 = the summary), listed in the dialog for an optional review.
+  const [aiEstimates, setAiEstimates] = useState<Array<{ job: number; bullet: number; values: string[] }>>([]);
+  const fixAll = useCallback(async () => {
+    const before = formData;
+    const hasBullets = before.experience.some((j) => (j.description || []).some((d) => d.trim()));
+    const kinds = atsTodo
+      .map((c) => c.id)
+      .filter((id) => (AI_FIXABLE.has(id) || id === "keywords") && (id === "length" || id === "keywords" || hasBullets));
+    setAiDone(null);
+    let after = before;
+    let estimated: Array<{ job: number; bullet: number; values: string[] }> = [];
+    let did = "";
+    if (kinds.length) {
+      setAiBusy(true);
+      try {
+        const res = await fetch("/api/user/resume/ai-fix", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kinds,
+            headline: before.headline,
+            summary: before.summary,
+            skills: [...before.skills.frontend, ...before.skills.backend, ...before.skills.other],
+            experience: before.experience.map((j) => ({ title: j.title || "", company: j.company || "", description: j.description || [] })),
+            projects: before.projects.map((p) => ({ name: p.name || "", description: p.description || "", technologies: p.technologies || [] })),
+          }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) throw new Error(json?.message || "AI could not fix this right now");
+        const data = json.data as {
+          summary?: string;
+          experience?: string[][];
+          projects?: Array<string | null>;
+          newSkills?: string[];
+          estimated?: Array<{ job: number; bullet: number; values: string[] }>;
+        };
+        estimated = data.estimated || [];
+        after = {
+          ...before,
+          ...(data.summary ? { summary: data.summary } : {}),
+          ...(data.experience
+            ? { experience: before.experience.map((job, i) => (data.experience?.[i] ? { ...job, description: data.experience[i] } : job)) }
+            : {}),
+          ...(data.newSkills?.length ? { skills: { ...before.skills, other: [...before.skills.other, ...data.newSkills] } } : {}),
+          ...(data.projects?.some(Boolean)
+            ? { projects: before.projects.map((p, i) => (data.projects?.[i] ? { ...p, description: data.projects[i] as string } : p)) }
+            : {}),
+        };
+        setFormData(after);
+        setAiEstimates(estimated);
+        did = [
+          data.experience && "rewrote your bullet points",
+          data.summary && "wrote a fuller summary",
+          data.projects?.some(Boolean) && "expanded your projects",
+          data.newSkills?.length && `added ${data.newSkills.length} skill${data.newSkills.length === 1 ? "" : "s"} from your experience`,
+        ].filter(Boolean).join(", ");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "AI could not fix this right now");
+        setAiBusy(false);
+        return;
+      }
+      setAiBusy(false);
+    }
+
+    // Score the result right away (state updates later) and see what still needs the user.
+    const fn = TEMPLATE_FN[selectedTemplate] || TEMPLATE_FN.classic;
+    const scored = scoreResume(htmlToPlainText(fn(toResumeData(after))));
+    const left = scored.checks.filter((c) => c.score < c.max);
+    const needsUser = left.some((c) => c.id === "contact" || c.id === "sections");
+    const est = estimated.length ? ` Includes ${estimated.length} estimated number${estimated.length === 1 ? "" : "s"}: check they're true.` : "";
+    setAiDone(did ? `AI ${did}.${est}` : null);
+    setEditing(true);
+
+    if (needsUser) {
+      setAskOpen(true);
+      return;
+    }
+    toast.success(did ? `ATS score now ${scored.score}/100` : `ATS score ${scored.score}/100`, {
+      description: `${did ? `AI ${did}.` : ""}${est} Not saved yet: click Save to keep it.`,
+      duration: 12000,
+      action: did ? { label: "Undo", onClick: () => setFormData(before) } : undefined,
+      cancel: estimated.length || left.length ? { label: "Review", onClick: () => setAskOpen(true) } : undefined,
+    });
+  }, [formData, atsTodo, selectedTemplate]);
+
+  const goToFix = useCallback(
+    (check: AtsCheck) => {
+      const wasEditing = editing;
+      setEditing(true);
+      window.setTimeout(() => void focusAtsField(editorRef.current, check), wasEditing ? 0 : 150);
+    },
+    [editing],
   );
 
   const handleResumeUpload = useCallback(async (file: File) => {
@@ -433,13 +571,16 @@ export default function Resume() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <PageTitle title="Resume Builder" subtitle="Build ATS-friendly resumes with your profile data." />
-        <button
-          onClick={() => navigate("/dashboard/onboarding")}
-          className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-semibold transition-colors"
-        >
-          Open Onboarding
-        </button>
+        <PageTitle title="ATS Resume" subtitle="Pick a template, edit your details, download an ATS-friendly resume." />
+        <div className="flex items-center gap-2">
+          <AtsScoreButton />
+          <button
+            onClick={() => navigate("/dashboard/onboarding")}
+            className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-semibold transition-colors"
+          >
+            Open Onboarding
+          </button>
+        </div>
       </div>
 
       {/* Status messages */}
@@ -453,6 +594,47 @@ export default function Resume() {
         <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg p-2.5 text-xs text-red-700 font-medium">
           <AlertCircle className="w-3.5 h-3.5 text-red-600" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {!editing ? (
+        /* Templates first: real previews of the user's resume in each one */
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">Choose a template</h2>
+              <p className="text-[11px] text-gray-500">Each one is filled with your details. Click Edit to change anything.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openEditor(selectedTemplate)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#6047f5] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:shadow-md"
+            >
+              Edit my resume
+            </button>
+          </div>
+          <ResumeAtsPanel html={htmlById[selectedTemplate] || ""} onFix={() => openEditor(selectedTemplate)} onItem={goToFix} onFixAll={() => void fixAll()} aiBusy={aiBusy} />
+          <ResumeTemplateCard
+            selected={selectedTemplate}
+            htmlById={htmlById}
+            onSelect={setSelectedTemplate}
+            onPreview={handlePreview}
+            onEdit={openEditor}
+            onDownload={handleDownload}
+          />
+        </section>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-100 bg-purple-50/60 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> All templates
+          </button>
+          <span className="text-xs text-gray-600">
+            Editing in <span className="font-bold text-gray-900">{TEMPLATES.find((t) => t.id === selectedTemplate)?.name}</span>. Changes show on the right as you type.
+          </span>
         </div>
       )}
 
@@ -516,9 +698,10 @@ export default function Resume() {
         )}
       </div>
 
+      {editing && (
       <div className="grid lg:grid-cols-5 gap-4 items-start">
         {/* Left Panel — Resume Data Editor */}
-        <div className="lg:col-span-3 space-y-4">
+        <div ref={editorRef} className="lg:col-span-3 space-y-4">
           <ResumeDataForm
             data={formData}
             onChange={setFormData}
@@ -527,18 +710,53 @@ export default function Resume() {
           />
         </div>
 
-        {/* Right Panel — Templates */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-white rounded-xl p-4 border border-gray-200/80 shadow-xs">
-            <h2 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-3 pb-1.5 border-b border-gray-100">ATS Templates</h2>
-            <ResumeTemplateCard
-              selected={selectedTemplate}
-              onSelect={setSelectedTemplate}
-              onPreview={handlePreview}
-              onDownload={handleDownload}
-            />
+        {/* Right Panel — live preview of the chosen template */}
+        <div className="lg:col-span-2 space-y-4 lg:sticky lg:top-20">
+          <ResumeAtsPanel html={htmlById[selectedTemplate] || ""} compact onItem={goToFix} onFixAll={() => void fixAll()} aiBusy={aiBusy} />
+          <div className="overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-xs">
+            <div className="flex flex-wrap gap-1.5 border-b border-gray-100 p-2.5">
+              {TEMPLATES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSelectedTemplate(t.id)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    selectedTemplate === t.id ? "bg-purple-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            <div className="relative">
+              <ResumeThumbnail html={htmlById[selectedTemplate] || ""} scale={0.46} height={500} />
+              <div className="absolute left-2 top-2">
+                <AtsFlag id={selectedTemplate} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 border-t border-gray-100 p-2.5">
+              <button
+                type="button"
+                onClick={() => handlePreview(selectedTemplate)}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-200"
+              >
+                <Eye className="h-3.5 w-3.5" /> Full preview
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownload(selectedTemplate)}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#6047f5] px-3 py-2 text-xs font-semibold text-white hover:shadow-md"
+              >
+                <Download className="h-3.5 w-3.5" /> Download
+              </button>
+            </div>
           </div>
+        </div>
+      </div>
+      )}
 
+      <div>
+        <div>
           {/* Quick Links */}
           <div className="bg-white rounded-xl p-4 border border-gray-200/80 shadow-xs space-y-2.5">
             <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Quick Links</h3>
@@ -558,16 +776,33 @@ export default function Resume() {
         </div>
       </div>
 
+      {/* After "Fix all with AI": ask the user what only they know */}
+      <AtsAskDialog
+        open={askOpen}
+        onClose={() => setAskOpen(false)}
+        form={formData}
+        setForm={setFormData}
+        score={atsNow.score}
+        checks={atsTodo}
+        aiSummary={aiDone}
+        estimates={aiEstimates}
+        onGoTo={goToFix}
+        onSave={() => void handleSave()}
+        isSaving={isSaving}
+      />
+
       {/* Preview Modal */}
       <ResumePreviewModal
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
-        html={previewHtml}
-        templateName={previewName}
-        onDownload={() => {
-          const templateId = TEMPLATES.find((t) => t.name === previewName)?.id || "classic";
-          handleDownload(templateId);
-        }}
+        html={htmlById[previewId] || ""}
+        templateName={TEMPLATES[previewIndex]?.name || previewId}
+        onDownload={() => handleDownload(previewId)}
+        onPrev={previewPrev}
+        onNext={previewNext}
+        position={{ index: previewIndex, total: TEMPLATES.length }}
+        badge={<AtsFlag id={previewId} size="md" />}
+        note={ATS_RATING[previewId] ? `ATS: ${ATS_RATING[previewId].note}` : undefined}
       />
     </div>
   );

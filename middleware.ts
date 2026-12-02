@@ -10,6 +10,9 @@ const EXTENSION_WRITE_PATHS = new Set([
   // Answers typed in the LinkedIn panel. Was missing: every save got a 404 and the extension's
   // retry queue re-sent it every 2 minutes (~2/3 of all API traffic, answers never saved).
   "/api/user/screening/answers",
+  // Questions the extension couldn't answer (reported for the answer bank). Was missing: every report got a 404
+  // and was re-sent (38% of ALL requests in the 2026-12-02 request logs, nothing ever saved).
+  "/api/user/screening/issues",
   "/api/ai/upwork-proposal", // Upwork cover letter + fit (src/upwork)
   "/api/user/outreach/charge", // 1 Hire per WhatsApp / email / comment
   "/api/user/hr-contacts/wa-status", // "on WhatsApp" result of a real send
@@ -76,6 +79,22 @@ export function middleware(req: NextRequest) {
         EXTENSION_WRITE_PATHS.has(path) && Boolean(origin?.startsWith("chrome-extension://"));
       if (!sameOrigin && !allowExtensionOrigin && !(allowNoOrigin && !origin)) {
         return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
+      }
+    }
+
+    // Every /api/user/* route needs a login (bearer header, or the access / refresh cookie: src/lib/auth.ts).
+    // With none of them the answer is always 401, so give it here and skip the function: logged-out extensions
+    // polling /api/user/outreach and /api/user/quota were ~22% of all requests (2026-12-02 request logs).
+    if (path.startsWith("/api/user/")) {
+      const hasLogin =
+        /^Bearer\s+\S+/i.test(req.headers.get("authorization") || "") ||
+        req.cookies.has("cp_access_token") ||
+        req.cookies.has("cp_refresh_token");
+      if (!hasLogin) {
+        return NextResponse.json(
+          { success: false, message: "Unauthorized", errorCode: "UNAUTHORIZED" },
+          { status: 401, headers: { "cache-control": "no-store" } },
+        );
       }
     }
   }

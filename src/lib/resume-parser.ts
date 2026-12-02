@@ -18,6 +18,7 @@ function normalizeWhitespace(input: string) {
     .replace(/\u0000/g, "")
     .replace(/\r/g, "")
     .replace(/\t/g, " ")
+    .replace(/ /g, " ") // no-break spaces (resume templates use them between columns)
     .replace(/[ ]{2,}/g, " ")
     .trim();
 }

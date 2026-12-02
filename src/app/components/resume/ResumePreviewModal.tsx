@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { X, Download, ExternalLink } from "lucide-react";
+import { X, Download, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 
 // Opens the resume on its own page (full width, printable with Ctrl+P). A blob URL, so nothing is uploaded.
 function openInNewTab(html: string) {
@@ -17,16 +17,40 @@ type Props = {
   html: string;
   templateName: string;
   onDownload: () => void;
+  // Previous / next template (arrows on the sides and the ← → keys), and "3 / 15".
+  onPrev?: () => void;
+  onNext?: () => void;
+  position?: { index: number; total: number };
+  // Shown next to the title (the template's ATS rating flag).
+  badge?: ReactNode;
+  // One line under the header (why the template has that rating).
+  note?: string;
 };
 
-export default function ResumePreviewModal({ open, onClose, html, templateName, onDownload }: Props) {
-  // Esc closes it.
+export default function ResumePreviewModal({ open, onClose, html, templateName, onDownload, onPrev, onNext, position, badge, note }: Props) {
+  // Esc closes it; ← → switch template.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft") onPrev?.();
+      if (e.key === "ArrowRight") onNext?.();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, onPrev, onNext]);
+
+  const arrow = (side: "left" | "right", onClick?: () => void) =>
+    onClick ? (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={side === "left" ? "Previous template" : "Next template"}
+        className={`absolute top-1/2 z-10 -translate-y-1/2 ${side === "left" ? "left-2 sm:-left-6" : "right-2 sm:-right-6"} flex h-12 w-12 items-center justify-center rounded-full bg-white text-gray-800 shadow-xl ring-1 ring-gray-200 transition hover:scale-105 hover:bg-purple-50 hover:text-purple-700`}
+      >
+        {side === "left" ? <ChevronLeft className="h-6 w-6" /> : <ChevronRight className="h-6 w-6" />}
+      </button>
+    ) : null;
 
   if (!open) return null;
 
@@ -36,12 +60,24 @@ export default function ResumePreviewModal({ open, onClose, html, templateName, 
       className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="relative w-full max-w-4xl">
+      {arrow("left", onPrev)}
+      {arrow("right", onNext)}
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-          <h2 className="text-lg font-bold text-gray-900">
-            Preview — {templateName}
-          </h2>
+          <div className="min-w-0">
+            <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
+              Preview — {templateName}
+              {position && (
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500">
+                  {position.index + 1} / {position.total}
+                </span>
+              )}
+              {badge}
+            </h2>
+            {note && <p className="mt-0.5 text-[11px] text-gray-500">{note}</p>}
+          </div>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -78,6 +114,7 @@ export default function ResumePreviewModal({ open, onClose, html, templateName, 
             style={{ minHeight: "70vh" }}
           />
         </div>
+      </div>
       </div>
     </div>,
     document.body,

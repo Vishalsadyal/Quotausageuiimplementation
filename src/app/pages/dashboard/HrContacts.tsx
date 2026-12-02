@@ -125,6 +125,18 @@ function introMessage(c: HrContactRow, myName: string) {
 export default function HrContacts() {
   const { user } = useAuth();
   const [data, setData] = useState<HrContactsData | null>(null);
+
+  // Keep the menu's "HR Contacts (N new)" count in step with this page (DashboardLayout reads the same key).
+  const newThisWeek = data?.pool?.newThisWeek;
+  useEffect(() => {
+    if (!user?.id || typeof newThisWeek !== "number") return;
+    try {
+      window.localStorage.setItem(`cp:hrNew:${user.id}`, JSON.stringify({ count: newThisWeek, at: Date.now() }));
+    } catch {
+      // storage blocked: the menu fetches the count itself
+    }
+    window.dispatchEvent(new CustomEvent("cp:hrContactsNew", { detail: { count: newThisWeek } }));
+  }, [user?.id, newThisWeek]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"today" | "history">("today");
@@ -568,6 +580,7 @@ function LockedView({
         samples={preview.samples}
         topRole={topRole}
         slim
+        freeCount={demo.length}
         matchingFilters={demo.length > 0 && shown.length === 0 ? filteredPoolCount(data.pool, roleFilter, jobFilter) : undefined}
       />
 

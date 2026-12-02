@@ -421,7 +421,7 @@ export default function TeamSettings() {
                 </div>
               </div>
               <div className="space-y-2 p-4">
-                {['Overview', 'Auto Apply', 'Resume'].map((item, i) => (
+                {['Overview', 'Auto Apply', 'ATS Resume'].map((item, i) => (
                   <div key={item} className={`rounded-lg px-3 py-2 text-xs font-medium ${i === 1 ? 'text-white' : 'text-gray-600'}`} style={i === 1 ? { background: brand.whiteLabel ? brand.brandColor : '#7C3AED' } : undefined}>
                     {item}
                   </div>

@@ -157,6 +157,7 @@ export default function ResumeDataForm({ data, onChange, onSave, isSaving }: Pro
             <button
               key={tab.id}
               type="button"
+              data-resume-tab={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
                 isActive

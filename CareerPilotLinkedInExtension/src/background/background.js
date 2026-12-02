@@ -305,7 +305,8 @@ async function finalizePortalImportSuccess(origin, body, queue, batch) {
   setPreferredPortalOrigin(origin, { resetFailures: true });
   await setPortalQueue(queue.slice(batch.length));
   await clearPortalCooldown();
-  await refreshPortalQuota();
+  // Hires were just charged for these applies: read the new balance (skips the 60s reuse).
+  await refreshPortalQuota({ force: chargedJobs > 0 });
   await pushLog(
     `[debug] Synced ${imported} update(s) to dashboard via ${origin}. Charged ${chargedJobs} (free ${freeConsumed}, paid ${paidConsumed}).`,
     "debug",
@@ -341,7 +342,41 @@ async function restorePortalQuotaFromStorage() {
   return true;
 }
 
+// ── Fewer server calls (Vercel Hobby limits; 2026-12-02 logs: /api/user/quota 12K calls, the top route) ──
+// /api/user/quota was fetched before EVERY Naukri / Indeed apply and after every sync, and when logged out it
+// tried every portal address each time (all 401). Now: one shared request at a time, the answer reused for
+// 60s (10 min for unlimited plans), and after "not signed in" everywhere a 5-minute pause. Hires charges still
+// force a fresh read, and signing in on the dashboard (CP_SET_PORTAL_QUOTA) ends the pause at once.
+const PORTAL_QUOTA_TTL_MS = 60 * 1000;
+const PORTAL_QUOTA_TTL_UNLIMITED_MS = 10 * 60 * 1000;
+const PORTAL_LOGGED_OUT_PAUSE_MS = 5 * 60 * 1000;
+const PORTAL_LOGGED_OUT_KEY = "cpPortalLoggedOutUntil";
+let portalQuotaInFlight = null;
+let portalLoggedOutUntil = 0;
+
+async function portalLoggedOutPaused() {
+  if (!portalLoggedOutUntil) {
+    // The service worker restarts often: the pause lives in storage too.
+    portalLoggedOutUntil = Number((await chrome.storage.local.get(PORTAL_LOGGED_OUT_KEY).catch(() => ({})))[PORTAL_LOGGED_OUT_KEY] || 0) || -1;
+  }
+  return Date.now() < portalLoggedOutUntil;
+}
+
+function setPortalLoggedOut(paused) {
+  portalLoggedOutUntil = paused ? Date.now() + PORTAL_LOGGED_OUT_PAUSE_MS : -1;
+  void chrome.storage.local.set({ [PORTAL_LOGGED_OUT_KEY]: paused ? portalLoggedOutUntil : 0 }).catch(() => null);
+}
+
+function portalQuotaFresh() {
+  const age = Date.now() - Number(portalQuotaCache?.ts || 0);
+  const unlimited = portalSpendable() >= 1000000;
+  return Boolean(portalQuotaCache?.data) && age < (unlimited ? PORTAL_QUOTA_TTL_UNLIMITED_MS : PORTAL_QUOTA_TTL_MS);
+}
+
 function setPortalQuota(data) {
+  // A quota from the dashboard means the user is signed in: stop any logged-out pause.
+  // (-1 = known not paused; 0 = not loaded from storage yet, so clear the stored one too.)
+  if (data && typeof data === "object" && portalLoggedOutUntil !== -1) setPortalLoggedOut(false);
   try {
     const maybeOrigin = String(data?._origin || "").trim();
     if (maybeOrigin) {
@@ -575,11 +610,19 @@ async function reportWhatsAppStatus(phone, status) {
 // Pre-check before opening a WhatsApp / Gmail tab, so a batch stops instead of opening tabs that
 // will be refused. { allowed, spendable, unlimited, sent, topUpUrl } or { allowed:false, reason, error }.
 async function checkOutreachAllowance() {
+  // Logged out everywhere a moment ago: don't ask every portal again for each message in a batch.
+  if (await portalLoggedOutPaused()) {
+    return { allowed: false, ok: false, reason: "NOT_SIGNED_IN", error: OUTREACH_REASON_TEXT.NOT_SIGNED_IN };
+  }
   const settings = await getSettings();
   let reason = "PORTAL_UNREACHABLE";
+  let reached = 0;
+  let notSignedIn = 0;
   for (const origin of await portalTargetOrigins(settings)) {
     try {
       const res = await portalFetch(`${origin}/api/user/outreach`, { headers: portalAuthHeaders(settings), credentials: "include" });
+      reached += 1;
+      if (res.status === 401 || res.status === 403) notSignedIn += 1;
       const body = await res.json().catch(() => null);
       if (res.ok && body?.success && body.data) {
         const d = body.data;
@@ -600,6 +643,7 @@ async function checkOutreachAllowance() {
       // try next origin
     }
   }
+  if (reached > 0 && notSignedIn === reached) setPortalLoggedOut(true);
   return { allowed: false, ok: false, reason, error: OUTREACH_REASON_TEXT[reason] };
 }
 
@@ -1005,11 +1049,29 @@ function flushPortalImportsSoon() {
   }, 800);
 }
 
-async function refreshPortalQuota() {
+/**
+ * The Hires / plan quota from the portal. force: true after Hires were charged (always a fresh read).
+ * Otherwise a recent answer is reused, concurrent callers share one request, and a logged-out pause is kept.
+ */
+async function refreshPortalQuota({ force = false } = {}) {
+  if (!force) {
+    if (portalQuotaFresh()) return true;
+    if (await portalLoggedOutPaused()) return restorePortalQuotaFromStorage();
+  }
+  if (portalQuotaInFlight) return portalQuotaInFlight;
+  portalQuotaInFlight = fetchPortalQuotaNow().finally(() => {
+    portalQuotaInFlight = null;
+  });
+  return portalQuotaInFlight;
+}
+
+async function fetchPortalQuotaNow() {
   const preferred = getPortalOrigin();
   // Open dashboard tabs first, then every known address (the dashboard tab may be closed).
   const candidates = [...new Set([preferred, ...(await detectPortalOriginsFromTabs().catch(() => [])), ...PORTAL_FALLBACK_ORIGINS].filter(Boolean))];
   const settings = await getSettings().catch(() => null);
+  let reached = 0;
+  let notSignedIn = 0;
   for (const origin of candidates) {
     try {
       const res = await fetch(`${origin}/api/user/quota`, {
@@ -1019,6 +1081,8 @@ async function refreshPortalQuota() {
         headers: portalAuthHeaders(settings),
         signal: AbortSignal.timeout(10000),
       });
+      reached += 1;
+      if (res.status === 401 || res.status === 403) notSignedIn += 1;
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) continue;
       setPortalQuota({ ...(body.data || {}), _origin: origin });
@@ -1028,6 +1092,8 @@ async function refreshPortalQuota() {
       // try next origin
     }
   }
+  // Every portal we reached says "not signed in": pause these checks for a few minutes.
+  if (reached > 0 && notSignedIn === reached) setPortalLoggedOut(true);
   // Dashboard not reachable right now: use the last plan we saw (a Pro user stays unlimited).
   return restorePortalQuotaFromStorage();
 }
@@ -3407,8 +3473,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const remaining = Math.max(0, dailyCap.cap - dailyCap.used);
       let spendable = portalSpendable();
       if (remaining <= 0 && spendable <= 0) {
-        // If we don't yet have portal quota loaded, refresh once before blocking.
-        await refreshPortalQuota();
+        // If we don't yet have portal quota loaded, refresh once before blocking (fresh: they may have just bought Hires).
+        await refreshPortalQuota({ force: true });
         spendable = portalSpendable();
       }
       if (remaining <= 0 && spendable <= 0) {
@@ -3511,7 +3577,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const remaining = Math.max(0, dailyCap.cap - dailyCap.used);
       let spendable = portalSpendable();
       if (remaining <= 0 && spendable <= 0) {
-        await refreshPortalQuota();
+        await refreshPortalQuota({ force: true });
         spendable = portalSpendable();
       }
       if (remaining <= 0 && spendable <= 0) {

@@ -36,7 +36,7 @@ export type ResumeData = {
   }>;
 };
 
-function escapeHtml(text: unknown): string {
+export function escapeHtml(text: unknown): string {
   const s = text == null ? "" : String(text);
   return s
     .replace(/&/g, "&amp;")
@@ -46,7 +46,7 @@ function escapeHtml(text: unknown): string {
     .replace(/'/g, "&#039;");
 }
 
-function wrap(data: ResumeData, bodyHtml: string, extraCss: string = ""): string {
+export function wrap(data: ResumeData, bodyHtml: string, extraCss: string = ""): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(data.name)} - Resume</title><style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{color:#111;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.4}
@@ -81,7 +81,7 @@ export function templateClassic(data: ResumeData): string {
 
   ${data.projects.length > 0 ? `<h2 style="font-size:11pt;margin:0 0 6px;padding-bottom:4px;border-bottom:1.5px solid #ddd;text-transform:uppercase;letter-spacing:.5px">Projects</h2>${data.projects.map(proj => `
   <div style="margin:0 0 10px">
-    <h3 style="font-size:10.5pt;margin:8px 0 2px">${escapeHtml(proj.name)}${proj.link ? ` &nbsp; <a href="${escapeHtml(proj.link)}" style="color:#2563eb;font-size:9pt;text-decoration:none">🔗</a>` : ""}</h3>
+    <h3 style="font-size:10.5pt;margin:8px 0 2px">${escapeHtml(proj.name)}${proj.link ? ` &nbsp; <a href="${escapeHtml(proj.link)}" style="color:#2563eb;font-size:9pt;text-decoration:none">Link</a>` : ""}</h3>
     ${proj.description ? `<p style="color:#333;margin:0 0 3px">${escapeHtml(proj.description)}</p>` : ""}
     ${proj.technologies?.length ? `<div style="color:#666;font-size:9pt">${proj.technologies.map(t => escapeHtml(t)).join(" &bull; ")}</div>` : ""}
   </div>`).join("")}` : ""}
@@ -105,9 +105,6 @@ export function templateModern(data: ResumeData): string {
 
   const sidebarContent = `
     <div style="padding:32px 20px">
-      <div style="width:100px;height:100px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#a855f7);margin:0 auto 16px;display:flex;align-items:center;justify-content:center">
-        <span style="color:#fff;font-size:32pt;font-weight:700">${escapeHtml(data.name.charAt(0).toUpperCase())}</span>
-      </div>
       <h1 style="font-size:16pt;color:#fff;text-align:center;margin:0 0 4px">${escapeHtml(data.name)}</h1>
       <div style="font-size:9pt;color:#c4b5fd;text-align:center;margin:0 0 20px">${escapeHtml(data.headline)}</div>
 
@@ -134,7 +131,7 @@ export function templateModern(data: ResumeData): string {
       ${data.experience.length > 0 ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:.8px;color:#6366f1;margin:0 0 8px;padding-bottom:3px;border-bottom:1.5px solid #e0e7ff">Experience</h2>${data.experience.map(job => `
       <div style="margin:0 0 14px">
         <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <h3 style="font-size:10pt;font-weight:700;color:#111">${escapeHtml(job.title)} — ${escapeHtml(job.company)}</h3>
+          <h3 style="font-size:10pt;font-weight:700;color:#111">${escapeHtml(job.title)} — ${escapeHtml(job.company)}&nbsp;</h3>
           <span style="font-size:8pt;color:#888">${escapeHtml(job.startDate)} – ${escapeHtml(job.endDate || "Present")}</span>
         </div>
         ${job.location ? `<div style="font-size:8pt;color:#888;margin:0 0 4px">${escapeHtml(job.location)}</div>` : ""}
@@ -143,7 +140,7 @@ export function templateModern(data: ResumeData): string {
 
       ${data.projects.length > 0 ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:.8px;color:#6366f1;margin:0 0 8px;padding-bottom:3px;border-bottom:1.5px solid #e0e7ff">Projects</h2>${data.projects.map(proj => `
       <div style="margin:0 0 12px">
-        <h3 style="font-size:10pt;font-weight:700;color:#111">${escapeHtml(proj.name)}${proj.link ? ` <a href="${escapeHtml(proj.link)}" style="color:#6366f1;font-size:8pt;text-decoration:none">↗</a>` : ""}</h3>
+        <h3 style="font-size:10pt;font-weight:700;color:#111">${escapeHtml(proj.name)}${proj.link ? ` <a href="${escapeHtml(proj.link)}" style="color:#6366f1;font-size:8pt;text-decoration:none">Link</a>` : ""}</h3>
         ${proj.description ? `<p style="font-size:9pt;color:#444;margin:2px 0">${escapeHtml(proj.description)}</p>` : ""}
         ${proj.technologies?.length ? `<div style="font-size:8pt;color:#888;margin-top:2px">${proj.technologies.map(t => escapeHtml(t)).join(" &bull; ")}</div>` : ""}
       </div>`).join("")}` : ""}
@@ -171,25 +168,27 @@ export function templateProfessional(data: ResumeData): string {
 <div style="max-width:850px;margin:0 auto">
   <div style="background:linear-gradient(90deg,#1e40af,#3b82f6);padding:32px 48px;color:#fff">
     <h1 style="font-size:22pt;margin:0 0 4px;letter-spacing:.5px;font-weight:300">${escapeHtml(data.name)}</h1>
-    <div style="font-size:11pt;margin:0 0 12px;opacity:.9;font-weight:300">${escapeHtml(data.headline)}</div>
-    <div style="font-size:9pt;opacity:.8;display:flex;gap:16px;flex-wrap:wrap">
-      <span>${escapeHtml(data.currentCity)}</span>
-      ${data.phone ? `<span>${escapeHtml(data.phone)}</span>` : ""}
-      <span>${escapeHtml(data.email)}</span>
-      ${data.linkedinUrl ? `<a href="${escapeHtml(data.linkedinUrl)}" style="color:#93c5fd;text-decoration:none">LinkedIn</a>` : ""}
-      ${data.portfolioUrl ? `<a href="${escapeHtml(data.portfolioUrl)}" style="color:#93c5fd;text-decoration:none">Portfolio</a>` : ""}
+    <div style="font-size:11pt;margin:0 0 12px;color:#e0ecff;font-weight:300">${escapeHtml(data.headline)}</div>
+    <div style="font-size:9pt;color:#dbeafe">
+      ${[
+        data.currentCity && escapeHtml(data.currentCity),
+        data.phone && escapeHtml(data.phone),
+        data.email && escapeHtml(data.email),
+        data.linkedinUrl && `<a href="${escapeHtml(data.linkedinUrl)}" style="color:#bfdbfe;text-decoration:none">LinkedIn</a>`,
+        data.portfolioUrl && `<a href="${escapeHtml(data.portfolioUrl)}" style="color:#bfdbfe;text-decoration:none">Portfolio</a>`,
+      ].filter(Boolean).join(" &nbsp;|&nbsp; ")}
     </div>
   </div>
 
   <div style="padding:28px 48px">
     ${data.summary ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:1px;color:#1e40af;margin:0 0 10px">Professional Summary</h2><p style="font-size:9.5pt;color:#444;margin:0 0 24px;line-height:1.55;border-left:3px solid #3b82f6;padding-left:14px">${escapeHtml(data.summary)}</p>` : ""}
 
-    ${allSkills.length > 0 ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:1px;color:#1e40af;margin:0 0 10px">Technical Skills</h2><div style="margin:0 0 24px;display:flex;flex-wrap:wrap;gap:4px">${allSkills.map(sk => `<span style="background:#eff6ff;color:#1e40af;padding:3px 10px;border-radius:3px;font-size:8.5pt;border:1px solid #bfdbfe">${escapeHtml(sk)}</span>`).join("")}</div>` : ""}
+    ${allSkills.length > 0 ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:1px;color:#1e40af;margin:0 0 10px">Technical Skills</h2><div style="margin:0 0 24px;line-height:2">${allSkills.map(sk => `<span style="display:inline-block;line-height:1.4;margin:0 2px 4px 0;background:#eff6ff;color:#1e40af;padding:3px 10px;border-radius:3px;font-size:8.5pt;border:1px solid #bfdbfe">${escapeHtml(sk)}</span>`).join(" ")}</div>` : ""}
 
     ${data.experience.length > 0 ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:1px;color:#1e40af;margin:0 0 10px">Experience</h2>${data.experience.map(job => `
     <div style="margin:0 0 18px">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <h3 style="font-size:10.5pt;color:#111;font-weight:700">${escapeHtml(job.title)}</h3>
+        <h3 style="font-size:10.5pt;color:#111;font-weight:700">${escapeHtml(job.title)}&nbsp;</h3>
         <span style="font-size:8.5pt;color:#888">${escapeHtml(job.startDate)} – ${escapeHtml(job.endDate || "Present")}</span>
       </div>
       <div style="font-size:9.5pt;color:#2563eb;margin:0 0 4px;font-weight:600">${escapeHtml(job.company)}${job.location ? ` &mdash; ${escapeHtml(job.location)}` : ""}</div>
@@ -198,7 +197,7 @@ export function templateProfessional(data: ResumeData): string {
 
     ${data.projects.length > 0 ? `<h2 style="font-size:10pt;text-transform:uppercase;letter-spacing:1px;color:#1e40af;margin:0 0 10px">Projects</h2>${data.projects.map(proj => `
     <div style="margin:0 0 14px">
-      <h3 style="font-size:10pt;color:#111;font-weight:700">${escapeHtml(proj.name)}${proj.link ? ` <a href="${escapeHtml(proj.link)}" style="color:#3b82f6;font-size:8pt;text-decoration:none">↗</a>` : ""}</h3>
+      <h3 style="font-size:10pt;color:#111;font-weight:700">${escapeHtml(proj.name)}${proj.link ? ` <a href="${escapeHtml(proj.link)}" style="color:#3b82f6;font-size:8pt;text-decoration:none">Link</a>` : ""}</h3>
       ${proj.description ? `<p style="font-size:9pt;color:#444;margin:2px 0">${escapeHtml(proj.description)}</p>` : ""}
       ${proj.technologies?.length ? `<div style="font-size:8pt;color:#666;margin-top:2px">${proj.technologies.map(t => escapeHtml(t)).join(" &bull; ")}</div>` : ""}
     </div>`).join("")}` : ""}

@@ -50,6 +50,7 @@ export function HrConnectUpsell({
   matchingFilters,
   compact = false,
   slim = false,
+  freeCount,
 }: {
   pool: HrPoolFacets;
   topRole?: string;
@@ -60,37 +61,68 @@ export function HrConnectUpsell({
   compact?: boolean;
   // One short strip: headline, real counts and the button. No checklist, sample rows or countdown.
   slim?: boolean;
+  // How many free contacts the user can see today (slim banner: "You're seeing 3").
+  freeCount?: number;
 }) {
   const count = matchingFilters ?? pool.total;
   const rows = samples.filter((s) => s.jobTitle).slice(0, compact ? 2 : 3);
 
   if (slim) {
+    // ₹499 / 30 days, rounded up so the claim is never lower than the real price.
+    const perDay = Math.ceil(499 / 30);
     return (
-      <div className="flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-violet-700 via-purple-800 to-indigo-900 px-4 py-3 text-white shadow-md sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-purple-100 ring-1 ring-white/15">
-              <Lock className="h-3 w-3" /> Pro Connect
-            </span>
-            <span className="text-[11px] font-semibold text-emerald-300">{fmt(pool.newThisWeek)} new this week</span>
+      <div className="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-700 via-purple-800 to-indigo-900 px-4 py-3.5 text-white shadow-lg shadow-purple-900/20">
+        <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-fuchsia-500/25 blur-3xl" />
+        <div className="relative flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-300/30">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                </span>
+                {fmt(pool.newThisWeek)} recruiters posted this week
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-purple-100 ring-1 ring-white/15">
+                <Lock className="h-3 w-3" /> Pro Connect
+              </span>
+            </div>
+            <h2 className="text-base font-black leading-snug sm:text-lg">
+              {matchingFilters !== undefined ? (
+                <>
+                  <span className="text-amber-300">{fmt(count)} recruiters</span> match these filters. You&apos;re seeing 0.
+                </>
+              ) : (
+                <>
+                  <span className="text-amber-300">{fmt(count)} recruiters</span> are hiring for {topRole || "your roles"}.
+                  {freeCount !== undefined && <> You&apos;re seeing {freeCount}.</>}
+                </>
+              )}
+            </h2>
+            <p className="text-xs text-purple-100/90">
+              Skip the job portal queue: WhatsApp or email the person who is hiring, straight from their LinkedIn post.
+            </p>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-purple-200">
+              <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3 text-emerald-300" /> {fmt(pool.onWhatsApp)} WhatsApp numbers</span>
+              <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3 text-sky-300" /> {fmt(pool.emails)} recruiter emails</span>
+              <span className="inline-flex items-center gap-1"><Sparkles className="h-3 w-3 text-amber-300" /> + unlimited auto-apply</span>
+            </p>
           </div>
-          <h2 className="text-sm font-bold leading-snug sm:text-base">
-            {matchingFilters !== undefined ? "Unlock " : "Message "}
-            <span className="text-amber-300">{fmt(count)} recruiters</span>{" "}
-            {matchingFilters !== undefined ? "matching these filters" : `hiring for ${topRole || "your roles"}`}
-          </h2>
-          <p className="flex flex-wrap items-center gap-x-3 text-[11px] text-purple-200">
-            <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" /> {fmt(pool.onWhatsApp)} on WhatsApp</span>
-            <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {fmt(pool.emails)} emails</span>
-          </p>
+          <div className="flex shrink-0 flex-col items-stretch gap-1 md:items-center">
+            <Link
+              to="/dashboard/billing"
+              className="relative inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 px-5 py-2.5 text-sm font-black text-violet-950 shadow-lg shadow-amber-500/30 transition hover:brightness-105"
+            >
+              <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/40 blur-md transition-all duration-700 group-hover:left-[120%]" />
+              <Zap className="h-4 w-4 fill-violet-950" />
+              Unlock all {fmt(count)} recruiters
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <span className="text-center text-[10px] text-purple-200">
+              ₹499/month · less than ₹{perDay}/day · Instant UPI
+            </span>
+          </div>
         </div>
-        <Link
-          to="/dashboard/billing"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-300 to-orange-400 px-4 py-2 text-sm font-black text-violet-950 shadow hover:brightness-105"
-        >
-          <Zap className="h-4 w-4 fill-violet-950" />
-          Unlock all {fmt(count)} · ₹499/month
-        </Link>
       </div>
     );
   }

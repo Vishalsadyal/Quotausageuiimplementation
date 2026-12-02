@@ -39,6 +39,12 @@ export async function GET(req: NextRequest) {
     if ("error" in authResult) return authResult.error;
     const userId = authResult.auth.user.id;
 
+    // ?summary=1: only the "N new" count for the dashboard menu (the browser keeps it for hours, so this is rare).
+    if (req.nextUrl.searchParams.get("summary")) {
+      const pool = await hrPool(userId, await userRolePhrases(userId));
+      return ok("HR Contacts summary", { newThisWeek: poolFacets(pool).newThisWeek });
+    }
+
     // Independent reads run together: each round trip to the database costs ~300 ms.
     const day = istDay();
     const [user, rolePhrases, wanted, shownToday] = await Promise.all([

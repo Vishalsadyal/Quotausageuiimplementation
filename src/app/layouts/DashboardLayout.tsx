@@ -246,20 +246,69 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
     };
   }, []);
 
+  // "HR Contacts (300 new)": recruiters who posted this week for the user's roles. Kept in localStorage for
+  // 24 hours (the count reads the whole pool, so not on every page); the HR Contacts page refreshes it on open.
+  const [hrNew, setHrNew] = useState(0);
+  useEffect(() => {
+    if (!user?.id) return;
+    const key = `cp:hrNew:${user.id}`;
+    let cancelled = false;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(key) || 'null') as { count: number; at: number } | null;
+      if (saved) setHrNew(Number(saved.count) || 0);
+      // Once a day: the count runs the HR pool query (Fluid Active CPU was ~91% of the Hobby limit on 2026-12-02).
+      // Opening HR Contacts refreshes it for free.
+      if (saved && Date.now() - saved.at < 24 * 60 * 60 * 1000) return;
+    } catch {
+      // storage blocked or bad JSON: fetch below
+    }
+    fetch('/api/user/hr-contacts?summary=1', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        const count = Number(body?.data?.newThisWeek);
+        if (cancelled || !Number.isFinite(count)) return;
+        setHrNew(count);
+        try {
+          window.localStorage.setItem(key, JSON.stringify({ count, at: Date.now() }));
+        } catch {
+          // storage blocked: the count just isn't kept
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+  useEffect(() => {
+    const onCount = (e: Event) => {
+      const count = Number((e as CustomEvent<{ count: number }>).detail?.count);
+      if (Number.isFinite(count)) setHrNew(count);
+    };
+    window.addEventListener('cp:hrContactsNew', onCount);
+    return () => window.removeEventListener('cp:hrContactsNew', onCount);
+  }, []);
+
   // Top navigation menu items
   const navigation = [
     ...(hasTeam ? [{ name: 'Team dashboard', href: '/team', icon: Users }] : []),
     { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
     { name: 'AI Assistant', href: '/dashboard/assistant', icon: Bot },
     { name: 'Auto Apply', href: '/dashboard/jobs/linkedin', icon: Target, matchPrefix: '/dashboard/jobs', extraMatchPrefixes: ['/dashboard/applications'] },
-    { name: 'HR Contacts', href: '/dashboard/hr-contacts', icon: Contact, matchPrefix: '/dashboard/hr-contacts' },
+    {
+      name: 'HR Contacts',
+      href: '/dashboard/hr-contacts',
+      icon: Contact,
+      matchPrefix: '/dashboard/hr-contacts',
+      badge: hrNew > 0 ? `${hrNew.toLocaleString('en-IN')} new` : undefined,
+      badgeTone: 'green',
+    },
     {
       name: 'Recruitment Agency',
       href: 'https://recruitment.autoapplycv.in/index.html',
       icon: Users,
       isExternal: true,
     },
-    { name: 'Resume', href: '/dashboard/resume', icon: FileText },
+    { name: 'ATS Resume', href: '/dashboard/resume', icon: FileText },
     { name: 'Interview Call AI', href: '/dashboard/interview', icon: MessageSquare },
     { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
     onboardingComplete
@@ -330,7 +379,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
 
       {/* ── Vertical Sidebar Navigation ── */}
       <aside
-        className={`fixed top-0 left-0 h-full w-64 bg-white/95 backdrop-blur-2xl border-r border-gray-200/80 z-50 flex flex-col shadow-xs transform transition-transform duration-300 ease-in-out ${
+        className={`fixed top-0 left-0 h-full w-60 bg-white/95 backdrop-blur-2xl border-r border-gray-200/80 z-50 flex flex-col shadow-xs transform transition-transform duration-300 ease-in-out ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         } lg:translate-x-0`}
       >
@@ -430,6 +479,8 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                         className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-md border tracking-wider ${
                           isActive
                             ? 'bg-white/25 text-white border-white/40'
+                            : (item as any).badgeTone === 'green'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                             : 'bg-amber-100 text-amber-800 border-amber-300'
                         }`}
                       >
@@ -496,7 +547,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
       </aside>
 
       {/* ── Main Content Area with Top Header ── */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen relative z-10 w-full">
+      <div className="flex-1 lg:pl-60 flex flex-col min-h-screen relative z-10 w-full">
         {user?.impersonatedBy && (
           <div className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-amber-400 px-4 py-2 text-sm font-medium text-amber-950">
             <span>
