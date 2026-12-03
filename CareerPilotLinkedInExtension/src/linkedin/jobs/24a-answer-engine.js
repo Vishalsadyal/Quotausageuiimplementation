@@ -71,6 +71,7 @@ const rankAnswers = (a, b) => answerScore(b) - answerScore(a) || (b.at || 0) - (
 async function rememberAnswer(label, type, value, source, outcome) {
   const v = String(value ?? "").trim();
   if (!label || !v || v.length > 2000) return;
+  if (cpForeignSalary(label, currentJobContext?.workLocation)) return;
   const bank = await loadAnswerBank();
   const key = answerBankKey(label);
   if (!key) return;
@@ -312,6 +313,11 @@ function coerceAnswer(q, raw) {
 async function gatherAnswerCandidates(q, settings) {
   const label = q.label;
   const norm = normalizeLabel(label);
+  if (cpForeignSalary(label, currentJobContext?.workLocation)) {
+    const options = (q.options || []).map((o) => o.text).filter(Boolean);
+    const value = coerceAnswer(q, await requestAiAnswer(label, q.type, options));
+    return value == null || value === "" ? [] : [{ value, source: "profile", via: "your salary, converted" }];
+  }
   const raw = [];
   const bank = await loadAnswerBank();
 

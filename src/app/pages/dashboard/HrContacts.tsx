@@ -15,7 +15,8 @@ import { Switch } from "../../components/ui/switch";
 import { useAuth } from "../../context/AuthContext";
 import { LockedPreview } from "../../components/LockedPreview";
 import { EMPTY_JOB_FILTER, EXP_BUCKETS, JOB_TYPES, JobBadges, PostDescription, WORK_MODES, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
-import { OTHER_ROLES, type HrPoolFacets } from "src/lib/hr-job-filters";
+import { OTHER_ROLES, matchesSearch, type HrPoolFacets } from "src/lib/hr-job-filters";
+import { HrBulkSend } from "../../components/HrBulkSend";
 import { HrConnectUpsell } from "../../components/HrConnectUpsell";
 
 import { PageTitle } from "../../components/PageTitle";
@@ -97,8 +98,9 @@ function filteredPoolCount(pool: HrPoolFacets, roles: string[], job: JobFilterSt
 }
 
 /** The page's filters as API query parameters (Pro Connect's "Load more" and the "available" count use them). */
-function filterParams(roles: string[], job: JobFilterState) {
+function filterParams(roles: string[], job: JobFilterState, search: string) {
   const p = new URLSearchParams();
+  if (search) p.set("q", search);
   if (roles[0]) p.set("role", roles[0]);
   if (job.modes[0]) p.set("mode", job.modes[0]);
   if (job.types[0]) p.set("type", job.types[0]);
@@ -145,6 +147,14 @@ export default function HrContacts() {
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [jobFilter, setJobFilter] = useState<JobFilterState>(EMPTY_JOB_FILTER);
 
+  // Filters what is on screen right away; the API gets it once typing stops.
+  const [search, setSearch] = useState("");
+  const [apiSearch, setApiSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setApiSearch(search.trim()), 600);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const [loadingMore, setLoadingMore] = useState(false);
 
   // The filters go to the API too: "available" (and Load more) count only contacts matching them.
@@ -154,7 +164,7 @@ export default function HrContacts() {
       else setLoading(true);
       setError("");
       try {
-        const params = filterParams(roleFilter, jobFilter);
+        const params = filterParams(roleFilter, jobFilter, apiSearch);
         if (withHistory) params.set("history", "1");
         if (more) params.set("more", "1");
         const query = params.toString();
@@ -169,7 +179,7 @@ export default function HrContacts() {
         setLoadingMore(false);
       }
     },
-    [roleFilter, jobFilter]
+    [roleFilter, jobFilter, apiSearch]
   );
 
   useEffect(() => {
@@ -198,20 +208,20 @@ export default function HrContacts() {
     }
   };
 
+  // Contacts the extension messaged (it saves them on the account itself).
+  const showSent = (ids: string[]) => {
+    const sent = new Set(ids);
+    const isNew = (x: Delivery) => !x.sentAt && sent.has(x.id);
+    const mark = (x: Delivery) => (isNew(x) ? { ...x, sentAt: new Date().toISOString() } : x);
+    setData((d) => (d?.unlocked && (d.today.some(isNew) || d.history.some(isNew)) ? { ...d, today: d.today.map(mark), history: d.history.map(mark) } : d));
+  };
+
   const markSent = async (delivery: Delivery) => {
     if (delivery.id.startsWith("demo-")) {
       setData((d) => (d && d.unlocked === false ? { ...d, demo: d.demo.map((x) => (x.id === delivery.id ? { ...x, sentAt: new Date().toISOString() } : x)) } : d));
       return; // free demo contacts are not stored as deliveries
     }
-    setData((d) =>
-      d && d.unlocked
-        ? {
-            ...d,
-            today: d.today.map((x) => (x.id === delivery.id ? { ...x, sentAt: new Date().toISOString() } : x)),
-            history: d.history.map((x) => (x.id === delivery.id ? { ...x, sentAt: new Date().toISOString() } : x)),
-          }
-        : d
-    );
+    showSent([delivery.id]);
     await fetch("/api/user/hr-contacts/sent", {
       method: "POST",
       credentials: "include",
@@ -223,7 +233,12 @@ export default function HrContacts() {
   const openWhatsApp = (delivery: Delivery) => {
     const text = encodeURIComponent(introMessage(delivery.contact, user?.name || ""));
     window.open(`https://wa.me/${delivery.contact.value}?text=${text}`, "_blank", "noopener");
-    void markSent(delivery);
+    // Opening the chat doesn't mean it was sent, and a contact marked "Sent" is skipped by "Message all".
+    toast("Did you send the WhatsApp message?", {
+      id: `wa-sent-${delivery.id}`,
+      duration: 120_000,
+      action: { label: "Yes, sent", onClick: () => void markSent(delivery) },
+    });
   };
 
   const copyValue = async (c: HrContactRow) => {
@@ -239,8 +254,10 @@ export default function HrContacts() {
   // and "Load more" fetches more contacts that match them.
   const passesRoleFilter = useCallback(
     (d: Delivery) =>
-      passesJobFilter(d.contact, jobFilter) && passesRoles(d, roleFilter),
-    [roleFilter, jobFilter]
+      passesJobFilter(d.contact, jobFilter) &&
+      passesRoles(d, roleFilter) &&
+      matchesSearch(search, [d.contact.jobTitle, d.contact.company, d.contact.recruiterName, d.contact.location, d.contact.postSnippet]),
+    [roleFilter, jobFilter, search]
   );
 
   const visibleToday = useMemo(() => (data?.unlocked ? data.today.filter(passesRoleFilter) : []), [data, passesRoleFilter]);
@@ -251,6 +268,15 @@ export default function HrContacts() {
     for (const d of data.history.filter(passesRoleFilter)) groups.set(d.day, [...(groups.get(d.day) || []), d]);
     return Array.from(groups.entries());
   }, [data, passesRoleFilter]);
+
+  // "Message all": what is on screen, minus contacts already messaged or known to be unreachable.
+  const toMessage = useMemo(
+    () =>
+      (tab === "today" ? visibleToday : historyByDay.flatMap(([, items]) => items))
+        .filter((d) => !d.sentAt && (d.contact.kind === "phone" ? d.contact.waStatus : d.contact.emailStatus) !== "invalid")
+        .map(({ id, contact: c }) => ({ id, kind: c.kind, value: c.value, name: c.recruiterName, company: c.company, jobTitle: c.jobTitle })),
+    [tab, visibleToday, historyByDay]
+  );
 
 
 
@@ -304,9 +330,12 @@ export default function HrContacts() {
                 </button>
               ))}
             </div>
+            {user?.id && <HrBulkSend contacts={toMessage} userId={user.id} myName={user.name || ""} onSent={showSent} />}
           </div>
 
           <FilterRow
+            search={search}
+            onSearch={setSearch}
             roles={data.rolePhrases}
             facets={data.pool}
             shown={tab === "today" ? visibleToday.length : historyByDay.reduce((n, [, items]) => n + items.length, 0)}
@@ -352,7 +381,7 @@ export default function HrContacts() {
                     Load {Math.min(data.pageSize, data.available, data.dailyLimit - data.viewedToday)} more
                   </button>
                   <span className="text-[11px] text-gray-500">
-                    {data.available} more {roleFilter.length || jobFilter.modes.length || jobFilter.types.length || jobFilter.exp || jobFilter.location ? "match these filters" : "match your roles"} ·{" "}
+                    {data.available} more {apiSearch || roleFilter.length || jobFilter.modes.length || jobFilter.types.length || jobFilter.exp || jobFilter.location ? "match these filters" : "match your roles"} ·{" "}
                     {data.viewedToday} of {data.dailyLimit} opened today
                   </span>
                 </>
@@ -432,7 +461,11 @@ function FilterRow({
   onRole,
   job,
   onJob,
+  search = "",
+  onSearch,
 }: {
+  search?: string;
+  onSearch?: (search: string) => void;
   roles: string[];
   facets: HrPoolFacets; // counts over every matching contact in the pool, not only the loaded ones
   shown: number;
@@ -441,7 +474,7 @@ function FilterRow({
   job: JobFilterState;
   onJob: (next: JobFilterState) => void;
 }) {
-  const active = Boolean(role || job.modes.length || job.types.length || job.exp || job.location);
+  const active = Boolean(search.trim() || role || job.modes.length || job.types.length || job.exp || job.location);
   // Roles with no contacts in the pool are left out (the selected one always stays).
   const roleOptions = roles.filter((r) => (facets.roles[r] || 0) > 0 || r === role);
   const select = (on: boolean) =>
@@ -450,6 +483,17 @@ function FilterRow({
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
       <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Filters</span>
+      {onSearch && (
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+          maxLength={80}
+          placeholder="Search company, recruiter, skill…"
+          aria-label="Search contacts"
+          className={`w-56 ${select(!!search.trim())}`}
+        />
+      )}
       {roles.length > 0 ? (
         <select value={role} onChange={(e) => onRole(e.target.value)} aria-label="Role" className={select(!!role)}>
           <option value="">All roles{count(facets.total)}</option>
@@ -495,6 +539,7 @@ function FilterRow({
             onClick={() => {
               onRole("");
               onJob(EMPTY_JOB_FILTER);
+              onSearch?.("");
             }}
             className="ml-2 font-semibold text-emerald-700 hover:underline"
           >

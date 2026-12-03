@@ -11,10 +11,12 @@
  *
  *   cpHoldForUser()   true while the user is using the page (shows the banner), else false (hides it)
  *   cpWaitForUser()   resolves once the user has stopped (for code that awaits between steps)
+ *   cpWaitForUserIn(getEl)  resolves once the user has stopped using that element (an open form)
  *   cpUserActiveWithin(ms)  the user did something in the last ms (stuck-run watchdogs skip then)
  */
 const CP_USER_IDLE_MS = 6000;
 let cpLastUserAt = 0;
+let cpLastUserTarget = null;
 let cpHoldBanner = null;
 let cpHoldTimer = null;
 
@@ -29,12 +31,14 @@ function cpSetRunActiveCheck(check) {
   cpRunActiveCheck = typeof check === "function" ? check : () => false;
 }
 
-for (const type of ["keydown", "mousedown", "wheel", "touchstart"]) {
+// "change": picking from a dropdown list sends no click or key to the page.
+for (const type of ["keydown", "mousedown", "wheel", "touchstart", "change"]) {
   window.addEventListener(
     type,
     (event) => {
       if (!event.isTrusted || cpIsOwnUi(event.target)) return;
       cpLastUserAt = Date.now();
+      cpLastUserTarget = event.target;
       // Say so at once; the run itself holds at its next step (a half-done application is finished first).
       let running = false;
       try {
@@ -87,6 +91,19 @@ function cpHoldForUser() {
     cpHoldTimer = setInterval(() => (cpUserActiveWithin(CP_USER_IDLE_MS) ? cpRenderHoldBanner() : cpHideHoldBanner()), 500);
   }
   return true;
+}
+
+/** Waits while the user is working inside one element, such as the open application form (2 minutes at most). */
+async function cpWaitForUserIn(getElement) {
+  const until = Date.now() + 120000;
+  while (Date.now() < until) {
+    const el = getElement();
+    if (!el || !cpLastUserTarget || !el.contains(cpLastUserTarget)) return;
+    const picking = cpLastUserTarget.tagName === "SELECT" && CSS.supports("selector(:open)") && cpLastUserTarget.matches(":open");
+    if (picking) cpLastUserAt = Date.now();
+    else if (!cpHoldForUser()) return;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 }
 
 /** Waits until the user has stopped using the page (banner shown meanwhile). */

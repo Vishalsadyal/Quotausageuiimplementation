@@ -1256,7 +1256,7 @@ async function askIndeedAnswer(question) {
   if (fromYears) return fromYears;
   const type = { select: "radio", radio: "radio", checkbox: "checkbox", number: "number" }[question.type] || "text";
   const options = question.options.map((o) => o.text).filter((t) => !INDEED_SKIP_OPTION.test(t));
-  const response = await indeedMessage({ type: "CP_AI_ANSWER", question: question.label, questionType: type, options, jobContext: { source: "indeed" } }, 25000);
+  const response = await indeedMessage({ type: "CP_AI_ANSWER", question: question.label, questionType: type, options, skipSaved: cpForeignSalary(question.label), jobContext: { source: "indeed" } }, 25000);
   return response?.ok ? String(response.answer || "").trim() : "";
 }
 

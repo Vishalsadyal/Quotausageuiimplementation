@@ -56,7 +56,7 @@ const GROUP_RULES: Array<[name: string, pattern: RegExp]> = [
   ["Language (English etc.)", /do_you_speak|are_you_fluent|fluent_in|proficiency_in_(english|hindi)|english_(proficiency|communication|level)|communicate_in_english|languages?_(do_you|known|spoken)/],
   ["Last working day", /last_working_day|lwd|relieving_date|serving_notice/],
   ["Notice period / joining time", /notice_period|how_soon|availability_to_join|join_within|able_to_join|immediate_join|join_us|join_in|can_you_join|when_can_you_start|start_working|earliest|joining|join_date|start_date|available_to_start/],
-  ["Expected salary / CTC", /(expect|desired|minimum).*(ctc|salary|compensation|pay)|(ctc|salary|compensation|pay).*(expect|desired|minimum)|ectc|bare_minimum|rate_cost_range/],
+  ["Expected salary / CTC", /(expect|desired|minimum).*(ctc|salary|compensation|pay)|(salary|compensation|pay)_\w*targeting|(ctc|salary|compensation|pay).*(expect|desired|minimum)|ectc|bare_minimum|rate_cost_range/],
   ["Preferred salary range (min / max)", /salary_range|salary_max|salary_min/],
   ["Current salary / CTC", /ctc|salary|compensation|take_home|cctc|drawn|in_hand/],
   ["Years of experience (overall)", /^(cp_pref_)?years_of_experience$|(total|overall)_(years_of_)?(it_|work_|professional_)?(experience|exp)(_|$)|total_years|years_of_(total|overall)|mention_your_total|how_much_is_total|^how_many_years_of_(work_|professional_)?experience_do_you_(currently_)?have$|^years_of_experience$/],

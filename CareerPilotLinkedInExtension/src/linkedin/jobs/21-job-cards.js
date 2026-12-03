@@ -186,6 +186,63 @@ async function loadAllJobCardsOnPage(settings) {
   return collectJobCards();
 }
 
+// Jobs that failed to open once on this list: they get one more try at the end of the list (27-run-cycle.js).
+const retriedJobKeys = new Set();
+function shouldRetryJobLater(jobKey) {
+  if (!jobKey || retriedJobKeys.has(jobKey)) return false;
+  retriedJobKeys.add(jobKey);
+  return true;
+}
+
+/**
+ * Every job of this results page, one at a time, each read from the page as it is NOW. LinkedIn redraws the list
+ * and adds jobs while the run works; a list made once at the start missed the new ones and clicked dead copies of
+ * redrawn ones. When nothing is left, the list is scrolled through again, until no unhandled job remains.
+ */
+async function* eachJobCard(settings, easyApplyOnly) {
+  const tries = new Map();
+  retriedJobKeys.clear();
+  // The jobs still to do, in page order. retry = failed to open once, one more try once the rest is done.
+  const waitingCards = () => {
+    const waiting = [];
+    for (const card of collectJobCards()) {
+      const key = getJobKeyFromCard(card);
+      if (!key || runSeenJobKeys.has(key)) continue;
+      const tried = tries.get(key) || 0;
+      const retry = tried === 1 && retriedJobKeys.has(key);
+      if (tried && !retry) continue;
+      if (easyApplyOnly && !hasEasyApplySignalOnCard(card)) {
+        const container = getCardElementContainer(card);
+        if (container && !container.querySelector(FINAL_TAG)) markJobCardStatus(card, "skipped", "No Easy Apply");
+        continue;
+      }
+      waiting.push({ card, key, retry });
+    }
+    return waiting;
+  };
+  try {
+    for (let pass = 1; pass <= 5; pass += 1) {
+      let first = true;
+      for (;;) {
+        const waiting = waitingCards();
+        const job = waiting.find((w) => !w.retry) || (pass > 1 ? waiting[0] : null);
+        if (!job) break;
+        if (first && pass > 1) await logLine("Checking the list again: new or unfinished jobs found.", "info");
+        first = false;
+        tries.set(job.key, (tries.get(job.key) || 0) + 1);
+        showJobQueue(waiting.filter((w) => w !== job), settings);
+        yield job.card;
+      }
+      if (first) break; // nothing new since the last check
+      await loadAllJobCardsOnPage(settings);
+    }
+    clearJobQueue();
+    await explainLeftoverCards(tries);
+  } finally {
+    clearJobQueue(); // also when the run is paused or stopped in the middle
+  }
+}
+
 async function dismissJobCard(card) {
   if (!card || !(card instanceof HTMLElement)) return false;
   try {

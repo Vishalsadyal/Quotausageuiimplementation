@@ -163,6 +163,7 @@ function lastResortNumber(pendingQuestion, settings) {
   const label = normalizeLabel(expandQuestionAbbreviations(pendingQuestion.questionLabel || ""));
   const digits = (value) => String(value ?? "").replace(/[^\d.]/g, "");
   let value = "";
+  if (cpForeignSalary(label, currentJobContext?.workLocation)) return ""; // never rupees in a dollar field
   if (/notice period|notice|join/.test(label)) {
     const days = digits(settings.noticePeriodDays) || "30";
     value = /month/.test(label) ? String(Math.max(1, Math.round(Number(days) / 30))) : /week/.test(label) ? String(Math.round(Number(days) / 7)) : days;
@@ -252,7 +253,8 @@ async function tryAnswerInForm(modal, pendingQuestion, rawValue, settings) {
   const control = q.control || block.querySelector("input:not([type='hidden']), textarea, select");
   if (control) {
     control.dispatchEvent(new Event("blur", { bubbles: true }));
-    control.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    // relatedTarget inside the form: "nowhere" reads as leaving the form.
+    control.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: modal || null }));
   }
   await sleep(800);
   const message = getQuestionBlockValidationMessage(block);
@@ -309,6 +311,9 @@ function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 1800
   if (panelPrefs?.minimized) setPanelMinimized(false);
 
   return new Promise((resolve) => {
+    // Chrome side panel: this card is an off-screen copy nobody types in. Focusing it takes the focus out of
+    // LinkedIn's form, which then asks "Save this application?".
+    const inSidePanel = () => document.documentElement.classList.contains("cp-remote-panel");
     const answers = {};
     const refusals = new Map(); // question -> answers LinkedIn refused in this card
     let index = 0;
@@ -327,7 +332,8 @@ function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 1800
     };
     const onFocusIn = (event) => {
       if (done || busy || !panelEl || panelEl.contains(event.target)) return;
-      if (Date.now() - lastOutsideClick < 1500) return;
+      // The user is working in LinkedIn's form itself (a dropdown there takes longer than a click): leave them there.
+      if (lastOutsideClick > lastCardUse || inSidePanel()) return;
       if (Date.now() - lastCardUse > 20000) return;
       const input = el.querySelector("#cp-ask-input");
       if (input) window.setTimeout(() => input.focus({ preventScroll: true }), 0);
@@ -373,7 +379,7 @@ function askQuestionsInPanel(modal, pendingQuestions, settings, timeoutMs = 1800
       el.hidden = false;
       lastCardUse = Date.now();
       const input = el.querySelector("#cp-ask-input");
-      input?.focus();
+      if (!inSidePanel()) input?.focus();
       input?.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && input.tagName !== "TEXTAREA") {
           event.preventDefault();

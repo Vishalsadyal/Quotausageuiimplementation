@@ -1147,7 +1147,7 @@ function askNaukriAnswer(question, type, options) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(""), 25000);
     try {
-      chrome.runtime.sendMessage({ type: "CP_AI_ANSWER", question, questionType: type, options, jobContext: { source: "naukri" } }, (response) => {
+      chrome.runtime.sendMessage({ type: "CP_AI_ANSWER", question, questionType: type, options, skipSaved: cpForeignSalary(question), jobContext: { source: "naukri" } }, (response) => {
         void chrome.runtime.lastError;
         clearTimeout(timer);
         resolve(response?.ok ? String(response.answer || "").trim() : "");

@@ -671,6 +671,8 @@ onPageMessage((event) => {
     // Campaign automatic mode: start / stop / status of this Chrome profile's worker, from the campaign page.
     CP_WEB_CAMPAIGN_WORKER: () => ({ type: "CP_CAMPAIGN_WORKER", action: ["start", "stop", "skip", "status"].includes(data.action) ? data.action : "status" }),
   };
+  // HR Contacts "Message all": start / pause / resume / stop / status of the send queue (background.js CP_HR_QUEUE).
+  MAP.CP_WEB_HR_QUEUE = () => ({ type: "CP_HR_QUEUE", action: String(data.action || "status"), userId: String(data.userId || ""), items: data.items, id: data.id, sent: Boolean(data.sent) });
   if (!data || !MAP[data.type]) return;
   const requestId = String(data.requestId || "");
   const ackType = `${data.type}_ACK`;

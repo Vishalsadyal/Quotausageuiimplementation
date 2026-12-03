@@ -60,6 +60,14 @@ export function passesJobFilter(c: Pick<JobFields, "workMode" | "jobType" | "exp
   return true;
 }
 
+/** Search box: every typed word must appear somewhere in the contact's texts. */
+export function matchesSearch(query: string, texts: string[]) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const all = texts.join(" ").toLowerCase();
+  return words.every((w) => all.includes(w));
+}
+
 /** Filter key for contacts that fit none of the user's roles. */
 export const OTHER_ROLES = "__other__";
 

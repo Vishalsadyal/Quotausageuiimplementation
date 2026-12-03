@@ -47,6 +47,16 @@ export async function latestAnswerRows(userId: string): Promise<LatestAnswerRow[
       AND q."metadataJson"->>'questionLabel' !~* '(comfortable|okay|ok with|agree|accept|align|fine with|willing)'
       AND q."metadataJson"->>'answer' !~ '[0-9]'
     )
+    -- No real label: every unlabelled field shares this key. Same rule as isGenericQuestionLabel().
+    AND lower(trim(q."metadataJson"->>'questionLabel')) NOT IN ('linkedin required field', 'required field', 'question', 'field')
+    -- A count question ("In how many days can you join?") answered with a sentence: same rule as isCountQuestion().
+    AND NOT (
+      -- [[:<:]] / [[:>:]] are word boundaries (no backslashes: this is a JS template string).
+      q."metadataJson"->>'questionLabel' !~* '^[[:space:]]*(do|does|did|are|is|have|has|can|could|will|would|were|was)[[:>:]]'
+      AND q."metadataJson"->>'questionLabel' ~* '([[:<:]]how (many|much|soon)[[:>:]]|[[:<:]](no[.]?|number) of (days|years|months)[[:>:]]|[[:<:]](total|relevant|releavant) (years|experience|exp)[[:>:]]|[[:<:]]years of (work )?experience[[:>:]])'
+      AND q."metadataJson"->>'answer' !~ '[0-9]'
+      AND length(trim(q."metadataJson"->>'answer')) > 40
+    )
     AND NOT (
       length(regexp_replace(lower(q."metadataJson"->>'answer'), '[^a-z0-9]', '', 'g')) > 12
       AND (

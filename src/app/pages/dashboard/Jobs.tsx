@@ -958,7 +958,32 @@ export default function Jobs() {
   const [siteAnswersLoadError, setSiteAnswersLoadError] = useState("");
   const userEmailRef = useRef("");
   userEmailRef.current = String(user?.email || "").trim().toLowerCase();
-  const reportedIssueRef = useRef<Record<string, string>>({});
+  // Questions already reported to the admin list. Kept in localStorage: in memory only, every page load re-sent
+  // the whole pending list (one user: the same 10 questions 250 times, 1,110 rows in 3 days across users).
+  const reportedIssueRef = useRef<Record<string, string> | null>(null);
+  const reportedIssueStoreKey = `cp:reportedIssues:${user?.id || "anon"}`;
+  const issueAlreadyReported = (key: string, signature: string) => {
+    if (!reportedIssueRef.current) {
+      try {
+        reportedIssueRef.current = JSON.parse(localStorage.getItem(reportedIssueStoreKey) || "{}") || {};
+      } catch {
+        reportedIssueRef.current = {};
+      }
+    }
+    const store = reportedIssueRef.current!;
+    if (store[key] === signature) return true;
+    store[key] = signature;
+    try {
+      // Keep the newest 300 keys so the entry stays small.
+      const entries = Object.entries(store);
+      const trimmed = entries.length > 300 ? Object.fromEntries(entries.slice(-300)) : store;
+      reportedIssueRef.current = trimmed;
+      localStorage.setItem(reportedIssueStoreKey, JSON.stringify(trimmed));
+    } catch {
+      // storage full or blocked: in-memory dedupe still applies
+    }
+    return false;
+  };
   const linkedInProviderStatus = extensionStatus.providers?.linkedin;
   const indeedProviderStatus = extensionStatus.providers?.indeed;
   const linkedInInstalled = Boolean(
@@ -1828,8 +1853,7 @@ export default function Jobs() {
 
           if (q.questionKey && q.questionLabel) {
             const issueSignature = `${q.questionKey}::${String(q.validationMessage || "").trim()}`;
-            if (reportedIssueRef.current[q.questionKey] !== issueSignature) {
-              reportedIssueRef.current[q.questionKey] = issueSignature;
+            if (!issueAlreadyReported(q.questionKey, issueSignature)) {
               fetch("/api/user/screening/issues", {
                 method: "POST",
                 credentials: "include",
@@ -4682,7 +4706,7 @@ export default function Jobs() {
                       }
                       placeholder="Yearly, e.g. 600000 or 6 LPA"
                     />
-                    <p className="mt-1.5 text-[11px] text-gray-500">Your minimum yearly salary (CTC). An amount under ₹1,00,000 is read as monthly.</p>
+                    <p className="mt-1.5 text-[11px] text-gray-500">Your minimum yearly salary in ₹. Under ₹1,00,000 is read as monthly. Questions in another currency are converted for you.</p>
                   </PrefPill>
                 );
               })()}

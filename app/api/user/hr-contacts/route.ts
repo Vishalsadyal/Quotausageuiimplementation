@@ -26,7 +26,7 @@ import {
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/user/hr-contacts?history=1&more=1&role=&mode=&type=&exp=&location=
+ * GET /api/user/hr-contacts?history=1&more=1&role=&mode=&type=&exp=&location=&q=
  *
  * Pro Connect: every pool contact matching their roles (job title or post description), HR_PAGE_SIZE at a
  * time: the first page on open, the next with more=1 (best match first, honouring the filters), up to
@@ -104,6 +104,7 @@ export async function GET(req: NextRequest) {
       type: params.get("type") || undefined,
       exp: params.get("exp") || undefined,
       location: params.get("location") || undefined,
+      q: params.get("q")?.slice(0, 80) || undefined,
     };
     if (params.get("more")) {
       await assignMoreContacts(userId, pool, HR_PAGE_SIZE, filter, day, { shownToday, wanted });

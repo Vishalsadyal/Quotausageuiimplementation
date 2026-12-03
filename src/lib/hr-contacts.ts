@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { EXP_BUCKETS, OTHER_ROLES, matchesExp, passesJobFilter, type HrPoolFacets } from "src/lib/hr-job-filters";
+import { EXP_BUCKETS, OTHER_ROLES, matchesExp, matchesSearch, passesJobFilter, type HrPoolFacets } from "src/lib/hr-job-filters";
 import { promises as dns } from "dns";
 import { prisma } from "src/lib/prisma";
 import { sendMail } from "src/lib/mail";
@@ -301,7 +301,7 @@ function scoreContact(
 export const HR_PAGE_SIZE = 50;
 export const HR_DAILY_VIEW_CAP = Number(process.env.HR_CONTACTS_DAILY_VIEW_CAP || 300);
 
-export type HrContactFilter = { role?: string; mode?: string; type?: string; exp?: string; location?: string };
+export type HrContactFilter = { role?: string; mode?: string; type?: string; exp?: string; location?: string; q?: string };
 
 type PoolContact = {
   id: string;
@@ -309,6 +309,7 @@ type PoolContact = {
   keywords: string;
   jobTitle: string;
   company: string;
+  recruiterName: string;
   postUrl: string;
   workMode: string;
   jobType: string;
@@ -356,6 +357,7 @@ export async function hrPool(userId: string, rolePhrases: string[]) {
         keywords: true,
         jobTitle: true,
         company: true,
+        recruiterName: true,
         postUrl: true,
         workMode: true,
         jobType: true,
@@ -391,6 +393,7 @@ export async function hrPool(userId: string, rolePhrases: string[]) {
 
 function passesContactFilter(c: PoolContact, f: HrContactFilter) {
   if (f.role && (f.role === OTHER_ROLES ? c.roles.length > 0 : !c.roles.includes(f.role))) return false;
+  if (f.q && !matchesSearch(f.q, [c.jobTitle, c.company, c.recruiterName, c.location, c.keywords])) return false;
   return passesJobFilter(c, { modes: f.mode ? [f.mode] : [], types: f.type ? [f.type] : [], exp: f.exp || "", location: f.location || "" });
 }
 

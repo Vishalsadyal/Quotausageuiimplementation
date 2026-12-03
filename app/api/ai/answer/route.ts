@@ -7,8 +7,9 @@ import { prisma } from "src/lib/prisma";
 import { writeAuditLog } from "src/lib/audit";
 import { latestAnswerRows } from "src/lib/latest-answers";
 import { badAnswerReason } from "src/lib/screening-answer-guard";
-import { buildScreeningFacts, ruleAnswer, type ScreeningFacts } from "src/lib/screening-rules";
+import { buildScreeningFacts, foreignPayFacts, ruleAnswer, type ScreeningFacts } from "src/lib/screening-rules";
 import { screeningGroupFor, screeningRuleKey } from "src/lib/screening-groups";
+import { currencyInText } from "src/lib/salary-money";
 
 const requestSchema = z.object({
   question: z.string().trim().min(1).max(1000),
@@ -19,6 +20,8 @@ const requestSchema = z.object({
   avoid: z.array(z.string().max(500)).max(10).optional().default([]),
   // also return up to 3 other plausible answers, best first
   wantAlternatives: z.boolean().optional().default(false),
+  // a salary question in another currency (cpForeignSalary in the extension)
+  skipSaved: z.boolean().optional().default(false),
   jobContext: z
     .object({
       title: z.string().optional().default(""),
@@ -82,9 +85,19 @@ export async function POST(req: NextRequest) {
     const avoidSet = new Set(payload.avoid.map((a) => a.trim().toLowerCase()));
 
     // 1. Rules from the profile (question groups): same answer on LinkedIn, Naukri and Indeed, no AI guess.
-    const rule = ruleAnswer(payload.question, payload.questionType, payload.options, facts);
+    const rule = ruleAnswer(payload.question, payload.questionType, payload.options, facts, {
+      location: payload.jobContext.workLocation,
+      description: payload.jobContext.description,
+    });
+    // The extension skips its saved answers for salary questions in another currency (old ones were not converted).
+    // A figure the user typed for exactly this question still wins.
+    if (payload.skipSaved && currencyInText(payload.question)) {
+      const own = answerRows.find((row) => row.metadataJson?.source === "manual" && screeningRuleKey(String(row.metadataJson?.questionLabel || "")) === questionKeyForm);
+      const answer = String(own?.metadataJson?.answer || "").trim();
+      if (answer && !avoidSet.has(answer.toLowerCase())) return ok("Your own answer", { answer, alternatives: [], source: "screening_answers" });
+    }
     if (rule && !avoidSet.has(rule.answer.toLowerCase()) && !badAnswerReason(payload.question, rule.answer)) {
-      await saveGeneratedAnswer(userId, payload.question, rule.answer, payload.options.length ? "choice" : payload.questionType);
+      if (!rule.jobOnly) await saveGeneratedAnswer(userId, payload.question, rule.answer, payload.options.length ? "choice" : payload.questionType);
       return ok("Screening answer from your profile", { answer: rule.answer, alternatives: [], source: "profile_rule", group: rule.group });
     }
 
@@ -117,6 +130,7 @@ Applicant Resume & Experience:
 ${resumeContent.slice(0, 12000)}
 
 ${factsForPrompt(facts)}
+${foreignPayFacts(payload.question, facts, payload.jobContext.workLocation)}
 `;
 
     const jobInfo = `

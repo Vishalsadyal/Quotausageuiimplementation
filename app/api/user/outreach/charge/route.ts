@@ -25,6 +25,9 @@ import { postUrlFromUrn, recordContactFromOutreach } from "src/lib/hr-contacts";
 const schema = z.object({
   channel: z.enum(["whatsapp", "email", "comment"]),
   targetId: z.string().trim().min(3).max(300),
+  // "hr_contacts": sent from the HR Contacts page. That contact is already in the pool, so it is not saved again
+  // (it would look newly posted and "found by" one more user).
+  source: z.enum(["hr_contacts"]).optional(),
   contact: z
     .object({
       recruiterName: z.string().max(300).optional(),
@@ -69,7 +72,7 @@ export async function POST(req: NextRequest) {
     } catch {
       return fail("Invalid JSON payload", 400);
     }
-    const { channel, targetId, contact } = schema.parse(body);
+    const { channel, targetId, contact, source } = schema.parse(body);
     const target = targetId.toLowerCase();
     const action = OUTREACH_ACTIONS[channel];
 
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     });
     if (already) {
-      await capture(userId, channel, target, contact);
+      if (!source) await capture(userId, channel, target, contact);
       const wallet = await getWalletSummary(userId);
       return ok("Already charged for this recipient", { charged: 0, alreadyCharged: true, spendable: spendableFor(channel, wallet) });
     }
@@ -104,7 +107,7 @@ export async function POST(req: NextRequest) {
       metadataJson: { channel, free: charge.sourceBreakdown.free, paid: charge.sourceBreakdown.paid, bonus: "bonus" in charge.sourceBreakdown ? Number(charge.sourceBreakdown.bonus) || 0 : 0 },
     });
 
-    await capture(userId, channel, target, contact);
+    if (!source) await capture(userId, channel, target, contact);
     const wallet = await getWalletSummary(userId);
     return ok("Charged 1 Hire", { charged: 1, alreadyCharged: false, spendable: spendableFor(channel, wallet) });
   } catch (error) {

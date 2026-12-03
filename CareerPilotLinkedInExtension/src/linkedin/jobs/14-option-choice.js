@@ -31,7 +31,9 @@ async function recordOutcome(outcomeType, data) {
 
 async function requestAiAnswer(questionLabel, questionType, options = [], validationMessage = "") {
   const cacheKey = `${normalizeLabel(questionLabel)}|${questionType}|${(options || []).map(normalizeLabel).sort().join(",")}`;
-  const cached = aiAnswerCache.get(cacheKey);
+  // Pay in another currency depends on this job: never from (or into) the cache and the answer bank.
+  const foreignPay = cpForeignSalary(questionLabel, currentJobContext?.workLocation);
+  const cached = foreignPay ? undefined : aiAnswerCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const response = await sendMessage({
@@ -40,6 +42,7 @@ async function requestAiAnswer(questionLabel, questionType, options = [], valida
     questionType,
     options,
     validationMessage,
+    skipSaved: foreignPay,
     jobContext: currentJobContext
   });
   if (!response?.ok) {
@@ -47,6 +50,7 @@ async function requestAiAnswer(questionLabel, questionType, options = [], valida
     return "";
   }
   const answer = String(response.answer || "").trim();
+  if (foreignPay) return answer;
   aiAnswerCache.set(cacheKey, answer);
   // Keep AI answers in the local answer bank (24a-answer-engine.js) so the same question is
   // answered locally next time; it is ranked down automatically if LinkedIn rejects it.
@@ -69,6 +73,7 @@ async function requestAiAnswerCandidates(questionLabel, questionType, options = 
     validationMessage,
     avoid,
     wantAlternatives: true,
+    skipSaved: cpForeignSalary(questionLabel, currentJobContext?.workLocation),
     jobContext: currentJobContext
   });
   if (!response?.ok) return [];
@@ -135,6 +140,8 @@ function selectFallbackOption(options, contextLabel = "") {
   if (!Array.isArray(options) || !options.length) return null;
   const cleaned = options.filter((o) => !isPlaceholderOptionText(String(o?.text || "")));
   if (!cleaned.length) return null;
+  // Never make up an employment / education date: the user is asked instead.
+  if (isDateOptionList(cleaned.map((o) => o.text))) return null;
 
   const isConsent = isConsentLikeQuestion(contextLabel);
 

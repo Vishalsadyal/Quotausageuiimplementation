@@ -235,7 +235,8 @@ async function runCycle(settings) {
       return true;
     }
     await sleep(400);
-    const resultFromView = await processEasyApplyModal(settings);
+    const stopKeepingOpen = keepFormOpenWhileFilling();
+    const resultFromView = await processEasyApplyModal(settings).finally(stopKeepingOpen);
     await debugLog(settings, "Modal result (view page)", resultFromView);
     if (resultFromView.submitted || (settings.dryRun && resultFromView.reachedSubmit)) {
       runStats.applied += 1;
@@ -307,20 +308,13 @@ async function runCycle(settings) {
 
   await logLine(`Found ${cards.length} job cards`);
   await botChat(`Found ${cards.length} jobs. Analyzing each one for the best fit...`);
-  let cardsToProcess = cards;
+  // Cards without the Easy Apply badge are left out only when LinkedIn shows the badge on this list.
+  const onlyBadgedCards = Boolean(settings.easyApplyOnly) && cards.some((card) => hasEasyApplySignalOnCard(card));
   if (settings.easyApplyOnly) {
     const easyApplyCards = cards.filter((card) => hasEasyApplySignalOnCard(card));
     if (easyApplyCards.length > 0 && easyApplyCards.length < cards.length) {
-      cardsToProcess = easyApplyCards;
+      // eachJobCard tags the cards left out, so they don't just sit there unexplained.
       await logLine(`Easy Apply candidates: ${easyApplyCards.length}/${cards.length}`);
-      // Tag the cards left out so they don't just sit there unexplained. Tag only: nothing is
-      // opened, applied to or counted as skipped, and cards that already carry a tag keep it.
-      for (const card of cards) {
-        if (easyApplyCards.includes(card)) continue;
-        const container = getCardElementContainer(card);
-        if (!container || container.querySelector(".cp-card-outcome-tag")) continue;
-        markJobCardStatus(card, "skipped", "No Easy Apply");
-      }
     } else if (easyApplyCards.length === 0) {
       await debugLog(settings, "No explicit Easy Apply badge on cards; processing all cards as fallback", {
         cards: cards.length,
@@ -328,7 +322,7 @@ async function runCycle(settings) {
     }
   }
 
-  for (const card of cardsToProcess) {
+  for await (const card of eachJobCard(settings, onlyBadgedCards)) {
     // The user is clicking / typing on the page: wait until they stop before opening the next job.
     if (typeof cpWaitForUser === "function") await cpWaitForUser();
     const state = (await sendMessage({ type: "CP_GET_BOOTSTRAP" })).state;
@@ -497,6 +491,10 @@ async function runCycle(settings) {
     // Never read or click anything until the details pane shows THIS job (smart wait + one re-click).
     const detailsWait = await waitForCardDetails(card, cardMeta, settings);
     if (detailsWait.available && !detailsWait.sameJob) {
+      if (shouldRetryJobLater(jobKey)) {
+        await logLine(`"${title.slice(0, 50)}" did not load. Trying it again at the end of the list.`, "warn");
+        continue;
+      }
       runStats.skipped += 1;
       await logOutcome("warn", "Skipped: job details did not load (LinkedIn kept showing another job)", "DETAILS_NOT_LOADED");
       await debugLog(settings, "Details pane never showed this job", { title, missing: detailsWait.missing, waitedMs: detailsWait.waitedMs });
@@ -520,6 +518,11 @@ async function runCycle(settings) {
     if (resolvedJobId && resolvedJobId !== jobKey) {
       await debugLog(settings, "Resolved job id differs from card key", { from: jobKey, to: resolvedJobId });
       jobAliasKeys.add(resolvedJobId);
+      // A card known only by its text can come back with other text ("Viewed"): same job, already handled.
+      if (!/^\d+$/.test(jobKey) && runSeenJobKeys.has(resolvedJobId)) {
+        markSeenForAliases();
+        continue;
+      }
       jobKey = resolvedJobId;
     }
 
@@ -711,6 +714,7 @@ async function runCycle(settings) {
     classifyActionableCandidate();
     await clearLeftoverDialogs(settings);
     await resilientClick(applyAction.button, "Easy Apply");
+    highlightActiveJobCard(card, "Applying...");
     await botChat("Easy Apply form opened. Analyzing fields...");
     await sleep(300);
     let modal = await waitForModalOpen(3000);
@@ -723,6 +727,10 @@ async function runCycle(settings) {
         captureDebugEvent("cycle", "DAILY_LIMIT_IN_MODAL_WAIT", { jobKey, durationMs: endTimer("runCycle") });
         await pauseRunForDailyEasyApplyLimit(settings);
         return false;
+      }
+      if (shouldRetryJobLater(jobKey)) {
+        await logLine(`The form of "${title.slice(0, 50)}" did not open. Trying it again at the end of the list.`, "warn");
+        continue;
       }
       captureDebugEvent("cycle", "MODAL_NOT_FOUND_ON_CLICK", { jobKey, title: currentJobContext.title, company: currentJobContext.company });
       runStats.skipped += 1;
@@ -740,7 +748,8 @@ async function runCycle(settings) {
       continue;
     }
     await sleep(400);
-    const result = await processEasyApplyModal(settings);
+    const stopKeepingOpen = keepFormOpenWhileFilling();
+    const result = await processEasyApplyModal(settings).finally(stopKeepingOpen);
     captureDebugEvent("cycle", "CARD_MODAL_RESULT", {
       jobKey,
       title: currentJobContext.title,
