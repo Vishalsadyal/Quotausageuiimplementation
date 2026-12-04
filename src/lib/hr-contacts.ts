@@ -230,7 +230,8 @@ const ROLE_WORD_ALIASES: Record<string, string[]> = {
 function expandRoleWords(words: Iterable<string>) {
   const out = new Set<string>();
   for (const word of words) {
-    const aliases = ROLE_WORD_ALIASES[word];
+    // hasOwn: a post with the word "constructor" found Object's own constructor here and crashed the page for everyone.
+    const aliases = Object.hasOwn(ROLE_WORD_ALIASES, word) ? ROLE_WORD_ALIASES[word] : null;
     if (aliases) aliases.forEach((alias) => out.add(alias));
     else out.add(word);
   }
