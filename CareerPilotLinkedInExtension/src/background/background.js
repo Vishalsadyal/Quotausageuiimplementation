@@ -11,14 +11,11 @@ const PORTAL_SYNC_COOLDOWN_KEY = "cpPortalSyncCooldown";
 const PORTAL_ORIGIN_STATE_KEY = "cpPortalOriginState";
 const PORTAL_ORIGIN_FAILURE_THRESHOLD = 3;
 const PORTAL_DEFAULT_ORIGIN = "https://www.autoapplycv.in";
-// No bare "https://autoapplycv.in": it only 308-redirects to www, so every failed call cost two requests.
-const PORTAL_REMOTE_ORIGIN_PRIORITY = [
-  PORTAL_DEFAULT_ORIGIN,
-  "https://autoapplycv.vercel.app",
-];
+// No bare "https://autoapplycv.in" (it only 308-redirects to www) and no autoapplycv.vercel.app (the same site, where
+// nobody is signed in): every failed call was repeated there, 15% of all requests on 2026-12-04.
+const PORTAL_REMOTE_ORIGIN_PRIORITY = [PORTAL_DEFAULT_ORIGIN];
 const PORTAL_FALLBACK_ORIGINS = [
   PORTAL_DEFAULT_ORIGIN,
-  "https://autoapplycv.vercel.app",
   "http://localhost:3001",
   "http://localhost:3000",
 ];
@@ -647,6 +644,14 @@ async function checkOutreachAllowance() {
   }
   if (reached > 0 && notSignedIn === reached) setPortalLoggedOut(true);
   return { allowed: false, ok: false, reason, error: OUTREACH_REASON_TEXT[reason] };
+}
+
+// The balance shown on the outreach panels. Every panel on a LinkedIn page asks at once, and again on each return to
+// the tab: they share one answer for a minute. Sending still checks for real, and charges update the panels directly.
+let outreachStatus = { at: 0, answer: null };
+function outreachStatusShared() {
+  if (!outreachStatus.answer || Date.now() - outreachStatus.at > 60 * 1000) outreachStatus = { at: Date.now(), answer: checkOutreachAllowance() };
+  return outreachStatus.answer;
 }
 
 function getPortalOrigin() {
@@ -2628,6 +2633,30 @@ async function saveLeadToStorage(lead) {
   return { success: true, lead: leadRecord };
 }
 
+/** Same rules as cpOwCleanTitle in outreach_ui.js. */
+function cleanOutreachTitle(raw) {
+  let title = String(raw || "")
+    .replace(/(^|[\s,|/])#\S+/g, "$1") // hashtags ("#NodeJS #Java"), but not "C#"
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[^a-z0-9]+/i, "")
+    .replace(/^(an?|the|our)\s+/i, "")
+    .replace(/\s+(to|with|who|at|in|for|having|across|and join)\s.*$/i, "")
+    .replace(/(\s+(job\s+)?role)+$/i, ""); // messages already say "the {job_title} role"
+  if (title.length > 45) title = title.slice(0, 46).replace(/\s+\S*$/, "");
+  title = title.replace(/[\s\-–:,.|/]+$/, "");
+  if (!/[a-z]{2}/i.test(title) || /^(job|role|hiring post|(following|multiple|various|below|many)\b.*)$/i.test(title)) return "";
+  return title;
+}
+
+/**
+ * {job_title} in a message. Leads saved by older versions can hold hashtags ("#NodeJS #Java #DataEngineer #Freshe").
+ * With no usable title: the keyword the post matched, else "open position" (it was a made-up "Developer").
+ */
+function outreachJobTitle(lead) {
+  return cleanOutreachTitle(lead.jobTitle) || cleanOutreachTitle(lead.matchedKeyword) || "open position";
+}
+
 async function handleDispatchWhatsApp(lead, sender) {
   const { waSettings, contactedPhones = [] } = await chrome.storage.local.get(['waSettings', 'contactedPhones']);
   const settings = waSettings || DEFAULT_WA_SETTINGS;
@@ -2641,7 +2670,7 @@ async function handleDispatchWhatsApp(lead, sender) {
     throw new Error("Write your WhatsApp message in your dashboard first (Auto Apply > Messages).");
   }
   text = text.replace(/{name}/g, lead.recruiterName || 'Hiring Manager');
-  text = text.replace(/{job_title}/g, lead.jobTitle || 'Engineer');
+  text = text.replace(/{job_title}/g, () => outreachJobTitle(lead));
   text = text.replace(/{company}/g, lead.company || 'your team');
   text = text.replace(/{phone}/g, cleanPhone);
 
@@ -2802,7 +2831,7 @@ async function handleDispatchEmail(payload, sender) {
   const cleanEmailSettings = stripBuiltInOutreachText("email", settings);
   let subject = payload?.subjectTemplate || cleanEmailSettings.subjectTemplate || "";
   subject = subject.replace(/{name}/g, lead.recruiterName || 'Hiring Manager');
-  subject = subject.replace(/{job_title}/g, lead.jobTitle || 'Developer');
+  subject = subject.replace(/{job_title}/g, () => outreachJobTitle(lead));
   subject = subject.replace(/{company}/g, lead.company || 'your team');
   subject = subject.replace(/{email}/g, cleanEmail);
 
@@ -2811,7 +2840,7 @@ async function handleDispatchEmail(payload, sender) {
     throw new Error("Write your email subject and message in your dashboard first (Auto Apply > Messages).");
   }
   body = body.replace(/{name}/g, lead.recruiterName || 'Hiring Manager');
-  body = body.replace(/{job_title}/g, lead.jobTitle || 'Developer');
+  body = body.replace(/{job_title}/g, () => outreachJobTitle(lead));
   body = body.replace(/{company}/g, lead.company || 'your team');
   body = body.replace(/{email}/g, cleanEmail);
 
@@ -4270,7 +4299,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     // Dashboard numbers for the outreach panels: can another message be sent right now?
     if (message.type === "CP_OUTREACH_STATUS") {
-      sendResponse(await checkOutreachAllowance());
+      sendResponse(await outreachStatusShared());
       return;
     }
 

@@ -360,3 +360,35 @@ function cpOwClock(value) {
   if (!d || Number.isNaN(d.getTime())) return "";
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+/** A job title fit to show and send, "" when the text isn't one. Same rules in background.js (cleanOutreachTitle). */
+function cpOwCleanTitle(raw) {
+  let title = String(raw || "")
+    .replace(/(^|[\s,|/])#\S+/g, "$1") // hashtags ("#NodeJS #Java"), but not "C#"
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[^a-z0-9]+/i, "")
+    .replace(/^(an?|the|our)\s+/i, "")
+    .replace(/\s+(to|with|who|at|in|for|having|across|and join)\s.*$/i, "")
+    .replace(/(\s+(job\s+)?role)+$/i, ""); // messages already say "the {job_title} role"
+  if (title.length > 45) title = title.slice(0, 46).replace(/\s+\S*$/, "");
+  title = title.replace(/[\s\-–:,.|/]+$/, "");
+  if (!/[a-z]{2}/i.test(title) || /^(job|role|hiring post|(following|multiple|various|below|many)\b.*)$/i.test(title)) return "";
+  return title;
+}
+
+/**
+ * Saves leads as a CSV file. A Blob, not a "data:" link: a "#" in a job title ("#NodeJS") ended that link, so the file
+ * stopped in the first row, before the email column. The first character makes Excel read it as UTF-8.
+ */
+function cpOwDownloadCsv(filename, headers, rows) {
+  const csv = [headers.join(","), ...rows.map((row) => row.join(","))].join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

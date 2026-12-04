@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -1604,6 +1605,7 @@ export default function OnboardingFlow(props: Props) {
                     {inr(priceOf(p))}
                     <span className="text-xs font-semibold text-slate-500"> / {yearly ? "year" : "30 days"}</span>
                   </span>
+                  <span className="my-0.5 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{underPerDay(priceOf(p), yearly ? 365 : 30)}</span>
                   <span className="text-[11px] text-slate-500">
                     {yearly ? (
                       <>

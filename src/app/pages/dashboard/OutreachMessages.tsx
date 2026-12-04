@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, MessageCircle, Mail, MessageSquareText, RefreshCw, Sparkles } from "lucide-react";
+import { Link } from "react-router";
+import { AlertCircle, Check, FileText, Loader2, MessageCircle, Mail, MessageSquareText, RefreshCw, Sparkles } from "lucide-react";
+import { resumeUrl } from "src/lib/resume-version";
 
 // Auto Apply > Messages: the text the extension's WhatsApp, Email and LinkedIn comment tools send,
 // and how each tool runs. Saved on the account and handed to the extension.
@@ -379,6 +381,29 @@ export default function OutreachMessages({
     });
   };
 
+  // The user's resume as a link on its own line at the end (recruiters open it as a PDF). Plain text in the message,
+  // so every version of the extension sends it.
+  const [addingResume, setAddingResume] = useState(false);
+  const [resumeNote, setResumeNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const addResumeLink = async (group: "wa" | "email") => {
+    setAddingResume(true);
+    setResumeNote(null);
+    const body = await fetch("/api/user/resume-link", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: true }) })
+      .then((res) => res.json())
+      .catch(() => null);
+    setAddingResume(false);
+    if (!body?.success) {
+      setResumeNote({ ok: false, text: body?.message || "Could not prepare your resume. Try again." });
+      return;
+    }
+    const url = resumeUrl(body.data.resumeLink.url, null);
+    setMessages((prev) => {
+      const text = prev[group].messageTemplate;
+      return text.includes(url) ? prev : { ...prev, [group]: { ...prev[group], messageTemplate: `${text.trimEnd()}\n\nMy resume: ${url}` } };
+    });
+    setResumeNote({ ok: true, text: "Your resume link is at the end of the message. Press Save messages to use it." });
+  };
+
   const save = async () => {
     setSaving(true);
     setError("");
@@ -438,7 +463,10 @@ export default function OutreachMessages({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTool(item.id)}
+                onClick={() => {
+                  setTool(item.id);
+                  setResumeNote(null);
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
                   selected ? "border-[#01754f] bg-[#01754f] text-white" : "border-gray-400 bg-white text-gray-700 hover:bg-gray-50"
                 }`}
@@ -486,6 +514,16 @@ export default function OutreachMessages({
                       + {token}
                     </button>
                   ))}
+                  {tool !== "comment" ? (
+                    <button
+                      type="button"
+                      onClick={() => void addResumeLink(tool)}
+                      disabled={addingResume}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#01754f] bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#01754f] hover:bg-emerald-100 disabled:opacity-60"
+                    >
+                      {addingResume ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileText className="h-3 w-3" />} Add my resume
+                    </button>
+                  ) : null}
                 </div>
               </div>
               <textarea
@@ -510,6 +548,11 @@ export default function OutreachMessages({
                 </span>
                 {tool === "comment" ? <span className={textOf(tool).length > COMMENT_LIMIT - 50 ? "font-semibold text-amber-600" : ""}>{textOf(tool).length}/{COMMENT_LIMIT}</span> : null}
               </div>
+              {resumeNote && tool !== "comment" ? (
+                <p role="status" className={`mt-1.5 text-xs font-medium ${resumeNote.ok ? "text-emerald-700" : "text-amber-700"}`}>
+                  {resumeNote.text} {resumeNote.ok ? null : <Link to="/dashboard/resume" className="font-bold underline">Open ATS Resume</Link>}
+                </p>
+              ) : null}
               {!textOf(tool).trim() ? (
                 <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700">
                   <AlertCircle className="h-3.5 w-3.5" /> Nothing is sent until you write this.

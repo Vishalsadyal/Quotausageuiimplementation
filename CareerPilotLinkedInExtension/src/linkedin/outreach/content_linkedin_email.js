@@ -132,7 +132,8 @@
     try {
       const data = await chrome.storage.local.get(['emailSettings', 'emailLeads', 'contactedEmails', 'duplicateEmailStats', 'emailSkipped']);
       settings = mergeSettings(data.emailSettings);
-      if (Array.isArray(data.emailLeads)) extractedLeads = data.emailLeads;
+      // Titles saved by older versions can be hashtags ("#NodeJS #Java").
+      if (Array.isArray(data.emailLeads)) extractedLeads = data.emailLeads.map(l => ({ ...l, jobTitle: cpOwCleanTitle(l.jobTitle) || cpOwCleanTitle(l.matchedKeyword) }));
       if (Array.isArray(data.contactedEmails)) contactedEmails = new Set(data.contactedEmails.map(e => String(e).toLowerCase().trim()));
       if (data.duplicateEmailStats && typeof data.duplicateEmailStats.skippedCount === 'number') {
         duplicateCount = data.duplicateEmailStats.skippedCount;
@@ -1157,15 +1158,14 @@
   function extractJobTitle(text, fallbackKeyword = 'Developer') {
     const lines = text.split('\n');
     for (const line of lines) {
-      const m = line.match(/(?:hiring|looking\s+for|opening\s+for|requirement\s+for|urgent\s+requirement\s+for)\s+[:\-]?\s*([A-Za-z0-9\s\/\+\#\.\-]{3,40})/i);
-      if (m && m[1] && !m[1].toLowerCase().includes('immediate') && !m[1].toLowerCase().includes('candidate')) {
-        return m[1].trim().split(',')[0].slice(0, 35);
-      }
+      const m = line.match(/(?:hiring|looking\s+for|opening\s+for|requirement\s+for|urgent\s+requirement\s+for)\s+(?:for\s+)?[:\-]?\s*([A-Za-z0-9\s\/\+\#\.\-]{3,70})/i);
+      const title = m ? cpOwCleanTitle(m[1]) : '';
+      if (title && !/immediate|candidate/i.test(title)) return title;
     }
     return fallbackKeyword
       .split(' ')
       .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ') + ' Role';
+      .join(' ');
   }
 
   function extractCompany(postEl, text) {
@@ -1444,7 +1444,8 @@
         logActivity(`Batch stopped after ${successCount} emails: ${result.error || result.reason}`, 'warning');
         break;
       }
-      successCount++;
+      // A closed Gmail tab or a failed send is not a sent email.
+      if (contactedEmails.has(lead.email.toLowerCase().trim())) successCount++;
     }
 
     isAutoSending = false;
@@ -1456,7 +1457,7 @@
   function tryAutoLikePost(postEl) {
     try {
       const likeBtn = postEl.querySelector('button[aria-label*="React Like"], button.react-button__trigger, button[aria-label*="Like"]');
-      if (likeBtn && !likeBtn.getAttribute('aria-pressed') === 'true') {
+      if (likeBtn && likeBtn.getAttribute('aria-pressed') !== 'true') {
         likeBtn.click();
         logActivity('Auto-liked recruiter post on LinkedIn!', 'info');
       }
@@ -1483,14 +1484,7 @@
       `"${(l.postSnippet || '').replace(/"/g, '""')}"`
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `linkedin_email_leads_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    cpOwDownloadCsv(`linkedin_email_leads_${Date.now()}.csv`, headers, rows);
     logActivity('Exported leads to CSV successfully!', 'success');
   }
 

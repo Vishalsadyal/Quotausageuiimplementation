@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { Link } from 'react-router';
 import { CreditCard, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -77,7 +78,7 @@ export function PlanCard() {
             className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-xs hover:shadow-purple-500/20 transition-all cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5 fill-white text-white" />
-            <span>Upgrade to Pro (₹99)</span>
+            <span>Pro ₹99 · {underPerDay(99)}</span>
           </Link>
           <Link
             to="/dashboard/billing"

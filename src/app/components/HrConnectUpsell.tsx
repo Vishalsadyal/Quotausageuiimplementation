@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, BadgeCheck, Building2, Check, Clock, Lock, Mail, MessageCircle, ShieldCheck, Sparkles, Zap } from "lucide-react";
@@ -68,8 +69,6 @@ export function HrConnectUpsell({
   const rows = samples.filter((s) => s.jobTitle).slice(0, compact ? 2 : 3);
 
   if (slim) {
-    // ₹499 / 30 days, rounded up so the claim is never lower than the real price.
-    const perDay = Math.ceil(499 / 30);
     return (
       <div className="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-700 via-purple-800 to-indigo-900 px-4 py-3.5 text-white shadow-lg shadow-purple-900/20">
         <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-fuchsia-500/25 blur-3xl" />
@@ -119,7 +118,7 @@ export function HrConnectUpsell({
               <ArrowRight className="h-4 w-4" />
             </Link>
             <span className="text-center text-[10px] text-purple-200">
-              ₹499/month · less than ₹{perDay}/day · Instant UPI
+              ₹499/month · {underPerDay(499)} · Instant UPI
             </span>
           </div>
         </div>
@@ -231,6 +230,7 @@ export function HrConnectUpsell({
               Unlock all {fmt(count)} · ₹499/month
               <ArrowRight className="h-4 w-4" />
             </Link>
+            <p className="text-center text-xs font-bold text-emerald-300">That&apos;s {underPerDay(499)}</p>
             <div className="flex items-center justify-center gap-3 text-[10px] text-purple-200">
               <span className="inline-flex items-center gap-1"><ShieldCheck className="h-3 w-3" /> Instant UPI & card</span>
               <span className="inline-flex items-center gap-1"><BadgeCheck className="h-3 w-3" /> Real recruiters only</span>

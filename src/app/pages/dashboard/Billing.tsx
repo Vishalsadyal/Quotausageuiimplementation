@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { LoadingPanel } from "../../components/LoadingPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { trackActionFailed, trackCheckoutAbandoned } from "src/lib/posthog-client";
@@ -918,6 +919,7 @@ export default function Billing() {
                 </div>
                 <div className="text-[10px] text-emerald-700 font-bold mt-0.5">⚡ Limited Time Launch Pricing</div>
                 {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
+                <div className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cycle === "yearly" ? underPerDay(990, 365) : underPerDay(99)}</div>
                 {couponLine("pro")}
               </div>
 
@@ -1006,6 +1008,7 @@ export default function Billing() {
                   {cycle === "yearly" ? <span className="text-xs line-through text-gray-400 ml-1">₹5,988</span> : null}
                 </div>
                 {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
+                <div className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cycle === "yearly" ? underPerDay(4990, 365) : underPerDay(499)}</div>
                 {couponLine("connect")}
               </div>
 
@@ -1088,6 +1091,7 @@ export default function Billing() {
                   <span className="text-xs line-through text-gray-400 ml-1">{cycle === "yearly" ? "₹59,988" : "₹4,999"}</span>
                 </div>
                 {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
+                <div className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cycle === "yearly" ? underPerDay(18490, 365) : underPerDay(1849)}</div>
                 {couponLine("coach")}
               </div>
 

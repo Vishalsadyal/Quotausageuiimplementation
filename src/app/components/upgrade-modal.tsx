@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import * as Dialog from '@radix-ui/react-dialog';
 import { X, Zap, Check } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -55,6 +56,7 @@ export function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
                     <span className="text-gray-600">/month</span>
                     <span className="text-sm line-through text-gray-400 ml-2">₹499</span>
                   </div>
+                  <div className="mt-1.5 w-fit rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{underPerDay(99)}</div>
                 </div>
 
                 <ul className="space-y-3 mb-6">

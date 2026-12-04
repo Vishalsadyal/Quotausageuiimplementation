@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import {
@@ -498,7 +499,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                     className="mx-3 mt-1 mb-1 flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs hover:from-purple-500 hover:to-indigo-500"
                   >
                     <Zap className="h-3.5 w-3.5 fill-white text-white" />
-                    Upgrade to Pro (₹99)
+                    Pro ₹99 · {underPerDay(99)}
                   </Link>
                 )}
                 {showJobsSubItems && (

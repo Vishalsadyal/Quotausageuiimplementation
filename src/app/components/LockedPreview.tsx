@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Lock } from "lucide-react";
@@ -56,6 +57,7 @@ export function LockedPreview({
           >
             {cta}
           </Link>
+          {cta.includes("₹499") && <p className="mt-2 text-xs font-bold text-emerald-700">That&apos;s {underPerDay(499)}</p>}
         </div>
         )}
       </div>

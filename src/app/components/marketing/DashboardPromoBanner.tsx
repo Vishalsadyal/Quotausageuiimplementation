@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { useState, useEffect } from "react";
 import { Zap, Clock, Check, ShieldCheck, ArrowRight, Flame, Sparkles, Loader2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -195,6 +196,7 @@ export function DashboardPromoBanner() {
               <span className="text-sm md:text-base line-through text-purple-300 font-normal ml-1">
                 ₹499
               </span>
+              <span className="ml-2 inline-block rounded-full bg-emerald-400/20 px-2.5 py-0.5 align-middle text-xs font-bold text-emerald-300">{underPerDay(99)}</span>
             </h2>
             <p className="text-xs md:text-sm text-purple-100 mt-1 leading-relaxed">
               Skip the 3/day free cap. Auto-apply without limits on LinkedIn, Naukri and Indeed, and unlock recruiter emails and phones.

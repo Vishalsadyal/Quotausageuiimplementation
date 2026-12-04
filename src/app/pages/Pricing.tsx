@@ -1,3 +1,4 @@
+import { underPerDay } from "src/lib/per-day";
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Check, X, Zap, Crown, Users, ArrowRight, Sparkles, Shield, Clock, Contact, Building2, FileSpreadsheet, KeyRound, LayoutDashboard, Palette, BellRing, BarChart3, UserRound } from 'lucide-react';
@@ -495,6 +496,11 @@ export default function Pricing() {
                       </>
                     )}
                   </div>
+                  )}
+                  {/^Pro/.test(plan.name) && (
+                    <div className={`mt-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-bold ${plan.popular ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+                      {billingCycle === 'yearly' ? underPerDay(plan.monthlyPrice * 10, 365) : underPerDay(plan.monthlyPrice)}
+                    </div>
                   )}
                 </div>
 

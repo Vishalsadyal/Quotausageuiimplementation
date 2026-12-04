@@ -1268,8 +1268,8 @@
     for (const pat of titlePatterns) {
       const match = text.match(pat);
       if (match && match[1]) {
-        const clean = match[1].trim().replace(/^[^a-zA-Z0-9]+/, '');
-        if (clean.length > 2 && clean.length < 40) {
+        const clean = cpOwCleanTitle(match[1]);
+        if (clean) {
           return clean;
         }
       }
@@ -1279,7 +1279,7 @@
     return fallbackKeyword
       .split(' ')
       .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ') + ' Role';
+      .join(' ');
   }
 
   function extractCompany(postEl, text) {
@@ -1627,14 +1627,7 @@
       `"${(l.postSnippet || '').replace(/"/g, '""')}"`
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `linkedin_whatsapp_leads_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    cpOwDownloadCsv(`linkedin_whatsapp_leads_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     logTerminal(`Exported ${extractedLeads.length} leads to CSV file!`, 'success');
   }
 
