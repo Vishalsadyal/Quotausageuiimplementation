@@ -627,7 +627,7 @@ export default function OnboardingFlow(props: Props) {
   const [extrasLoaded, setExtrasLoaded] = useState(false);
   const [chosenPlan, setChosenPlan] = useState<PaidPlanChoice>("pro");
   // Yearly is shown first: the monthly price then looks small next to it.
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("yearly");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
   const [reloading, setReloading] = useState(false);
   const insights = useOnboardingInsights();
 
@@ -1659,9 +1659,9 @@ export default function OnboardingFlow(props: Props) {
             <b className="text-violet-700">Hundreds of applications in your first 15 days</b> · one-time payment, no auto-renewal
           </p>
 
-          {/* Yearly / Monthly switch (yearly first) */}
+          {/* Yearly / Monthly switch (monthly first: nobody paid for yearly while it was the default) */}
           <div className="mx-auto flex w-fit rounded-full bg-white p-1 shadow-sm" role="radiogroup" aria-label="Billing period">
-            {(["yearly", "monthly"] as const).map((c) => (
+            {(["monthly", "yearly"] as const).map((c) => (
               <button
                 key={c}
                 type="button"
