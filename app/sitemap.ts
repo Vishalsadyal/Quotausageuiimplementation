@@ -38,6 +38,9 @@ const PAGES: Array<[path: string, changeFrequency: ChangeFrequency, priority: nu
   ["/privacy-policy", "yearly", 0.4],
   ["/terms-of-service", "yearly", 0.4],
   ["/cookie-policy", "yearly", 0.4],
+  ["/refund-policy", "yearly", 0.4],
+  ["/shipping-policy", "yearly", 0.4],
+  ["/disclaimer", "yearly", 0.4],
   ["/remove-my-contact", "yearly", 0.3],
 ];
 

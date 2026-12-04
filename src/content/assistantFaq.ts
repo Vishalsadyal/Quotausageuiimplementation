@@ -188,6 +188,7 @@ const PAGES: Array<{ label: string; path: string; names: string[]; about: string
   { label: "Contact", path: "/contact", names: ["contact", "support page"], about: "reaching the support team" },
   { label: "Chrome extension guide", path: "/auto-apply-chrome-extension", names: ["extension", "chrome extension"], about: "installing the Chrome extension" },
   { label: "Privacy policy", path: "/privacy-policy", names: ["privacy", "privacy policy"], about: "how your data is handled" },
+  { label: "Refund policy", path: "/refund-policy", names: ["refund", "refund policy", "cancellation policy"], about: "refunds and cancelling a subscription" },
   { label: "Terms of service", path: "/terms-of-service", names: ["terms", "terms of service", "tos"], about: "plans, billing and usage terms" },
 ];
 

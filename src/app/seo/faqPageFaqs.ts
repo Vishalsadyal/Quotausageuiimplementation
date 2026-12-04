@@ -102,7 +102,7 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "Do you offer refunds?",
         answer:
-          "Refund and dispute handling follows the applicable billing policy and law, as set out in our Terms of Service. You are never charged for skipped jobs or runs stopped before submitting, and unused Hires reserved for a run are returned to your wallet. For a payment question, email billing@autoapplycv.in with your Razorpay payment ID.",
+          "Payments for an active plan or Hires are not refunded, but we do refund double charges, payments where your plan or Hires could not be added, and renewals charged after you cancelled. Ask within 7 days of the payment. You are never charged for skipped jobs or runs stopped before submitting, and unused Hires reserved for a run are returned to your wallet. For a payment question, email billing@autoapplycv.in with your Razorpay payment ID.",
       },
       {
         question: "Is there a discount for yearly plans?",

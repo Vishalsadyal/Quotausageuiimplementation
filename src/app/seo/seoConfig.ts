@@ -566,6 +566,24 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
       "The terms for using AutoApply CV: your account, auto apply on LinkedIn, Naukri and Indeed, Free and Pro plans, Hires credits and billing through Razorpay.",
     index: true,
   },
+  "/refund-policy": {
+    title: "Refund & Cancellation Policy | AutoApply CV",
+    description:
+      "When AutoApply CV refunds a payment, how to cancel a subscription and keep access until it ends, and how to ask for a refund with your Razorpay payment ID.",
+    index: true,
+  },
+  "/shipping-policy": {
+    title: "Shipping & Delivery Policy | AutoApply CV",
+    description:
+      "AutoApply CV is an online service: nothing is shipped and there are no shipping charges. Plans and Hires are added to your account after payment.",
+    index: true,
+  },
+  "/disclaimer": {
+    title: "Disclaimer | AutoApply CV",
+    description:
+      "What AutoApply CV can and can't promise: job results, other job sites and their rules, AI-written resumes and answers, and recruiter contacts.",
+    index: true,
+  },
   "/cookie-policy": {
     title: "Cookie Policy | AutoApply CV",
     description:

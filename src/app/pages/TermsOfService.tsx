@@ -6,7 +6,7 @@ export default function TermsOfService() {
       eyebrow="Terms of Service"
       title="Usage terms for AutoApply CV"
       description="By using the platform, you agree to responsible use, account security practices, and applicable payment terms."
-      metrics={[{ label: "Last updated", value: "October 6, 2026" }]}
+      metrics={[{ label: "Last updated", value: "December 4, 2026" }]}
       sections={[
         {
           title: "Account responsibilities",
@@ -29,8 +29,9 @@ export default function TermsOfService() {
           bullets: [
             "Paid plans, top-ups, and credits follow the pricing shown at checkout.",
             "Usage deductions are based on submitted application actions and plan policy.",
-            "Refund and dispute handling follows the applicable billing policy and law.",
+            "Refunds and cancellations follow our Refund & Cancellation Policy.",
           ],
+          link: { label: "Refund & Cancellation Policy", to: "/refund-policy" },
         },
         {
           title: "Free plan, Pro and Hires credits",

@@ -546,18 +546,24 @@ export default function Home() {
           </div>
 
           <div className="hidden md:block rounded-2xl border border-white/10 overflow-hidden bg-white/[0.03]">
-            <div className="grid grid-cols-3 bg-white/[0.06] border-b border-white/10 text-xs font-bold uppercase tracking-wider text-[#bdb8d4]">
-              <div className="px-5 py-3.5">Decision Area</div>
-              <div className="px-5 py-3.5 border-l border-white/10">Typical Mass-Apply</div>
-              <div className="px-5 py-3.5 border-l border-white/10 text-[#c8ff62]">AutoApply CV</div>
-            </div>
-            {comparisonRows.map((row) => (
-              <div key={row.area} className="grid grid-cols-3 text-sm">
-                <div className="px-5 py-4 font-semibold text-white border-b border-white/5">{row.area}</div>
-                <div className="px-5 py-4 text-[#8f89a8] border-l border-b border-white/5">{row.legacy}</div>
-                <div className="px-5 py-4 text-white bg-[rgba(200,255,98,.04)] border-l border-b border-white/5">{row.modern}</div>
-              </div>
-            ))}
+            <table className="w-full table-fixed border-collapse text-left">
+              <thead className="bg-white/[0.06] border-b border-white/10 text-xs uppercase tracking-wider text-[#bdb8d4]">
+                <tr>
+                  <th scope="col" className="px-5 py-3.5 font-bold">Decision Area</th>
+                  <th scope="col" className="px-5 py-3.5 font-bold border-l border-white/10">Typical Mass-Apply</th>
+                  <th scope="col" className="px-5 py-3.5 font-bold border-l border-white/10 text-[#c8ff62]">AutoApply CV</th>
+                </tr>
+              </thead>
+              <tbody className="text-sm align-top">
+                {comparisonRows.map((row) => (
+                  <tr key={row.area}>
+                    <th scope="row" className="px-5 py-4 font-semibold text-white border-b border-white/5">{row.area}</th>
+                    <td className="px-5 py-4 text-[#8f89a8] border-l border-b border-white/5">{row.legacy}</td>
+                    <td className="px-5 py-4 text-white bg-[rgba(200,255,98,.04)] border-l border-b border-white/5">{row.modern}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           <div className="mt-8 rounded-2xl overflow-hidden border border-white/10 bg-white shadow-[0_30px_70px_rgba(4,3,14,.45)]">

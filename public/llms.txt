@@ -40,6 +40,8 @@
 - [Press kit](https://www.autoapplycv.in/press-kit): Company boilerplate, product facts and brand assets.
 - [Privacy policy](https://www.autoapplycv.in/privacy-policy): What data is collected, AI processing, third-party services and security.
 - [Terms of service](https://www.autoapplycv.in/terms-of-service): Plans, billing, responsibilities and use of third-party job platforms.
+- [Refund and cancellation policy](https://www.autoapplycv.in/refund-policy): When payments are refunded and how to cancel.
+- [Disclaimer](https://www.autoapplycv.in/disclaimer): Limits on job results, job sites, AI text and recruiter contacts.
 
 ## Optional
 

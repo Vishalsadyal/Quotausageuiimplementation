@@ -1276,12 +1276,13 @@ export default function OnboardingFlow(props: Props) {
       break;
     case 17: {
       title = "Salary & notice period";
-      hint = "Desired minimum per year in your local currency, plus current CTC and notice period. Used to answer salary and joining questions.";
+      hint = "What you want to earn, what you earn now, and when you can join. Used to answer these questions on job forms.";
       optional = true;
       const value = Number(preferences.salaryMin || 0);
       body = (
         <div className="mx-auto w-full max-w-xl rounded-3xl bg-white p-5 shadow-sm">
-          <div className="text-center text-3xl font-bold text-slate-900">{value ? value.toLocaleString() : "Not set"}</div>
+          <div className="text-center text-sm font-semibold text-slate-700">Expected CTC (ETC): the salary you want</div>
+          <div className="mt-1 text-center text-3xl font-bold text-slate-900">{value ? value.toLocaleString() : "Not set"}</div>
           <div className="mt-1 text-center text-sm font-medium text-slate-500">
             {value ? (
               <>
@@ -1301,7 +1302,7 @@ export default function OnboardingFlow(props: Props) {
             className="mt-4 w-full accent-violet-600"
           />
           <div className="mt-3">
-            <TextField type="number" label="Or type an exact amount" value={preferences.salaryMin} onChange={(v) => setPreferences((p) => ({ ...p, salaryMin: v }))} placeholder="e.g. 1200000" />
+            <TextField type="number" label="Or type your expected CTC per year" value={preferences.salaryMin} onChange={(v) => setPreferences((p) => ({ ...p, salaryMin: v }))} placeholder="e.g. 1200000" />
           </div>
           {/* "15000" typed here is almost always a monthly salary: as a yearly figure it went into salary answers 12x too low. */}
           {value >= 1000 && value < 100000 ? (
@@ -1319,7 +1320,7 @@ export default function OnboardingFlow(props: Props) {
           <div className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
             <TextField
               type="number"
-              label="Current CTC per year (0 if fresher)"
+              label="Current CTC: what you earn now, per year (0 if fresher)"
               value={currentCtc}
               onChange={setCurrentCtc}
               placeholder={Number(yearsValue) < 1 ? "0" : "e.g. 450000"}

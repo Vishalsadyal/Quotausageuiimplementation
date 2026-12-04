@@ -104,6 +104,7 @@ function suggestActions(latestUserText: string): ChatAction[] {
   if (t.includes("hire") || t.includes("coins") || t.includes("credits")) add("Hires Wallet", "/dashboard/billing");
   if (t.includes("privacy")) add("Privacy Policy", "/privacy-policy");
   if (t.includes("terms")) add("Terms", "/terms-of-service");
+  if (t.includes("refund")) add("Refund Policy", "/refund-policy");
   if (t.includes("cookie")) add("Cookie Policy", "/cookie-policy");
 
   // Dedupe by href+label

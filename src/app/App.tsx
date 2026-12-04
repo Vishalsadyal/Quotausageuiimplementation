@@ -58,6 +58,9 @@ const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const RemoveMyContact = lazy(() => import('./pages/RemoveMyContact'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 const CookiePolicy = lazy(() => import('./pages/CookiePolicy'));
+const RefundPolicy = lazy(() => import('./pages/RefundPolicy'));
+const ShippingPolicy = lazy(() => import('./pages/ShippingPolicy'));
+const Disclaimer = lazy(() => import('./pages/Disclaimer'));
 const Blog = lazy(() => import('./pages/Blog'));
 const BlogPost = lazy(() => import('./pages/BlogPost'));
 const ExtensionDesign = lazy(() => import('./pages/ExtensionDesign'));
@@ -216,6 +219,9 @@ const routes = createRoutesFromElements(
       <Route path="remove-my-contact" element={<Suspense fallback={<PageLoader />}><RemoveMyContact /></Suspense>} />
       <Route path="terms-of-service" element={<Suspense fallback={<PageLoader />}><TermsOfService /></Suspense>} />
       <Route path="cookie-policy" element={<Suspense fallback={<PageLoader />}><CookiePolicy /></Suspense>} />
+      <Route path="refund-policy" element={<Suspense fallback={<PageLoader />}><RefundPolicy /></Suspense>} />
+      <Route path="shipping-policy" element={<Suspense fallback={<PageLoader />}><ShippingPolicy /></Suspense>} />
+      <Route path="disclaimer" element={<Suspense fallback={<PageLoader />}><Disclaimer /></Suspense>} />
       <Route path="extension-design" element={<Suspense fallback={<PageLoader />}><ExtensionDesign /></Suspense>} />
       <Route path="blog" element={<Suspense fallback={<PageLoader />}><Blog /></Suspense>} />
       <Route path="blog/:slug" element={<Suspense fallback={<PageLoader />}><BlogPost /></Suspense>} />

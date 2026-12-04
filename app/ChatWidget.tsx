@@ -164,6 +164,8 @@ export default function ChatWidget() {
                     (e.currentTarget as HTMLImageElement).style.display = "none";
                   }}
                   alt=""
+                  width={40}
+                  height={40}
                   className="cp-chat-staff-1 h-10 w-10 rounded-full border border-white/60 object-cover bg-white/20 shadow-sm"
                 />
                 <img
@@ -172,6 +174,8 @@ export default function ChatWidget() {
                     (e.currentTarget as HTMLImageElement).style.display = "none";
                   }}
                   alt=""
+                  width={40}
+                  height={40}
                   className="cp-chat-staff-2 h-10 w-10 rounded-full border border-white/60 object-cover bg-white/20 shadow-sm"
                 />
                 <img
@@ -314,7 +318,9 @@ export default function ChatWidget() {
                   (e.currentTarget as HTMLImageElement).style.display = "none";
                 }}
                 alt=""
-                className="cp-chat-staff-1 h-12 w-12 rounded-full border border-white/60 object-cover bg-white/20 shadow-sm"
+                width={48}
+                  height={48}
+                  className="cp-chat-staff-1 h-12 w-12 rounded-full border border-white/60 object-cover bg-white/20 shadow-sm"
               />
               <img
                 src="/bot/staff-2.svg"
@@ -322,7 +328,9 @@ export default function ChatWidget() {
                   (e.currentTarget as HTMLImageElement).style.display = "none";
                 }}
                 alt=""
-                className="cp-chat-staff-2 h-12 w-12 rounded-full border border-white/60 object-cover bg-white/20 shadow-sm"
+                width={48}
+                  height={48}
+                  className="cp-chat-staff-2 h-12 w-12 rounded-full border border-white/60 object-cover bg-white/20 shadow-sm"
               />
               <img
                 src={avatarSrc}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Star } from 'lucide-react';
+import { BadgeCheck } from 'lucide-react';
 
 export type MarqueeReview = {
   id: string;
@@ -12,7 +12,7 @@ export type MarqueeReview = {
 };
 
 const AVATAR_COLORS = ['bg-[#1a73e8]', 'bg-[#e8710a]', 'bg-[#188038]', 'bg-[#a142f4]', 'bg-[#d93025]', 'bg-[#6047f5]'];
-const MIN_PER_ROW = 6;
+const MIN_PER_ROW = 5;
 
 function ReviewCard({ review, index }: { review: MarqueeReview; index: number }) {
   return (
@@ -33,12 +33,11 @@ function ReviewCard({ review, index }: { review: MarqueeReview; index: number })
         </div>
       </div>
       <div className="flex gap-0.5 mt-4 mb-3" role="img" aria-label={`Rated ${review.rating} out of 5`}>
-        {[...Array(5)].map((_, i) => (
-          <Star
-            key={i}
-            className={`w-4 h-4 ${i < review.rating ? 'fill-[#fbbc04] text-[#fbbc04]' : 'fill-gray-200 text-gray-200'}`}
-          />
-        ))}
+        {/* Text stars: as icons they were 77 KB of the home page's HTML. */}
+        <span aria-hidden="true" className="text-lg leading-none tracking-wide text-[#fbbc04]">
+          {'★'.repeat(review.rating)}
+          <span className="text-gray-200">{'★'.repeat(5 - review.rating)}</span>
+        </span>
       </div>
       <p className="text-[15px] text-gray-700 leading-relaxed line-clamp-4">{review.text}</p>
     </article>
@@ -70,7 +69,7 @@ function MarqueeRow({ items, reverse, offset }: { items: MarqueeReview[]; revers
 }
 
 /**
- * Two rows of reviews sliding in opposite directions (pause on hover).
+ * Reviews sliding past (pause on hover): one row, or two in opposite directions once there are enough.
  * Real reviews come from /api/public/reviews (users who allowed it in the Rate us popup);
  * `fallback` fills in while there are only a few.
  */
@@ -103,13 +102,15 @@ export function ReviewsMarquee({ fallback }: { fallback: MarqueeReview[] }) {
   }, []);
 
   const all = real.length >= MIN_PER_ROW * 2 ? real : [...real, ...fallback];
-  const top = all.filter((_, i) => i % 2 === 0);
-  const bottom = all.filter((_, i) => i % 2 === 1);
+  // Two rows only when both fill up by themselves: splitting a few reviews showed the same one six times.
+  const twoRows = all.length >= MIN_PER_ROW * 2;
+  const top = twoRows ? all.filter((_, i) => i % 2 === 0) : all;
+  const bottom = twoRows ? all.filter((_, i) => i % 2 === 1) : [];
 
   return (
-    <div className="space-y-5">
+    <div className={twoRows ? 'space-y-5' : 'mx-auto max-w-[1700px]'}>
       <MarqueeRow items={top} offset={0} />
-      <MarqueeRow items={bottom.length ? bottom : top} reverse offset={3} />
+      <MarqueeRow items={bottom} reverse offset={3} />
     </div>
   );
 }

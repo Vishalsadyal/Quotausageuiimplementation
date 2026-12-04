@@ -143,6 +143,15 @@ const footerColumns: { title: string; links: { label: string; to: string }[] }[]
   },
 ];
 
+const legalLinks = [
+  { label: 'Privacy Policy', to: '/privacy-policy' },
+  { label: 'Terms of Service', to: '/terms-of-service' },
+  { label: 'Refund & Cancellation', to: '/refund-policy' },
+  { label: 'Shipping & Delivery', to: '/shipping-policy' },
+  { label: 'Disclaimer', to: '/disclaimer' },
+  { label: 'Cookie Policy', to: '/cookie-policy' },
+  { label: 'Remove my contact', to: '/remove-my-contact' },
+];
 
 export function Footer() {
   const openCookieConsent = () => {
@@ -291,16 +300,12 @@ export function Footer() {
           <p className="text-[#8f89a8] text-xs">
             © {new Date().getFullYear()} AutoApply CV. All rights reserved. · Last updated <time dateTime={SITE_UPDATED_AT}>{siteUpdatedLabel()}</time>
           </p>
-          <div className="flex gap-6">
-            <Link to="/privacy-policy" className="text-xs text-[#8f89a8] hover:text-white transition-colors">
-              Privacy Policy
-            </Link>
-            <Link to="/terms-of-service" className="text-xs text-[#8f89a8] hover:text-white transition-colors">
-              Terms of Service
-            </Link>
-            <Link to="/cookie-policy" className="text-xs text-[#8f89a8] hover:text-white transition-colors">
-              Cookie Policy
-            </Link>
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-3 md:justify-end">
+            {legalLinks.map((link) => (
+              <Link key={link.to} to={link.to} className="text-xs text-[#8f89a8] hover:text-white transition-colors">
+                {link.label}
+              </Link>
+            ))}
             <button
               type="button"
               onClick={openCookieConsent}

@@ -58,7 +58,7 @@ AutoApply CV (https://www.autoapplycv.in) is an AI job search platform for softw
 - Onboarding (profile, resume, preferences setup): /dashboard/onboarding
 - Profile: /dashboard/profile
 - Settings: /dashboard/settings
-- Public pages: /pricing, /help-center, /faq, /contact, /privacy-policy, /terms-of-service, /auto-apply-chrome-extension, /naukri-auto-apply, /indeed-auto-apply, /interview-call-ai, /hr-whatsapp-contacts, /remove-my-contact
+- Public pages: /pricing, /help-center, /faq, /contact, /privacy-policy, /terms-of-service, /refund-policy, /shipping-policy, /disclaimer, /auto-apply-chrome-extension, /naukri-auto-apply, /indeed-auto-apply, /interview-call-ai, /hr-whatsapp-contacts, /remove-my-contact
 
 ## Support
 - Contact page: /contact. WhatsApp support: https://wa.me/919805559015
