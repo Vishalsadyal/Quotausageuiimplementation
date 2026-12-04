@@ -1,3 +1,6 @@
+import { isStockMessage, messageDetails, recruiterTemplate } from "src/lib/hr-message";
+import { currencyOfPlace } from "src/lib/salary-money";
+import { excludeWordsForExperience, experienceLevelsFor, levelExcludeWords } from "src/lib/experience-match";
 import { underPerDay } from "src/lib/per-day";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -113,15 +116,15 @@ const WORK_MODE_CARDS: Array<{ value: string; label: string; icon: LucideIcon }>
   { value: "Flexible", label: "Open to all", icon: Sparkles },
 ];
 const CITY_SUGGESTIONS = ["Bengaluru", "Hyderabad", "Pune", "Mumbai", "Delhi NCR", "Gurugram", "Noida", "Chennai", "Kolkata", "Ahmedabad", "Chandigarh", "Jaipur"];
-const EXCLUDE_SUGGESTIONS = ["Unpaid", "Commission only", "Night shift", "Internship", "Junior", "Security Clearance", "Sales"];
+const EXCLUDE_SUGGESTIONS = ["Unpaid", "Commission only", "Night shift", "Security Clearance", "Sales"];
 const COUNTRY_SUGGESTIONS = ["India", "United States", "United Kingdom", "Canada", "Germany", "United Arab Emirates", "Singapore", "Australia", "Netherlands", "Ireland"];
-const DEFAULT_EXCLUDE = ["Internship", "Junior", "Unpaid", "Security Clearance"];
+const DEFAULT_EXCLUDE = ["Unpaid", "Security Clearance"];
 const DATE_POSTED_OPTIONS = ["Past 24 hours", "Past 3 days", "Past week", "Past month", "Any time"];
 const EXPERIENCE_LEVEL_OPTIONS = ["Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"];
 const CONFIDENCE_CARDS = [
   { value: "5", label: "Wide net", hint: "Apply to most related jobs" },
   { value: "7", label: "Balanced", hint: "Good match on title and skills" },
-  { value: "8", label: "Focused", hint: "Strong match only · recommended" },
+  { value: "8", label: "Focused", hint: "Strong match only (recommended)" },
   { value: "9", label: "Strict", hint: "Near-perfect matches only" },
 ];
 
@@ -164,19 +167,9 @@ function uniq(values: string[]) {
   });
 }
 
-function defaultMessages(name: string, portfolio: string) {
-  const sign = name.trim() ? `Best regards,\n${name.trim()}` : "Best regards";
-  const portfolioLine = portfolio.trim() ? `\n\nHere is my work, if useful:\n${portfolio.trim()}` : "";
-  return {
-    wa: `Hi {name}!\n\nI saw your hiring post on LinkedIn about the {job_title} role.\n\nI am actively looking for new opportunities.${portfolioLine}\n\nI would love to connect and share more details.\n\n${sign}`,
-    emailSubject: name.trim() ? `Application for {job_title} - ${name.trim()}` : "Application for {job_title}",
-    emailBody: `Hi {name},\n\nI saw your hiring post on LinkedIn about the {job_title} role at {company}.\n\nI am actively looking for new opportunities and would be glad to share my profile.${portfolioLine}\n\nThank you for your time.\n\n${sign}`,
-  };
-}
-
 // ───────────────────────────── building blocks ─────────────────────────────
 
-function ChoiceCards({ options, value = "", values, onPick, columns = 1, compact = false }: { options: Array<{ value: string; label: string; hint?: string; icon?: LucideIcon }>; value?: string; values?: string[]; onPick: (value: string) => void; columns?: 1 | 2; compact?: boolean }) {
+function ChoiceCards({ options, value = "", values, onPick, columns = 1 }: { options: Array<{ value: string; label: string; hint?: string; icon?: LucideIcon }>; value?: string; values?: string[]; onPick: (value: string) => void; columns?: 1 | 2 }) {
   return (
     <div className={`mx-auto grid w-full max-w-xl gap-2.5 ${columns === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
       {options.map((opt) => {
@@ -186,7 +179,7 @@ function ChoiceCards({ options, value = "", values, onPick, columns = 1, compact
             key={opt.value}
             type="button"
             onClick={() => onPick(opt.value)}
-            className={`w-full rounded-2xl border-2 px-3 text-center font-semibold shadow-sm transition-all ${compact ? "py-2 text-sm" : "py-3 text-[15px] sm:text-base"} ${
+            className={`w-full rounded-2xl border-2 px-3 text-center font-semibold shadow-sm transition-all py-3 text-[15px] sm:text-base ${
               active ? "border-violet-500 bg-violet-50 text-violet-900" : "border-transparent bg-white text-slate-900 hover:border-violet-200 hover:shadow-md"
             }`}
           >
@@ -201,10 +194,36 @@ function ChoiceCards({ options, value = "", values, onPick, columns = 1, compact
               {opt.label}
               {opt.icon && active ? <Check className="h-4 w-4 text-violet-600" /> : null}
             </span>
-            {opt.hint ? <span className={`mt-0.5 block font-medium text-slate-500 ${compact ? "text-[11px] leading-tight" : "text-xs"}`}>{opt.hint}</span> : null}
+            {opt.hint ? <span className="mt-0.5 block font-medium text-slate-500 text-xs">{opt.hint}</span> : null}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Equal-width option buttons in a grid, with a label above and a short note below. */
+function OptionGrid({ label, note, options, values, onPick, className }: { label: string; note?: string; options: Array<{ value: string; label: string }>; values: string[]; onPick: (value: string) => void; className: string }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="mb-2 text-sm font-semibold text-slate-700">{label}</p>
+      <div className={`grid gap-2 ${className}`}>
+        {options.map((o) => {
+          const active = values.includes(o.value);
+          return (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onPick(o.value)}
+              className={`rounded-xl border-2 px-1 py-2 text-sm font-semibold transition ${active ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-violet-300"}`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      {note ? <p className="mt-1.5 text-xs text-slate-500">{note}</p> : null}
     </div>
   );
 }
@@ -591,11 +610,16 @@ export default function OnboardingFlow(props: Props) {
   // Lists that live only in saved answers (read by the Jobs page and the extension).
   const [skills, setSkills] = useState<string[]>([]);
   const [excludeKeywords, setExcludeKeywords] = useState<string[]>([]);
-  const [datePosted, setDatePosted] = useState("Past week");
+  // Skip words still to be matched to the years of experience: not for a list the user saved, until they change the years.
+  const excludeNeedsYearsRef = useRef(true);
+  const levelsNeedYearsRef = useRef(true); // the same, for the experience level filter
+  const [datePosted, setDatePosted] = useState("Past month");
   const [experienceLevels, setExperienceLevels] = useState<string[]>([]);
   // Screen 17 also asks current CTC and notice period: without them the bot guessed ("Negotiable", "7.5" for a
   // fresher, the question copied back). 51 of 112 active appliers had no current CTC, 69 no notice period.
   const [currentCtc, setCurrentCtc] = useState("");
+  // Amounts set by the slider or the monthly box are not a monthly salary typed as yearly, so no "Is that monthly?".
+  const [salaryUnitSure, setSalaryUnitSure] = useState<Record<string, boolean>>({});
   const [noticePeriod, setNoticePeriod] = useState("");
   // Screen 15 also asks relocation: 476 asks ("Are you based in Pune or willing to relocate?") were guessed by the AI.
   const [relocate, setRelocate] = useState("");
@@ -619,27 +643,30 @@ export default function OnboardingFlow(props: Props) {
         const messagesJson = await messagesRes.json().catch(() => null);
         if (!alive) return;
         const byKey = new Map<string, string>();
-        for (const item of (answersJson?.data?.answers || []) as Array<{ questionKey?: string; answer?: string }>) {
+        for (const item of (answersJson?.data?.answers || []) as Array<{ questionKey?: string; answer?: string; source?: string }>) {
           const key = String(item?.questionKey || "").trim().toLowerCase();
           const answer = String(item?.answer || "").trim();
-          if (key && answer && !byKey.has(key)) byKey.set(key, answer);
+          if (key && answer && !byKey.has(key)) {
+            byKey.set(key, answer);
+            if (key === "bad_words" && item.source === "manual") excludeNeedsYearsRef.current = false;
+            if (key === "cp_pref_experience_levels") levelsNeedYearsRef.current = false;
+          }
         }
         const read = (...keys: string[]) => keys.map((k) => byKey.get(k) || "").find(Boolean) || "";
         const savedSkills = splitList(read("core_skills", "skills"));
         setSkills(savedSkills);
         const savedExclude = splitList(read("bad_words", "exclude_keywords"));
         setExcludeKeywords(savedExclude.length ? savedExclude : DEFAULT_EXCLUDE);
-        setDatePosted(read("cp_pref_date_posted") || "Past week");
+        setDatePosted(read("cp_pref_date_posted") || "Past month");
         setExperienceLevels(splitList(read("cp_pref_experience_levels")).filter((v) => v !== "Any"));
         setCurrentCtc(read("current_ctc", "cp_pref_current_ctc"));
         setNoticePeriod(read("notice_period_days", "notice_period"));
         setRelocate(read("willing_to_relocate", "comfortable_relocation"));
         const saved = messagesJson?.data?.messages || {};
-        const fallback = defaultMessages(profile.fullName, profile.portfolioUrl);
         setMessages({
-          wa: String(saved?.wa?.messageTemplate || "") || fallback.wa,
-          emailSubject: String(saved?.email?.subjectTemplate || "") || fallback.emailSubject,
-          emailBody: String(saved?.email?.messageTemplate || "") || fallback.emailBody,
+          wa: String(saved?.wa?.messageTemplate || ""),
+          emailSubject: String(saved?.email?.subjectTemplate || ""),
+          emailBody: String(saved?.email?.messageTemplate || ""),
         });
       } catch {
         // Defaults stay; the screens still work.
@@ -718,6 +745,39 @@ export default function OnboardingFlow(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
+  const yearsValue = String(profile.yearsOfExperience || preferences.yearsOfExperience || "").trim();
+
+  // The message to recruiters, written from the answers given so far. A message the user wrote or edited is kept.
+  const autoMessageRef = useRef("");
+  useEffect(() => {
+    if (step !== 23 || !extrasLoaded) return;
+    const name = profile.fullName.trim();
+    const home = currencyOfPlace(profile.city || profile.country);
+    const answers = new Map([
+      ["years_of_experience", yearsValue],
+      ["core_skills", skills.join(", ")],
+      ["current_ctc", currentCtc.trim() || (yearsValue && Number(yearsValue) < 1 ? "0" : "")],
+      ["expected_ctc", String(preferences.salaryMin || "")],
+      ["notice_period_days", noticePeriod],
+      ["cp_pref_work_mode", preferences.workMode],
+      ["cp_pref_job_types", preferences.jobTypes.join(", ")],
+    ]);
+    const text = recruiterTemplate(name, {
+      details: messageDetails(answers, profile.city, !home || home === "INR", true),
+      contact: [profile.phone, profile.email, profile.linkedinUrl, profile.portfolioUrl].map((v) => String(v || "").trim()).filter(Boolean),
+    });
+    const previous = autoMessageRef.current;
+    autoMessageRef.current = text;
+    const fresh = (current: string) => (!current.trim() || current === previous || isStockMessage(current) ? text : current);
+    setMessages((m) => ({
+      wa: fresh(m.wa),
+      emailSubject: m.emailSubject || (name ? `Application for {job_title} - ${name}` : "Application for {job_title}"),
+      emailBody: fresh(m.emailBody),
+    }));
+    // Only on arriving at this screen, so it never changes while the user types.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, extrasLoaded]);
+
   // Saved as a comma-separated list ("Remote, Hybrid"); the server and extension read it as a list.
   const workModes = splitList(preferences.workMode);
   const isRemote = workModes.length === 1 && workModes[0] === "Remote";
@@ -791,7 +851,24 @@ export default function OnboardingFlow(props: Props) {
   }, [step]);
 
   // ── per-screen validity ──
-  const yearsValue = String(profile.yearsOfExperience || preferences.yearsOfExperience || "").trim();
+  const pickYears = (years: string) => {
+    if (years !== yearsValue) excludeNeedsYearsRef.current = levelsNeedYearsRef.current = true;
+    setProfile((p) => ({ ...p, yearsOfExperience: years }));
+    setPreferences((p) => ({ ...p, yearsOfExperience: years }));
+  };
+  const excludeSuggestions = [...levelExcludeWords(yearsValue, preferences.searchTerms, preferences.jobTypes), ...EXCLUDE_SUGGESTIONS];
+
+  useEffect(() => {
+    if (step !== 19 || !extrasLoaded || !yearsValue || !excludeNeedsYearsRef.current) return;
+    excludeNeedsYearsRef.current = false;
+    setExcludeKeywords((list) => uniq(excludeWordsForExperience(list, yearsValue, preferences.searchTerms, preferences.jobTypes)));
+  }, [step, extrasLoaded, yearsValue, preferences.searchTerms, preferences.jobTypes]);
+
+  useEffect(() => {
+    if (step !== 22 || !extrasLoaded || !yearsValue || !levelsNeedYearsRef.current) return;
+    levelsNeedYearsRef.current = false;
+    setExperienceLevels(experienceLevelsFor(yearsValue));
+  }, [step, extrasLoaded, yearsValue]);
   const stepIssue = (s: number): string => {
     switch (s) {
       case 1:
@@ -1123,10 +1200,7 @@ export default function OnboardingFlow(props: Props) {
                 <button
                   key={o}
                   type="button"
-                  onClick={() => {
-                    setProfile((p) => ({ ...p, yearsOfExperience: o }));
-                    setPreferences((p) => ({ ...p, yearsOfExperience: o }));
-                  }}
+                  onClick={() => pickYears(o)}
                   className={`rounded-2xl border-2 py-3 text-lg font-bold transition ${active ? "border-violet-500 bg-violet-600 text-white" : "border-transparent bg-white text-slate-900 shadow-sm hover:border-violet-200"}`}
                 >
                   {o === "15" ? "15+" : o}
@@ -1138,10 +1212,7 @@ export default function OnboardingFlow(props: Props) {
             <TextField
               type="number"
               value={yearsValue}
-              onChange={(v) => {
-                setProfile((p) => ({ ...p, yearsOfExperience: v }));
-                setPreferences((p) => ({ ...p, yearsOfExperience: v }));
-              }}
+              onChange={pickYears}
               placeholder="Other: type a number"
             />
           </div>
@@ -1278,67 +1349,84 @@ export default function OnboardingFlow(props: Props) {
       title = "Salary & notice period";
       hint = "What you want to earn, what you earn now, and when you can join. Used to answer these questions on job forms.";
       optional = true;
-      const value = Number(preferences.salaryMin || 0);
+      const setExpected = (v: string) => setPreferences((p) => ({ ...p, salaryMin: v }));
+      const amounts = [
+        { id: "etc", label: "Expected CTC (ETC)", note: "what you want", value: preferences.salaryMin, set: setExpected, zero: "" },
+        { id: "ctc", label: "Current CTC", note: "what you earn now, 0 if fresher", value: currentCtc, set: setCurrentCtc, zero: "0" },
+      ];
       body = (
         <div className="mx-auto w-full max-w-xl rounded-3xl bg-white p-5 shadow-sm">
-          <div className="text-center text-sm font-semibold text-slate-700">Expected CTC (ETC): the salary you want</div>
-          <div className="mt-1 text-center text-3xl font-bold text-slate-900">{value ? value.toLocaleString() : "Not set"}</div>
-          <div className="mt-1 text-center text-sm font-medium text-slate-500">
-            {value ? (
-              <>
-                per year · <span className="font-semibold text-violet-700">{Math.round(value / 12).toLocaleString()} per month</span>
-              </>
-            ) : (
-              "Drag the slider or type an amount"
-            )}
+          <div className="grid gap-5 sm:grid-cols-2">
+            {amounts.map((a) => {
+              const amount = Number(a.value || 0);
+              return (
+                <div key={a.id}>
+                  <div className="text-sm font-semibold text-slate-700">
+                    {a.label}
+                    <span className="block text-xs font-normal text-slate-500">{a.note}</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {[
+                      { id: `salary-${a.id}`, unit: "Per year", times: 1, shown: a.value },
+                      { id: `salary-${a.id}-month`, unit: "Per month", times: 12, shown: a.value && String(Math.round(amount / 12)) },
+                    ].map((box) => (
+                      <label key={box.id} className="block text-xs text-slate-500">
+                        {box.unit}
+                        <input
+                          id={box.id}
+                          type="number"
+                          aria-label={`${a.label} ${box.unit.toLowerCase()}`}
+                          min={0}
+                          inputMode="numeric"
+                          value={box.shown}
+                          onChange={(e) => {
+                            setSalaryUnitSure((prev) => ({ ...prev, [a.id]: box.times === 12 }));
+                            a.set(e.target.value && box.times === 12 ? String(Math.round(Number(e.target.value) * 12)) : e.target.value);
+                          }}
+                          className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-base font-bold text-slate-900 outline-none [appearance:textfield] focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    aria-label={`${a.label} slider`}
+                    min={0}
+                    max={5000000}
+                    step={10000}
+                    value={Math.min(amount, 5000000)}
+                    onChange={(e) => {
+                      setSalaryUnitSure((prev) => ({ ...prev, [a.id]: true }));
+                      a.set(e.target.value === "0" ? a.zero : e.target.value);
+                    }}
+                    className="mt-3 w-full accent-violet-600"
+                  />
+                  {/* "15000" typed here is almost always a monthly salary: as a yearly figure it went into salary answers 12x too low. */}
+                  {!salaryUnitSure[a.id] && amount >= 1000 && amount < 100000 ? (
+                    <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                      Is that monthly?{" "}
+                      <button type="button" onClick={() => a.set(String(amount * 12))} className="font-semibold text-violet-700 underline underline-offset-2">
+                        Use {(amount * 12).toLocaleString()} a year
+                      </button>
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
-          <input
-            type="range"
-            min={0}
-            max={10000000}
-            step={50000}
-            value={Math.min(value, 10000000)}
-            onChange={(e) => setPreferences((p) => ({ ...p, salaryMin: e.target.value === "0" ? "" : e.target.value }))}
-            className="mt-4 w-full accent-violet-600"
-          />
-          <div className="mt-3">
-            <TextField type="number" label="Or type your expected CTC per year" value={preferences.salaryMin} onChange={(v) => setPreferences((p) => ({ ...p, salaryMin: v }))} placeholder="e.g. 1200000" />
-          </div>
-          {/* "15000" typed here is almost always a monthly salary: as a yearly figure it went into salary answers 12x too low. */}
-          {value >= 1000 && value < 100000 ? (
-            <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {value.toLocaleString()} looks like a monthly salary. This asks for the yearly amount.
-              <button
-                type="button"
-                onClick={() => setPreferences((p) => ({ ...p, salaryMin: String(value * 12) }))}
-                className="ml-2 font-semibold text-violet-700 underline underline-offset-2"
-              >
-                Use {(value * 12).toLocaleString()} per year
-              </button>
-            </div>
-          ) : null}
-          <div className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
-            <TextField
-              type="number"
-              label="Current CTC: what you earn now, per year (0 if fresher)"
-              value={currentCtc}
-              onChange={setCurrentCtc}
-              placeholder={Number(yearsValue) < 1 ? "0" : "e.g. 450000"}
-            />
-            <div>
-              <div className="mb-1.5 text-sm font-semibold text-slate-700">Notice period</div>
-              <div className="flex flex-wrap gap-2">
-                {[["0", "Immediate"], ["15", "15 days"], ["30", "30 days"], ["60", "60 days"], ["90", "90 days"]].map(([days, label]) => (
-                  <button
-                    key={days}
-                    type="button"
-                    onClick={() => setNoticePeriod(days)}
-                    className={`rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition ${noticePeriod === days ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-violet-200"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <div className="mb-2 text-sm font-semibold text-slate-700">Notice period</div>
+            <div className="flex flex-wrap gap-2">
+              {[["0", "Immediate"], ["15", "15 days"], ["30", "30 days"], ["60", "60 days"], ["90", "90 days"]].map(([days, label]) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setNoticePeriod(days)}
+                  className={`rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition ${noticePeriod === days ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-violet-200"}`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -1369,9 +1457,9 @@ export default function OnboardingFlow(props: Props) {
       break;
     case 19:
       title = "Jobs mentioning these will be skipped";
-      hint = "Negative & exclude keywords (auto-skip). Add anything you never want to apply to.";
+      hint = "Based on your resume and years of experience. Add or remove anything you like.";
       optional = true;
-      body = <ChipInput values={excludeKeywords} onChange={setExcludeKeywords} placeholder="e.g. Unpaid, Night shift…" chipTone="rose" suggestions={EXCLUDE_SUGGESTIONS} suggestionsBelowOnSmallOnly />;
+      body = <ChipInput values={excludeKeywords} onChange={setExcludeKeywords} placeholder="e.g. Unpaid, Night shift…" chipTone="rose" suggestions={excludeSuggestions} suggestionsBelowOnSmallOnly />;
       break;
     case 20:
       title = "Any companies you never want to apply to?";
@@ -1415,16 +1503,30 @@ export default function OnboardingFlow(props: Props) {
       hint = "";
       optional = true;
       body = (
-        <div className="space-y-3">
-          <ChoiceCards columns={2} compact options={CONFIDENCE_CARDS} value={preferences.confidenceLevel} onPick={(v) => setPreferences((p) => ({ ...p, confidenceLevel: v }))} />
-          <div>
-            <p className="mb-1.5 text-center text-sm font-semibold text-slate-700">Date posted</p>
-            <MultiChips options={DATE_POSTED_OPTIONS} values={[datePosted]} onToggle={setDatePosted} />
-          </div>
-          <div>
-            <p className="mb-1.5 text-center text-sm font-semibold text-slate-700">Experience level (none = any)</p>
-            <MultiChips options={EXPERIENCE_LEVEL_OPTIONS} values={experienceLevels} onToggle={(v) => setExperienceLevels((l) => toggle(l, v))} />
-          </div>
+        <div className="mx-auto w-full max-w-xl space-y-4 rounded-3xl bg-white p-5 shadow-sm">
+          <OptionGrid
+            label="Job match"
+            note={CONFIDENCE_CARDS.find((o) => o.value === preferences.confidenceLevel)?.hint}
+            options={CONFIDENCE_CARDS}
+            values={[preferences.confidenceLevel]}
+            onPick={(v) => setPreferences((p) => ({ ...p, confidenceLevel: v }))}
+            className="grid-cols-2 sm:grid-cols-4"
+          />
+          <OptionGrid
+            label="Date posted"
+            options={DATE_POSTED_OPTIONS.map((o) => ({ value: o, label: o.replace(/^Past (?=[0-9])/, "").replace("Past ", "1 ") }))}
+            values={[datePosted]}
+            onPick={setDatePosted}
+            className="grid-cols-3 sm:grid-cols-5"
+          />
+          <OptionGrid
+            label="Experience level"
+            note={experienceLevels.length ? "Pick more than one if you like." : "None picked: jobs of any level."}
+            options={EXPERIENCE_LEVEL_OPTIONS.map((o) => ({ value: o, label: o.replace(" level", "") }))}
+            values={experienceLevels}
+            onPick={(v) => setExperienceLevels((l) => toggle(l, v))}
+            className="grid-cols-3"
+          />
           {/* Easy Apply only is always on (the extension applies through LinkedIn Easy Apply), so it is not shown;
               it is still saved as "Yes" when this step is saved. */}
         </div>
@@ -1432,7 +1534,7 @@ export default function OnboardingFlow(props: Props) {
       break;
     case 23:
       title = "Your message to recruiters";
-      hint = "Sent from the WhatsApp and Email tools. {name}, {job_title} and {company} are filled in for each post.";
+      hint = "Written from your details. {name} (the recruiter), {job_title} and {company} are filled in for each post.";
       optional = true;
       body = (
         // WhatsApp and Email side by side (one row), stacked on phones.
@@ -1443,7 +1545,7 @@ export default function OnboardingFlow(props: Props) {
               aria-label="WhatsApp message"
               value={messages.wa}
               onChange={(e) => setMessages((m) => ({ ...m, wa: e.target.value }))}
-              rows={10}
+              rows={17}
               className="w-full flex-1 resize-none rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
             />
           </div>
@@ -1460,7 +1562,7 @@ export default function OnboardingFlow(props: Props) {
               aria-label="Email message"
               value={messages.emailBody}
               onChange={(e) => setMessages((m) => ({ ...m, emailBody: e.target.value }))}
-              rows={7}
+              rows={14}
               className="w-full flex-1 resize-none rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
             />
           </div>
@@ -1804,7 +1906,7 @@ export default function OnboardingFlow(props: Props) {
               />
             ) : step === 19 ? (
               <SuggestionsPanel
-                items={EXCLUDE_SUGGESTIONS}
+                items={excludeSuggestions}
                 taken={excludeKeywords}
                 onAdd={(word) => setExcludeKeywords(uniq([...excludeKeywords, word]))}
                 footer="A job that mentions any of these is skipped before it's applied to."
@@ -1997,10 +2099,7 @@ export default function OnboardingFlow(props: Props) {
                           <button
                             key={o}
                             type="button"
-                            onClick={() => {
-                              setProfile((p) => ({ ...p, yearsOfExperience: o }));
-                              setPreferences((p) => ({ ...p, yearsOfExperience: o }));
-                            }}
+                            onClick={() => pickYears(o)}
                             className={`rounded-xl border-2 py-2 text-sm font-bold ${yearsValue === o ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-900 hover:border-violet-200"}`}
                           >
                             {o === "15" ? "15+" : o}

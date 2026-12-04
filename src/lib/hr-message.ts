@@ -22,8 +22,9 @@ function lakhs(value: string): number | null {
   return l && l <= 200 ? Math.round(l * 10) / 10 : null;
 }
 
-/** "Experience: 3 years" and so on; only what the user has saved. `rupees` false: no LPA amounts (a user abroad). */
-export function messageDetails(answers: Map<string, string>, city: string, rupees: boolean): string[] {
+/** "Experience: 3 years" and so on; only what the user has saved. `rupees` false: no LPA amounts (a user abroad).
+ * `justTyped`: the salaries were typed by the user just now, so a low expected one and a current CTC of 0 are shown too. */
+export function messageDetails(answers: Map<string, string>, city: string, rupees: boolean, justTyped = false): string[] {
   const read = (key: keyof typeof SOURCES) => SOURCES[key].map((k) => (answers.get(k) || "").trim()).find(Boolean) || "";
   const list = (value: string, max: number) => value.replace(/[[\]"]/g, "").split(",").map((v) => v.trim()).filter((v) => v && !/^any$/i.test(v)).slice(0, max).join(", ");
   const lines: string[] = [];
@@ -34,9 +35,9 @@ export function messageDetails(answers: Map<string, string>, city: string, rupee
   add("Key skills", list(read("skills"), 6));
   if (rupees) {
     const current = lakhs(read("current"));
-    const expected = SOURCES.expected.map((k) => lakhs(answers.get(k) || "")).find((n) => n !== null && n >= Math.max(2, current || 0)); // lower = a search filter's default
-    add("Current CTC", current ? `${current} LPA` : "");
-    add("Expected CTC", expected ? `${expected} LPA` : "");
+    const expected = SOURCES.expected.map((k) => lakhs(answers.get(k) || "")).find((n) => n !== null && (justTyped || n >= Math.max(2, current || 0))); // lower = a search filter's default
+    add("Current CTC", current ? `${current} LPA` : justTyped && Number(read("current") || NaN) === 0 ? (parseFloat(years) < 1 ? "0 (fresher)" : "0") : "");
+    add("Expected CTC (ETC)", expected ? `${expected} LPA` : "");
   }
   const notice = read("notice");
   add("Notice period", /^0( days?)?$|immediate|available now/i.test(notice) ? "Immediate joiner" : /^\d+$/.test(notice) ? `${notice} days` : /\d|serving/i.test(notice) && notice.length <= 30 ? notice : "");
