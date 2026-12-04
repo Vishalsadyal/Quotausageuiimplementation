@@ -68,6 +68,37 @@ export function matchesSearch(query: string, texts: string[]) {
   return words.every((w) => all.includes(w));
 }
 
+const wordsOf = (text: string) => ` ${text.toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim()} `;
+
+/** "senior, sales": is one of these words (or phrases) in the job title? Whole words, so "sr" leaves "SRE" alone. */
+export function titleExcluded(title: string, exclude: string) {
+  const inTitle = wordsOf(title);
+  return exclude.split(",").some((part) => wordsOf(part).trim() && inTitle.includes(wordsOf(part)));
+}
+
+const TITLE_LEVELS = ["Senior", "Lead", "Manager", "Architect", "Principal", "Junior", "Fresher", "Intern", "Sales", "Support", "Trainer", "Consultant", "Freelance"];
+const REAL_TITLE = / (developer|engineer|analyst|designer|tester|scientist|administrator|specialist|executive|recruiter|accountant|writer|architect|consultant|manager) $/;
+
+/**
+ * What can be hidden, with how many contacts each would hide: level words, then the commonest real job titles.
+ * Titles come from scraped posts, so "for", "passionate" or half sentences are left out.
+ */
+export function excludableTitles(titles: string[]): Array<[string, number]> {
+  const all = titles.map(wordsOf);
+  const times = new Map<string, number>();
+  const spelling = new Map<string, string>();
+  all.forEach((t, i) => {
+    const size = t.trim().split(" ").length;
+    if (size < 2 || size > 4 || !REAL_TITLE.test(t) || / (for|with|our|a|the|experienced|hiring) /.test(t)) return;
+    times.set(t, (times.get(t) || 0) + 1);
+    if (!spelling.has(t)) spelling.set(t, titles[i].replace(/,/g, " ").replace(/\s+/g, " ").replace(/\b(ai|bi|ui|qa|hr)\b/gi, (w) => w.toUpperCase()).trim());
+  });
+  const common = Array.from(times.entries()).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([t]) => spelling.get(t)!);
+  return [...TITLE_LEVELS, ...common]
+    .map((label): [string, number] => [label, all.filter((t) => t.includes(wordsOf(label))).length])
+    .filter(([, n]) => n > 0);
+}
+
 /** Filter key for contacts that fit none of the user's roles. */
 export const OTHER_ROLES = "__other__";
 
@@ -80,6 +111,7 @@ export type HrPoolFacets = {
   types: Record<string, number>;
   exp: Record<string, number>;
   locations: Array<[string, number]>;
+  titles: Array<[string, number]>; // for "Hide titles" (excludableTitles)
   // For the upgrade card: real numbers, no invented urgency.
   onWhatsApp: number;
   emails: number;

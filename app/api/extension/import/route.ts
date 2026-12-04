@@ -33,6 +33,9 @@ const DEFAULT_IMPORT_LIMIT = 120;
 const MAX_IMPORT_LIMIT = 200;
 
 function parseBoundedInt(value: unknown, fallback: number, min: number, max: number) {
+  // Number(null) is 0: with no limit given this returned 1, so only the first entry of every batch was saved and the
+  // extension threw the rest away.
+  if (value === null || value === undefined || value === "") return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(n)));
@@ -118,11 +121,14 @@ export async function POST(req: NextRequest) {
     // Both at once: testers' applies are never charged (tester mode, User.isTester); candidates of an active agency
     // team (with consent) are paid for by the team plan, so their applies cost no Hires.
     const [testerRow, coverage] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { isTester: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { isTester: true, createdAt: true } }),
       teamCoverage(userId).catch(() => ({ covered: false })),
     ]);
     const isTester = Boolean(testerRow?.isTester);
     const teamCovered = coverage.covered;
+    // Applications from before this account existed belong to another account used in the same browser (its history
+    // was imported, and charged, seconds after a new sign-up).
+    const accountStart = (testerRow?.createdAt?.getTime() || 0) - 5 * 60_000;
     const seenEntryIds = new Set<string>();
 
     const results: Array<{
@@ -141,10 +147,19 @@ export async function POST(req: NextRequest) {
       paidConsumed: 0,
       chargeFailures: 0,
     };
-    for (const entry of entriesToProcess) {
+    // Charges run one at a time (they share one balance); everything else runs side by side, or a batch of 50 takes
+    // over a minute. Entries of the same job stay in order.
+    let charging: Promise<unknown> = Promise.resolve();
+    const oneCharge = <T,>(charge: () => Promise<T>): Promise<T> => {
+      const next = charging.then(charge);
+      charging = next.catch(() => null);
+      return next;
+    };
+    const importEntry = async (entry: IncomingEntry) => {
       const effectiveEntryId = entry.entryId || buildEntryId(entry);
-      if (seenEntryIds.has(effectiveEntryId)) continue;
+      if (seenEntryIds.has(effectiveEntryId)) return;
       seenEntryIds.add(effectiveEntryId);
+      if (new Date(entry.ts).getTime() < accountStart) return;
       const data = entry.data || {};
       const provider = normalizeExtensionProvider(entry.provider || inferJobProvider(data));
       const jobUrlId = parseExternalJobId(data.jobUrl, provider);
@@ -156,9 +171,13 @@ export async function POST(req: NextRequest) {
         parseExternalJobId(data.jobId, provider) ||
         parseExternalJobId(data.externalJobId, provider) ||
         String(data.jobId || data.externalJobId || "").trim();
-      if (!jobId) continue;
+      if (!jobId) return;
 
-      const idempotencyKey = `${extensionIdempotencyPrefix(provider)}${jobId}`;
+      // One job row per user. The old key had no user in it: everyone who applied to the same job shared the first
+      // person's row, so it was missing from their own Applications page (6,402 applications, 111 users).
+      const sharedKey = `${extensionIdempotencyPrefix(provider)}${jobId}`;
+      const sharedJob = await prisma.autoApplyJob.findUnique({ where: { idempotencyKey: sharedKey }, select: { id: true, userId: true } });
+      const idempotencyKey = sharedJob?.userId === userId ? sharedKey : `${sharedKey}:${userId}`;
       const jobUrl = String(data.jobUrl || "").trim();
       const pageUrl = String(data.pageUrl || "").trim();
       const title = String(data.title || "").trim();
@@ -213,7 +232,7 @@ export async function POST(req: NextRequest) {
       // Idempotent application: one record per imported job.
       const appStatus = toAppStatus(entry.outcomeType);
       const existingApp = await prisma.application.findFirst({
-        where: { userId, jobId: job.id },
+        where: { userId, jobId: { in: [job.id, ...(sharedJob ? [sharedJob.id] : [])] } },
         orderBy: { createdAt: "desc" },
       });
       const prevStatus = existingApp?.status ? String(existingApp.status) : "";
@@ -252,6 +271,7 @@ export async function POST(req: NextRequest) {
         await prisma.application.update({
           where: { id: existingApp.id },
           data: {
+            jobId: job.id, // moves it off another user's row
             status: appStatus as any,
             submittedAt: new Date(entry.ts),
             metadataJson: {
@@ -282,7 +302,7 @@ export async function POST(req: NextRequest) {
         reason: shouldCharge ? "PENDING_CHARGE" : "NOT_CHARGED_ALREADY_SUBMITTED",
       };
       if (shouldCharge) {
-        const chargeResult = await consumeHiresForApplies({
+        const chargeResult = await oneCharge(() => consumeHiresForApplies({
           userId,
           count: 1,
           referenceType: "extension_apply",
@@ -299,7 +319,7 @@ export async function POST(req: NextRequest) {
             title,
             company,
           },
-        }).catch(() => null);
+        }).catch(() => null));
 
         if (chargeResult && chargeResult.ok) {
           const free = Math.max(0, Number(chargeResult.sourceBreakdown?.free || 0));
@@ -348,7 +368,18 @@ export async function POST(req: NextRequest) {
         company,
         billing,
       });
+    };
+    const byJob = new Map<string, IncomingEntry[]>();
+    for (const entry of entriesToProcess) {
+      const key = String(entry.data?.jobUrl || entry.data?.jobId || entry.data?.externalJobId || entry.ts).split("?")[0];
+      byJob.set(key, [...(byJob.get(key) || []), entry]);
     }
+    const queue = Array.from(byJob.values());
+    await Promise.all(
+      Array.from({ length: Math.min(8, queue.length) }, async () => {
+        for (let group = queue.shift(); group; group = queue.shift()) for (const entry of group) await importEntry(entry);
+      }),
+    );
 
     return ok("Imported extension pipeline events", {
       imported: results.length,

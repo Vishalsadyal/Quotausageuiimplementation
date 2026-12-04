@@ -4,6 +4,7 @@ import { requireAdmin } from "src/lib/guards";
 import { handleApiError, ok, parsePagination } from "src/lib/api";
 import { CHECKOUT_PRODUCTS, CHECKOUT_SOURCE_LABELS, CHECKOUT_SOURCES } from "src/lib/checkout-tracking";
 import { ONBOARDING_STEP_LABELS } from "src/lib/onboarding";
+import { planAmountPaise, type PaidPlan } from "src/lib/plans";
 
 // Admin > Checkouts: who clicked Pay, where, for which plan, and how it ended (src/lib/checkout-tracking.ts),
 // plus where new users stop in onboarding.
@@ -26,6 +27,34 @@ function add(counts: Counts, status: string, n: number) {
   if (status === "failed") counts.failed += n;
 }
 
+/**
+ * Subscriptions before 4 Dec 2026 were saved without their amount: what was really paid (the purchase log), else the
+ * plan's monthly price. Attempt id -> paise.
+ */
+async function missingAmounts(since: Date) {
+  const rows = await prisma.checkoutAttempt.findMany({
+    where: { createdAt: { gte: since }, mode: "subscription", amountPaise: null },
+    select: { id: true, userId: true, product: true, status: true, createdAt: true },
+  });
+  const paid = rows.filter((r) => r.status === "paid");
+  const purchases = paid.length
+    ? await prisma.auditLog.findMany({
+        where: { action: "billing.plan_purchased", createdAt: { gte: since }, actorUserId: { in: paid.map((r) => r.userId) } },
+        orderBy: { createdAt: "asc" },
+        select: { actorUserId: true, createdAt: true, metadataJson: true },
+      })
+    : [];
+  return new Map(
+    rows.map((r) => {
+      const purchase =
+        r.status === "paid" &&
+        purchases.find((p) => p.actorUserId === r.userId && p.createdAt >= r.createdAt && (p.metadataJson as { plan?: string } | null)?.plan === r.product);
+      const rupees = purchase ? Number((purchase.metadataJson as { finalRupees?: number }).finalRupees) : NaN;
+      return [r.id, { paid: r.status === "paid", paise: Number.isFinite(rupees) ? rupees * 100 : planAmountPaise(r.product as PaidPlan) }] as const;
+    }),
+  );
+}
+
 export async function GET(req: Request) {
   try {
     const authResult = await requireAdmin();
@@ -41,7 +70,7 @@ export async function GET(req: Request) {
 
     const inRange: Prisma.CheckoutAttemptWhereInput = { createdAt: { gte: since } };
 
-    const [grouped, paidRows, revenue, signups, completed, stepGroups] = await Promise.all([
+    const [grouped, paidRows, revenue, signups, completed, stepGroups, missing] = await Promise.all([
       prisma.checkoutAttempt.groupBy({ by: ["source", "product", "status"], where: inRange, _count: { _all: true } }),
       prisma.checkoutAttempt.findMany({ where: { ...inRange, status: "paid" }, select: { userId: true }, distinct: ["userId"] }),
       prisma.checkoutAttempt.aggregate({ where: { ...inRange, status: "paid" }, _sum: { amountPaise: true } }),
@@ -52,7 +81,9 @@ export async function GET(req: Request) {
         where: { role: "user", createdAt: { gte: since }, onboardingCompleted: false },
         _count: { _all: true },
       }),
+      missingAmounts(since),
     ]);
+    const missingPaid = Array.from(missing.values()).reduce((sum, m) => sum + (m.paid ? m.paise : 0), 0);
 
     const total = emptyCounts();
     const bySource = new Map<string, Counts>(CHECKOUT_SOURCES.map((s) => [s, emptyCounts()]));
@@ -100,7 +131,7 @@ export async function GET(req: Request) {
         ...total,
         users: clickedUsers.length,
         paidUsers: paidUserIds.length,
-        revenueRupees: Math.round((revenue._sum.amountPaise || 0) / 100),
+        revenueRupees: Math.round(((revenue._sum.amountPaise || 0) + missingPaid) / 100),
       },
       bySource: [...bySource].map(([id, c]) => ({ id, label: CHECKOUT_SOURCE_LABELS[id as keyof typeof CHECKOUT_SOURCE_LABELS] || id, ...c })),
       byProduct: [...byProduct].map(([id, c]) => ({ id, ...c })),
@@ -111,7 +142,7 @@ export async function GET(req: Request) {
         product: a.product,
         mode: a.mode,
         status: a.status,
-        amountRupees: a.amountPaise != null ? Math.round(a.amountPaise / 100) : null,
+        amountRupees: a.amountPaise != null || missing.has(a.id) ? Math.round((a.amountPaise ?? missing.get(a.id)!.paise) / 100) : null,
         stage: a.stage,
         error: a.error,
         createdAt: a.createdAt.toISOString(),

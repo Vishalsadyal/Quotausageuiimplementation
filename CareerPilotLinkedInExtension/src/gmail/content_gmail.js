@@ -298,11 +298,17 @@
       }
     }
 
+    if (sendSuccess) chrome.runtime.sendMessage({ type: 'EMAIL_SEND_CLICKED' }).catch(() => {});
+
     // Await confirmation
     await new Promise(r => setTimeout(r, 1200));
 
-    // Gmail closes the compose form once it accepts the email. Still open after a few more seconds = not confirmed.
-    for (let i = 0; i < 10 && findGmailComposeBody(); i++) await new Promise(r => setTimeout(r, 400));
+    // Gmail closes the compose form once it accepts the email. Slow internet can take a while.
+    // Send is pressed again every 8 s while the form is open: it is one draft, so it can only go out once.
+    for (let i = 1; i <= 80 && findGmailComposeBody(); i++) {
+      await new Promise(r => setTimeout(r, 400));
+      if (i % 20 === 0 && findGmailComposeBody()) findGmailSendButton()?.click();
+    }
 
     onEmailSentSuccess(sendSuccess && !findGmailComposeBody());
   }

@@ -1,4 +1,4 @@
-import { clearAuthCookies, readRefreshTokenFromCookies, rotateRefreshToken, setAuthCookies, toClientUser } from "src/lib/auth";
+import { InvalidSessionError, clearAuthCookies, readRefreshTokenFromCookies, rotateRefreshToken, setAuthCookies, toClientUser } from "src/lib/auth";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { writeAuditLog } from "src/lib/audit";
 
@@ -18,7 +18,7 @@ export async function POST() {
 
     return ok("Token refreshed", { user: toClientUser(rotated.user) });
   } catch (error) {
-    await clearAuthCookies();
+    if (error instanceof InvalidSessionError) await clearAuthCookies();
     return handleApiError(error, "Failed to refresh token");
   }
 }

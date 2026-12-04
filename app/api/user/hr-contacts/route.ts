@@ -23,10 +23,14 @@ import {
   type HrContactFilter,
 } from "src/lib/hr-contacts";
 
+import { aboutMe } from "src/lib/hr-message-data";
+import { getResumeLink, resumeOpens } from "src/lib/resume-link";
+import { contactCode } from "src/lib/resume-version";
+
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/user/hr-contacts?history=1&more=1&role=&mode=&type=&exp=&location=&q=
+ * GET /api/user/hr-contacts?history=1&more=1&role=&mode=&type=&exp=&location=&q=&exclude=
  *
  * Pro Connect: every pool contact matching their roles (job title or post description), HR_PAGE_SIZE at a
  * time: the first page on open, the next with more=1 (best match first, honouring the filters), up to
@@ -47,7 +51,7 @@ export async function GET(req: NextRequest) {
 
     // Independent reads run together: each round trip to the database costs ~300 ms.
     const day = istDay();
-    const [user, rolePhrases, wanted, shownToday] = await Promise.all([
+    const [user, rolePhrases, wanted, shownToday, resumeLink, about, opens] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: { plan: true, shareOutreachContacts: true, hrContactsDailyEmail: true },
@@ -55,6 +59,10 @@ export async function GET(req: NextRequest) {
       userRolePhrases(userId),
       userRoleKeywords(userId),
       prisma.hrContactDelivery.count({ where: { userId, day } }),
+      getResumeLink(userId),
+      aboutMe(userId), // for the default message
+      // "Resume opened 2 times" on the Sent tab.
+      req.nextUrl.searchParams.get("sent") ? resumeOpens(userId) : Promise.resolve({} as Record<string, number>),
     ]);
     if (!user) return fail("User not found", 404, "USER_NOT_FOUND");
     const settings = { shareOutreachContacts: user.shareOutreachContacts, dailyEmail: user.hrContactsDailyEmail };
@@ -88,6 +96,8 @@ export async function GET(req: NextRequest) {
         demoLimit: FREE_DEMO_CONTACTS,
         demo,
         rolePhrases,
+        resumeLink,
+        about,
         settings,
         preview: {
           freshThisWeek,
@@ -105,6 +115,7 @@ export async function GET(req: NextRequest) {
       exp: params.get("exp") || undefined,
       location: params.get("location") || undefined,
       q: params.get("q")?.slice(0, 80) || undefined,
+      exclude: params.get("exclude")?.slice(0, 300) || undefined,
     };
     if (params.get("more")) {
       await assignMoreContacts(userId, pool, HR_PAGE_SIZE, filter, day, { shownToday, wanted });
@@ -117,10 +128,11 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "asc" },
         select: DELIVERY_SELECT,
       }),
-      params.get("history")
+      // history=1: earlier days. sent=1: every contact the user messaged, today's too, newest first.
+      params.get("history") || params.get("sent")
         ? prisma.hrContactDelivery.findMany({
-            where: { userId, day: { not: day } },
-            orderBy: [{ day: "desc" }, { createdAt: "asc" }],
+            where: params.get("sent") ? { userId, sentAt: { not: null } } : { userId, day: { not: day } },
+            orderBy: params.get("sent") ? [{ sentAt: "desc" }] : [{ day: "desc" }, { createdAt: "asc" }],
             take: 300,
             select: DELIVERY_SELECT,
           })
@@ -128,11 +140,11 @@ export async function GET(req: NextRequest) {
     ]);
 
     // Which of the user's roles each contact fits (and whether in the job title or only the post), for the cards.
-    const withRoles = <T extends { contact: { keywords: string; jobTitle: string } }>(rows: T[]) =>
+    const withRoles = <T extends { id: string; contact: { keywords: string; jobTitle: string } }>(rows: T[]) =>
       rows.map((row) => {
         const { keywords, ...contact } = row.contact;
         const matchedRoles = rolePhrases.filter((phrase) => contactMatchesRole(keywords, phrase));
-        return { ...row, contact, matchedRoles, matchedWhere: matchedWhere(contact.jobTitle, matchedRoles) };
+        return { ...row, resumeOpens: opens[contactCode(row.id)] || 0, contact, matchedRoles, matchedWhere: matchedWhere(contact.jobTitle, matchedRoles) };
       });
 
     return ok("HR Contacts", {
@@ -147,6 +159,8 @@ export async function GET(req: NextRequest) {
       settings,
       roles: Array.from(await userRoleKeywords(userId)).slice(0, 12),
       rolePhrases,
+      resumeLink,
+      about,
       today: withRoles(today),
       history: withRoles(history),
     });

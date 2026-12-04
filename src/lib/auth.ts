@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import { cookies, headers } from "next/headers";
 import { prisma } from "./prisma";
@@ -152,35 +152,24 @@ export async function createSessionAndTokens(user: AuthUser, options?: { imperso
 }
 
 // Several requests often renew at the same moment (a page loading 3 APIs, the extension's background calls, a
-// dashboard tab) with the same refresh token. Rotation makes that token invalid, so the 2nd request used to fail and
-// clear the cookies: the person was logged out and every call returned 401. Now:
-//  - requests in this server process that renew with the same token share ONE rotation (in-flight map);
-//  - the token just replaced stays usable for ROTATION_GRACE_MS and gets the same new pair (memory + shared cache,
-//    so another server instance can answer too).
-const ROTATION_GRACE_MS = 60_000;
-type Rotated = { accessToken: string; refreshToken: string; user: Awaited<ReturnType<typeof rotateOnce>>["user"]; sessionId: string };
-const rotating = new Map<string, Promise<Rotated>>();
-const recentlyRotated = new Map<string, { at: number; refreshToken: string; sessionId: string }>();
+// dashboard tab) with the same refresh token, usually on different server instances. Each used to make its own new
+// token: the last one won, the others failed and cleared the cookies, and the person was logged out. Now the new
+// token is computed from the old one (with the server's secret), so every instance makes the SAME new token, and the
+// token just replaced keeps working for ROTATION_GRACE_MS.
+const ROTATION_GRACE_MS = 2 * 60_000;
+type Rotated = Awaited<ReturnType<typeof rotateOnce>>;
+const rotating = new Map<string, Promise<Rotated>>(); // requests in this process share one renewal
+
+/** The login really ended (unknown or expired token), as opposed to a database hiccup. */
+export class InvalidSessionError extends Error {}
+
+const nextRefreshToken = (current: string) => createHmac("sha512", getJwtSecret()).update(`refresh:${current}`).digest("hex");
 
 export async function rotateRefreshToken(rawRefreshToken: string): Promise<Rotated> {
   const hashed = hashToken(rawRefreshToken);
   const inFlight = rotating.get(hashed);
   if (inFlight) return inFlight;
-  const p = (async () => {
-    try {
-      const result = await rotateOnce(rawRefreshToken, hashed);
-      recentlyRotated.set(hashed, { at: Date.now(), refreshToken: result.refreshToken, sessionId: result.sessionId });
-      const { cacheSet } = await import("./cache");
-      await cacheSet(`auth:rotated:${hashed}`, { refreshToken: result.refreshToken, sessionId: result.sessionId }, Math.ceil(ROTATION_GRACE_MS / 1000)).catch(() => null);
-      for (const [k, v] of recentlyRotated) if (Date.now() - v.at > ROTATION_GRACE_MS) recentlyRotated.delete(k);
-      return result;
-    } catch (error) {
-      // Already rotated a moment ago (by a parallel request): hand out that same new session.
-      const again = await graceRotation(hashed);
-      if (again) return again;
-      throw error;
-    }
-  })();
+  const p = rotateOnce(rawRefreshToken, hashed);
   rotating.set(hashed, p);
   try {
     return await p;
@@ -189,41 +178,32 @@ export async function rotateRefreshToken(rawRefreshToken: string): Promise<Rotat
   }
 }
 
-async function graceRotation(oldHash: string): Promise<Rotated | null> {
-  let hit = recentlyRotated.get(oldHash);
-  if (hit && Date.now() - hit.at > ROTATION_GRACE_MS) hit = undefined;
-  if (!hit) {
-    const { cacheGet } = await import("./cache");
-    const shared = await cacheGet<{ refreshToken: string; sessionId: string }>(`auth:rotated:${oldHash}`).catch(() => null);
-    if (shared?.refreshToken) hit = { at: Date.now(), ...shared };
-  }
-  if (!hit) return null;
-  const session = await prisma.session.findFirst({
-    where: { id: hit.sessionId, refreshTokenHash: hashToken(hit.refreshToken), status: "active" },
-    include: { user: true },
-  });
-  if (!session || session.expiresAt.getTime() <= Date.now()) return null;
-  const accessToken = signAccessToken({ id: session.user.id, email: session.user.email, role: session.user.role, sessionId: session.id, tokenType: "access" });
-  return { accessToken, refreshToken: hit.refreshToken, user: session.user, sessionId: session.id };
-}
-
 async function rotateOnce(rawRefreshToken: string, hashed: string) {
-  void rawRefreshToken;
-  const session = await prisma.session.findFirst({
-    where: { refreshTokenHash: hashed, status: "active" },
-    include: { user: true },
-  });
+  const newRefreshToken = nextRefreshToken(rawRefreshToken);
+  const newRefreshTokenHash = hashToken(newRefreshToken);
+  const session =
+    (await prisma.session.findFirst({ where: { refreshTokenHash: hashed, status: "active" }, include: { user: true } })) ||
+    // Renewed a moment ago by a parallel request: the same new session.
+    (await prisma.session.findFirst({
+      where: { refreshTokenHash: newRefreshTokenHash, status: "active", lastUsedAt: { gte: new Date(Date.now() - ROTATION_GRACE_MS) } },
+      include: { user: true },
+    }));
 
   if (!session) {
-    throw new Error("Invalid refresh session");
+    throw new InvalidSessionError("Invalid refresh session");
   }
   if (session.expiresAt.getTime() <= Date.now()) {
     await prisma.session.update({ where: { id: session.id }, data: { status: "expired" } });
-    throw new Error("Refresh session expired");
+    throw new InvalidSessionError("Refresh session expired");
   }
 
-  const newRefreshToken = createRefreshToken();
-  const newRefreshTokenHash = hashToken(newRefreshToken);
+  if (session.refreshTokenHash === newRefreshTokenHash) {
+    // Grace period: hand out the same new login, and don't extend how long the old token works.
+    const { user } = session;
+    const accessToken = signAccessToken({ id: user.id, email: user.email, role: user.role, sessionId: session.id, tokenType: "access" });
+    return { accessToken, refreshToken: newRefreshToken, user, sessionId: session.id };
+  }
+
   const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
   const meta = await getRequestMeta();
 
@@ -312,8 +292,9 @@ export async function getAuthUserFromRequest() {
         role: rotated.user.role,
       } as AuthUser,
     };
-  } catch {
-    await clearAuthCookies().catch(() => null);
+  } catch (error) {
+    // Only when the login is really over: a database hiccup must not log everyone out.
+    if (error instanceof InvalidSessionError) await clearAuthCookies().catch(() => null);
     return null;
   }
 }

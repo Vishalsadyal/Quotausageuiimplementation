@@ -4,6 +4,8 @@ import { posthogCspOrigins } from "./src/lib/posthog-config";
 // POST routes the Chrome extension's service worker calls from its chrome-extension:// origin.
 // Each still requires the signed-in user's session.
 const EXTENSION_WRITE_PATHS = new Set([
+  // Applications made while no dashboard tab is open. Was missing: they were only saved (and charged) hours later.
+  "/api/extension/import",
   "/api/extension/naukri-profile", // "Optimize profile" on Naukri: records which fields were filled
   "/api/ai/call-copilot",
   "/api/ai/answer", // screening-question answers while applying
@@ -152,7 +154,8 @@ export function middleware(req: NextRequest) {
   if (isProd) {
     res.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains; preload");
   }
-  res.headers.set("content-security-policy", csp);
+  // Resume PDFs: a page policy can stop the browser's own PDF viewer from drawing.
+  if (!path.startsWith("/r/") && path !== "/api/user/resume/pdf") res.headers.set("content-security-policy", csp);
 
   if (path.startsWith("/api/")) {
     res.headers.set("x-robots-tag", "noindex, nofollow, noarchive");

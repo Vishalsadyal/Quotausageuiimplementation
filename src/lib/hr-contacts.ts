@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { EXP_BUCKETS, OTHER_ROLES, matchesExp, matchesSearch, passesJobFilter, type HrPoolFacets } from "src/lib/hr-job-filters";
+import { EXP_BUCKETS, OTHER_ROLES, excludableTitles, matchesExp, matchesSearch, passesJobFilter, titleExcluded, type HrPoolFacets } from "src/lib/hr-job-filters";
 import { promises as dns } from "dns";
 import { prisma } from "src/lib/prisma";
 import { sendMail } from "src/lib/mail";
@@ -302,7 +302,7 @@ function scoreContact(
 export const HR_PAGE_SIZE = 50;
 export const HR_DAILY_VIEW_CAP = Number(process.env.HR_CONTACTS_DAILY_VIEW_CAP || 300);
 
-export type HrContactFilter = { role?: string; mode?: string; type?: string; exp?: string; location?: string; q?: string };
+export type HrContactFilter = { role?: string; mode?: string; type?: string; exp?: string; location?: string; q?: string; exclude?: string };
 
 type PoolContact = {
   id: string;
@@ -394,9 +394,13 @@ export async function hrPool(userId: string, rolePhrases: string[]) {
 
 function passesContactFilter(c: PoolContact, f: HrContactFilter) {
   if (f.role && (f.role === OTHER_ROLES ? c.roles.length > 0 : !c.roles.includes(f.role))) return false;
+  if (f.exclude && titleExcluded(c.jobTitle, f.exclude)) return false;
   if (f.q && !matchesSearch(f.q, [c.jobTitle, c.company, c.recruiterName, c.location, c.keywords])) return false;
   return passesJobFilter(c, { modes: f.mode ? [f.mode] : [], types: f.type ? [f.type] : [], exp: f.exp || "", location: f.location || "" });
 }
+
+// Worked out once per loaded pool (it reads every title).
+const poolTitles = new WeakMap<PoolContact[], Array<[string, number]>>();
 
 /** Counts for every filter option over the whole pool (shown next to each option, also as a peek to free users). */
 export function poolFacets(contacts: PoolContact[]): HrPoolFacets {
@@ -408,10 +412,12 @@ export function poolFacets(contacts: PoolContact[]): HrPoolFacets {
     types: {},
     exp: {},
     locations: [],
+    titles: poolTitles.get(contacts) || excludableTitles(contacts.map((c) => c.jobTitle)),
     onWhatsApp: 0,
     emails: 0,
     newThisWeek: 0,
   };
+  poolTitles.set(contacts, facets.titles);
   const places = new Map<string, number>();
   const weekAgo = Date.now() - 7 * DAY_MS;
   for (const c of contacts) {

@@ -467,7 +467,7 @@ export default function Billing() {
       });
       stage = "checkout_open";
       rzp.open();
-      tracker.opened();
+      tracker.opened(Number(checkout.amount));
     } catch (err) {
       trackActionFailed("plan_subscription", stage, err, { plan: targetPlan });
       tracker.failed(stage, err);

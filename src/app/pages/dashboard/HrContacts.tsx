@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import {
@@ -14,9 +14,13 @@ import {
 import { Switch } from "../../components/ui/switch";
 import { useAuth } from "../../context/AuthContext";
 import { LockedPreview } from "../../components/LockedPreview";
-import { EMPTY_JOB_FILTER, EXP_BUCKETS, JOB_TYPES, JobBadges, PostDescription, WORK_MODES, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
-import { OTHER_ROLES, matchesSearch, type HrPoolFacets } from "src/lib/hr-job-filters";
-import { HrBulkSend } from "../../components/HrBulkSend";
+import { EMPTY_JOB_FILTER, JobBadges, PostDescription, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
+import { OTHER_ROLES, matchesSearch, titleExcluded, type HrPoolFacets } from "src/lib/hr-job-filters";
+import { HrBulkSend, fillTemplate, withResume } from "../../components/HrBulkSend";
+import { recruiterTemplate, type AboutMe } from "src/lib/hr-message";
+import { ResumeDialog, useHrResume, type ResumeLinkInfo } from "../../components/HrResume";
+import { HrFilters } from "../../components/HrFilters";
+import { ContactSkeletons, HrLoading, LoadMoreContacts } from "../../components/HrLoading";
 import { HrConnectUpsell } from "../../components/HrConnectUpsell";
 
 import { PageTitle } from "../../components/PageTitle";
@@ -47,13 +51,15 @@ type Delivery = {
   id: string;
   day: string;
   sentAt: string | null;
+  resumeOpens?: number; // times this recruiter opened the resume link
   contact: HrContactRow;
   matchedRoles: string[];
   // Where each matched role was found: the job title, or only the post description.
   matchedWhere?: Record<string, "title" | "description">;
 };
+type Tab = "today" | "history" | "sent";
 type Settings = { shareOutreachContacts: boolean; dailyEmail: boolean };
-type HrContactsData =
+type HrContactsData = { resumeLink: ResumeLinkInfo; about?: AboutMe } & (
   | {
       unlocked: false;
       dailyLimit: number;
@@ -77,7 +83,8 @@ type HrContactsData =
       rolePhrases: string[];
       today: Delivery[];
       history: Delivery[];
-    };
+    }
+);
 
 function passesRoles(d: Delivery, roles: string[]) {
   return roles.length === 0 || roles.some((r) => (r === OTHER_ROLES ? d.matchedRoles.length === 0 : d.matchedRoles.includes(r)));
@@ -98,8 +105,9 @@ function filteredPoolCount(pool: HrPoolFacets, roles: string[], job: JobFilterSt
 }
 
 /** The page's filters as API query parameters (Pro Connect's "Load more" and the "available" count use them). */
-function filterParams(roles: string[], job: JobFilterState, search: string) {
+function filterParams(roles: string[], job: JobFilterState, search: string, exclude: string) {
   const p = new URLSearchParams();
+  if (exclude) p.set("exclude", exclude);
   if (search) p.set("q", search);
   if (roles[0]) p.set("role", roles[0]);
   if (job.modes[0]) p.set("mode", job.modes[0]);
@@ -117,12 +125,11 @@ function timeAgo(iso: string) {
   return `${Math.floor(days / 30)} mo ago`;
 }
 
-function introMessage(c: HrContactRow, myName: string) {
-  const greeting = c.recruiterName && c.recruiterName !== "Recruiter" ? `Hi ${c.recruiterName.split(" ")[0]},` : "Hi,";
-  const role = c.jobTitle ? `the ${c.jobTitle} role` : "your opening";
-  const at = c.company ? ` at ${c.company}` : "";
-  return `${greeting}\n\nI saw your post about ${role}${at} and I'd love to be considered. I think my experience is a strong fit, and I can share my resume right away.\n\nThanks,\n${myName}`;
+function introMessage(c: HrContactRow, myName: string, about?: AboutMe) {
+  return fillTemplate(recruiterTemplate(myName, about), { id: "", kind: c.kind, value: c.value, name: c.recruiterName, company: c.company, jobTitle: c.jobTitle });
 }
+
+const EXCLUDE_KEY = "cp:hrExcludeTitles";
 
 export default function HrContacts() {
   const { user } = useAuth();
@@ -139,9 +146,11 @@ export default function HrContacts() {
     }
     window.dispatchEvent(new CustomEvent("cp:hrContactsNew", { detail: { count: newThisWeek } }));
   }, [user?.id, newThisWeek]);
+  const resume = useHrResume(user?.id || "", data?.resumeLink, data?.rolePhrases || []);
+  const resumeFor = (d: Delivery) => resume.urlFor(d.id, d.matchedRoles);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"today" | "history">("today");
+  const [tab, setTab] = useState<Tab>("today");
   const [savingSetting, setSavingSetting] = useState<keyof Settings | null>(null);
   const [composeFor, setComposeFor] = useState<Delivery | null>(null);
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
@@ -150,22 +159,39 @@ export default function HrContacts() {
   // Filters what is on screen right away; the API gets it once typing stops.
   const [search, setSearch] = useState("");
   const [apiSearch, setApiSearch] = useState("");
+  // Words in a job title the user never wants ("senior, sales"). Remembered in this browser.
+  const [exclude, setExclude] = useState(() => {
+    try {
+      return window.localStorage.getItem(EXCLUDE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [apiExclude, setApiExclude] = useState(exclude.trim());
   useEffect(() => {
-    const timer = window.setTimeout(() => setApiSearch(search.trim()), 600);
+    const timer = window.setTimeout(() => {
+      setApiSearch(search.trim());
+      setApiExclude(exclude.trim());
+      try {
+        window.localStorage.setItem(EXCLUDE_KEY, exclude.trim());
+      } catch {
+        // storage blocked: the filter still works on this visit
+      }
+    }, 600);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, exclude]);
 
   const [loadingMore, setLoadingMore] = useState(false);
 
   // The filters go to the API too: "available" (and Load more) count only contacts matching them.
   const load = useCallback(
-    async (withHistory = false, more = false) => {
+    async (list: Tab = "today", more = false) => {
       if (more) setLoadingMore(true);
       else setLoading(true);
       setError("");
       try {
-        const params = filterParams(roleFilter, jobFilter, apiSearch);
-        if (withHistory) params.set("history", "1");
+        const params = filterParams(roleFilter, jobFilter, apiSearch, apiExclude);
+        if (list !== "today") params.set(list, "1");
         if (more) params.set("more", "1");
         const query = params.toString();
         const res = await fetch(`/api/user/hr-contacts${query ? `?${query}` : ""}`, { credentials: "include" });
@@ -179,11 +205,11 @@ export default function HrContacts() {
         setLoadingMore(false);
       }
     },
-    [roleFilter, jobFilter, apiSearch]
+    [roleFilter, jobFilter, apiSearch, apiExclude]
   );
 
   useEffect(() => {
-    void load(tab === "history");
+    void load(tab);
   }, [load, tab]);
 
   const saveSetting = async (key: keyof Settings, value: boolean) => {
@@ -230,8 +256,8 @@ export default function HrContacts() {
     }).catch(() => null);
   };
 
-  const openWhatsApp = (delivery: Delivery) => {
-    const text = encodeURIComponent(introMessage(delivery.contact, user?.name || ""));
+  const sendWhatsApp = (delivery: Delivery) => {
+    const text = encodeURIComponent(withResume(introMessage(delivery.contact, user?.name || "", data?.about), resumeFor(delivery)));
     window.open(`https://wa.me/${delivery.contact.value}?text=${text}`, "_blank", "noopener");
     // Opening the chat doesn't mean it was sent, and a contact marked "Sent" is skipped by "Message all".
     toast("Did you send the WhatsApp message?", {
@@ -240,6 +266,13 @@ export default function HrContacts() {
       action: { label: "Yes, sent", onClick: () => void markSent(delivery) },
     });
   };
+
+  // Both ask which resume to send first, when none is chosen yet. The send runs after the dialog's own render, so
+  // the latest function (with the chosen resume) is read from the ref.
+  const sendRef = useRef(sendWhatsApp);
+  sendRef.current = sendWhatsApp;
+  const openWhatsApp = (delivery: Delivery) => resume.ensure(() => sendRef.current(delivery));
+  const openEmail = (delivery: Delivery) => resume.ensure(() => setComposeFor(delivery));
 
   const copyValue = async (c: HrContactRow) => {
     try {
@@ -256,18 +289,23 @@ export default function HrContacts() {
     (d: Delivery) =>
       passesJobFilter(d.contact, jobFilter) &&
       passesRoles(d, roleFilter) &&
+      !titleExcluded(d.contact.jobTitle, exclude) &&
       matchesSearch(search, [d.contact.jobTitle, d.contact.company, d.contact.recruiterName, d.contact.location, d.contact.postSnippet]),
-    [roleFilter, jobFilter, search]
+    [roleFilter, jobFilter, search, exclude]
   );
 
-  const visibleToday = useMemo(() => (data?.unlocked ? data.today.filter(passesRoleFilter) : []), [data, passesRoleFilter]);
+  // Messaged contacts move to the Sent tab.
+  const unsentToday = useMemo(() => (data?.unlocked ? data.today.filter((d) => !d.sentAt) : []), [data]);
+  const visibleToday = useMemo(() => unsentToday.filter(passesRoleFilter), [unsentToday, passesRoleFilter]);
 
   const historyByDay = useMemo(() => {
     if (!data?.unlocked) return [];
     const groups = new Map<string, Delivery[]>();
-    for (const d of data.history.filter(passesRoleFilter)) groups.set(d.day, [...(groups.get(d.day) || []), d]);
+    // "Earlier" groups by the day the contact was shown, "Sent" by the day it was messaged.
+    const dayOf = (d: Delivery) => (tab === "sent" ? d.sentAt && new Date(d.sentAt).toLocaleDateString("en-CA") : !d.sentAt && d.day !== data.day && d.day) || "";
+    for (const d of data.history.filter(passesRoleFilter)) if (dayOf(d)) groups.set(dayOf(d), [...(groups.get(dayOf(d)) || []), d]);
     return Array.from(groups.entries());
-  }, [data, passesRoleFilter]);
+  }, [data, passesRoleFilter, tab]);
 
   // "Message all": what is on screen, minus contacts already messaged or known to be unreachable.
   const toMessage = useMemo(
@@ -305,37 +343,35 @@ export default function HrContacts() {
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-      {!data && loading && (
-        <div className="flex items-center justify-center rounded-2xl border border-gray-200 bg-white py-16 text-sm text-gray-500">
-          <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading contacts…
-        </div>
-      )}
+      {!data && loading && <HrLoading />}
 
       {data && data.unlocked === false && (
-        <LockedView data={data} onWhatsApp={openWhatsApp} onEmail={setComposeFor} onCopy={copyValue} />
+        <LockedView data={data} onWhatsApp={openWhatsApp} onEmail={openEmail} onCopy={copyValue} />
       )}
 
       {data?.unlocked && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 text-xs font-semibold">
-              {(["today", "history"] as const).map((t) => (
+              {(["today", "history", "sent"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setTab(t)}
                   className={`rounded-lg px-3 py-1.5 ${tab === t ? "bg-emerald-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}
                 >
-                  {t === "today" ? `Today (${data.today.length})` : "Earlier"}
+                  {t === "today" ? `Today (${unsentToday.length})` : t === "history" ? "Earlier" : "Sent"}
                 </button>
               ))}
             </div>
-            {user?.id && <HrBulkSend contacts={toMessage} userId={user.id} myName={user.name || ""} onSent={showSent} />}
+            {user?.id && <HrBulkSend contacts={toMessage} userId={user.id} myName={user.name || ""} about={data.about} onSent={showSent} resume={resume} resumeFor={(id) => { const d = [...data.today, ...data.history].find((x) => x.id === id); return d ? resumeFor(d) : ""; }} />}
           </div>
 
-          <FilterRow
+          <HrFilters
             search={search}
             onSearch={setSearch}
+            exclude={exclude}
+            onExclude={setExclude}
             roles={data.rolePhrases}
             facets={data.pool}
             shown={tab === "today" ? visibleToday.length : historyByDay.reduce((n, [, items]) => n + items.length, 0)}
@@ -349,12 +385,14 @@ export default function HrContacts() {
             (visibleToday.length ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {visibleToday.map((d) => (
-                  <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={setComposeFor} onCopy={copyValue} />
+                  <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={openEmail} onCopy={copyValue} />
                 ))}
               </div>
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center text-sm text-gray-500">
-                {data.today.length
+                {data.today.length && !unsentToday.length
+                  ? `You've messaged everyone here. Find them in the Sent tab.${data.available > 0 ? " Load more below." : ""}`
+                  : data.today.length
                   ? data.available > 0
                     ? "None of the loaded contacts match these filters yet. Load more below to get ones that do."
                     : "No contacts match these filters. Clear the filters to see all of today's contacts."
@@ -370,46 +408,44 @@ export default function HrContacts() {
                   You&apos;ve opened {data.viewedToday} contacts today, the daily limit. {data.available > 0 ? `${data.available} more are waiting for you tomorrow.` : ""}
                 </p>
               ) : data.available > 0 ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void load(false, true)}
-                    disabled={loadingMore}
-                    className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-                  >
-                    {loadingMore ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                    Load {Math.min(data.pageSize, data.available, data.dailyLimit - data.viewedToday)} more
-                  </button>
-                  <span className="text-[11px] text-gray-500">
-                    {data.available} more {apiSearch || roleFilter.length || jobFilter.modes.length || jobFilter.types.length || jobFilter.exp || jobFilter.location ? "match these filters" : "match your roles"} ·{" "}
-                    {data.viewedToday} of {data.dailyLimit} opened today
-                  </span>
-                </>
+                <div className="w-full">
+                  <LoadMoreContacts
+                    next={Math.min(data.pageSize, data.available, data.dailyLimit - data.viewedToday)}
+                    available={data.available}
+                    viewed={data.viewedToday}
+                    limit={data.dailyLimit}
+                    matching={apiSearch || apiExclude || roleFilter.length || jobFilter.modes.length || jobFilter.types.length || jobFilter.exp || jobFilter.location ? "match these filters" : "match your roles"}
+                    busy={loadingMore}
+                    onClick={() => void load("today", true)}
+                  />
+                </div>
               ) : data.today.length ? (
                 <p className="text-xs text-gray-500">That&apos;s every matching contact for now. New recruiters are added all day.</p>
               ) : null}
             </div>
           )}
 
-          {tab === "history" &&
+          {tab !== "today" &&
             (historyByDay.length ? (
               historyByDay.map(([day, items]) => (
                 <div key={day} className="space-y-2">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400">{day}</h2>
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     {items.map((d) => (
-                      <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={setComposeFor} onCopy={copyValue} />
+                      <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={openEmail} onCopy={copyValue} />
                     ))}
                   </div>
                 </div>
               ))
+            ) : loading ? (
+              <ContactSkeletons />
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center text-sm text-gray-500">
-                {loading
-                  ? "Loading…"
-                  : data.history.length
-                    ? "No earlier contacts match these filters. Clear the filters to see them all."
-                    : "Contacts from earlier days will show here."}
+                {data.history.length
+                    ? `No ${tab === "sent" ? "sent" : "earlier"} contacts match these filters. Clear the filters to see them all.`
+                    : tab === "sent"
+                      ? "Recruiters you message will show here."
+                      : "Contacts from earlier days will show here."}
               </div>
             ))}
         </>
@@ -425,6 +461,15 @@ export default function HrContacts() {
             busy={savingSetting === "shareOutreachContacts"}
             onChange={(v) => void saveSetting("shareOutreachContacts", v)}
           />
+          {(resume.base || data.resumeLink) && (
+            <SettingRow
+              title="My resume link works"
+              description="Recruiters you messaged can open your resume. Turn this off and every link you sent stops working."
+              checked={Boolean(resume.base)}
+              busy={false}
+              onChange={(v) => void resume.switchLink(v).then((problem) => (problem ? toast.error(problem) : toast.success("Saved")))}
+            />
+          )}
           {data.unlocked && (
             <SettingRow
               title="Email me my contacts every morning"
@@ -437,9 +482,13 @@ export default function HrContacts() {
         </div>
       )}
 
+      <ResumeDialog resume={resume} suggested={roleFilter[0] || (data?.rolePhrases || []).find((r) => search.trim().length > 2 && r.toLowerCase().includes(search.trim().toLowerCase()))} />
+
       {composeFor && (
         <EmailComposer
           delivery={composeFor}
+          resumeUrl={resumeFor(composeFor)}
+          about={data?.about}
           myName={user?.name || ""}
           onClose={() => setComposeFor(null)}
           onSent={() => {
@@ -448,105 +497,6 @@ export default function HrContacts() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-/** All filters in one compact row of dropdowns: role, work mode, job type, experience, location. */
-function FilterRow({
-  roles,
-  facets,
-  shown,
-  role,
-  onRole,
-  job,
-  onJob,
-  search = "",
-  onSearch,
-}: {
-  search?: string;
-  onSearch?: (search: string) => void;
-  roles: string[];
-  facets: HrPoolFacets; // counts over every matching contact in the pool, not only the loaded ones
-  shown: number;
-  role: string;
-  onRole: (role: string) => void;
-  job: JobFilterState;
-  onJob: (next: JobFilterState) => void;
-}) {
-  const active = Boolean(search.trim() || role || job.modes.length || job.types.length || job.exp || job.location);
-  // Roles with no contacts in the pool are left out (the selected one always stays).
-  const roleOptions = roles.filter((r) => (facets.roles[r] || 0) > 0 || r === role);
-  const select = (on: boolean) =>
-    `h-8 rounded-lg border px-2 text-xs ${on ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800" : "border-gray-200 bg-white text-gray-700"}`;
-  const count = (n: number | undefined) => ` (${n || 0})`;
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Filters</span>
-      {onSearch && (
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => onSearch(e.target.value)}
-          maxLength={80}
-          placeholder="Search company, recruiter, skill…"
-          aria-label="Search contacts"
-          className={`w-56 ${select(!!search.trim())}`}
-        />
-      )}
-      {roles.length > 0 ? (
-        <select value={role} onChange={(e) => onRole(e.target.value)} aria-label="Role" className={select(!!role)}>
-          <option value="">All roles{count(facets.total)}</option>
-          {roleOptions.map((r) => (
-            <option key={r} value={r}>{r}{count(facets.roles[r])}</option>
-          ))}
-          {facets.otherRoles > 0 && <option value={OTHER_ROLES}>Other roles{count(facets.otherRoles)}</option>}
-        </select>
-      ) : (
-        <Link to="/dashboard/jobs/linkedin/preferences" className="text-xs font-semibold text-emerald-700 hover:underline">
-          Add target roles
-        </Link>
-      )}
-      <select value={job.modes[0] || ""} onChange={(e) => onJob({ ...job, modes: e.target.value ? [e.target.value] : [] })} aria-label="Work mode" className={select(job.modes.length > 0)}>
-        <option value="">Any work mode</option>
-        {WORK_MODES.map((m) => (
-          <option key={m.key} value={m.key}>{m.label}{count(facets.modes[m.key])}</option>
-        ))}
-      </select>
-      <select value={job.types[0] || ""} onChange={(e) => onJob({ ...job, types: e.target.value ? [e.target.value] : [] })} aria-label="Job type" className={select(job.types.length > 0)}>
-        <option value="">Any job type</option>
-        {JOB_TYPES.map((t) => (
-          <option key={t.key} value={t.key}>{t.label}{count(facets.types[t.key])}</option>
-        ))}
-      </select>
-      <select value={job.exp} onChange={(e) => onJob({ ...job, exp: e.target.value })} aria-label="Experience" className={select(!!job.exp)}>
-        <option value="">Any experience</option>
-        {EXP_BUCKETS.map((b) => (
-          <option key={b.key} value={b.key}>{b.label}{count(facets.exp[b.key])}</option>
-        ))}
-      </select>
-      <select value={job.location} onChange={(e) => onJob({ ...job, location: e.target.value })} aria-label="Location" className={select(!!job.location)}>
-        <option value="">Any location</option>
-        {facets.locations.map(([l, n]) => (
-          <option key={l} value={l}>{l}{count(n)}</option>
-        ))}
-      </select>
-      <span className="ml-auto text-[11px] text-gray-500">
-        {active ? `Showing ${shown} loaded · ${facets.total} match your roles` : `${facets.total} contact${facets.total === 1 ? "" : "s"} match your roles`}
-        {active && (
-          <button
-            type="button"
-            onClick={() => {
-              onRole("");
-              onJob(EMPTY_JOB_FILTER);
-              onSearch?.("");
-            }}
-            className="ml-2 font-semibold text-emerald-700 hover:underline"
-          >
-            Clear
-          </button>
-        )}
-      </span>
     </div>
   );
 }
@@ -631,7 +581,7 @@ function LockedView({
 
       {demo.length > 0 && (
         <div className="space-y-2">
-          <FilterRow
+          <HrFilters
             roles={data.rolePhrases}
             facets={facets}
             shown={shown.length}
@@ -700,7 +650,7 @@ function ContactCard({
         </div>
         {delivery.sentAt ? (
           <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600">
-            <CheckCircle2 className="w-3 h-3" /> Sent
+            <CheckCircle2 className="w-3 h-3" /> {delivery.resumeOpens ? `Resume opened ${delivery.resumeOpens} time${delivery.resumeOpens === 1 ? "" : "s"}` : "Sent"}
           </span>
         ) : (
           <span className="shrink-0 text-[10px] text-gray-400">posted {timeAgo(c.lastSeenAt)}</span>
@@ -792,18 +742,22 @@ function SettingRow({
 // Sends through the existing HR outreach mailer: from AutoApply CV, replies go to the user.
 function EmailComposer({
   delivery,
+  resumeUrl,
   myName,
+  about,
   onClose,
   onSent,
 }: {
   delivery: Delivery;
+  resumeUrl: string;
   myName: string;
+  about?: AboutMe;
   onClose: () => void;
   onSent: () => void;
 }) {
   const c = delivery.contact;
   const [subject, setSubject] = useState(`Application: ${c.jobTitle || "your opening"}${c.company ? ` at ${c.company}` : ""}`);
-  const [body, setBody] = useState(introMessage(c, myName));
+  const [body, setBody] = useState(withResume(introMessage(c, myName, about), resumeUrl));
   const [sending, setSending] = useState(false);
 
   const send = async () => {
@@ -848,7 +802,7 @@ function EmailComposer({
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            rows={9}
+            rows={14}
             className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
             aria-label="Message"
           />

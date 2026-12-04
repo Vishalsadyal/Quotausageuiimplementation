@@ -1249,7 +1249,10 @@ function indeedExperienceAnswer(question) {
   return String(years);
 }
 
+let indeedSignedOut = false; // signed out of AutoApply CV, seen on the last question
+
 async function askIndeedAnswer(question) {
+  indeedSignedOut = false;
   // The form starts right after the page loads: make sure the dashboard settings (your years) are here first.
   if (!indeedUserSettings) await loadIndeedUserSettings();
   const fromYears = indeedExperienceAnswer(question);
@@ -1257,6 +1260,7 @@ async function askIndeedAnswer(question) {
   const type = { select: "radio", radio: "radio", checkbox: "checkbox", number: "number" }[question.type] || "text";
   const options = question.options.map((o) => o.text).filter((t) => !INDEED_SKIP_OPTION.test(t));
   const response = await indeedMessage({ type: "CP_AI_ANSWER", question: question.label, questionType: type, options, skipSaved: cpForeignSalary(question.label), jobContext: { source: "indeed" } }, 25000);
+  indeedSignedOut = response?.reason === "NOT_SIGNED_IN";
   return response?.ok ? String(response.answer || "").trim() : "";
 }
 
@@ -1472,6 +1476,11 @@ async function runIndeedForm(run) {
       const reading = indeedRandom([1200, 2500]);
       setIndeedWait("Reading the question", reading);
       const [answer] = await Promise.all([askIndeedAnswer(question), indeedSleep(reading)]);
+      if (!answer && indeedSignedOut) {
+        unfocus();
+        pauseIndeedRun("You are signed out of AutoApply CV, so questions can't be answered. Sign in at <strong>autoapplycv.in</strong>, then press <strong>Resume</strong>.");
+        return "";
+      }
       let entered = answer ? fillIndeedQuestion(question, answer) : "";
       if (entered) addIndeedFeed(ICONS.check, `Answered: ${indeedEscape(entered)}`);
       else {

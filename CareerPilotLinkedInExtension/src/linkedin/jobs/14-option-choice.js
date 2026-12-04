@@ -45,6 +45,11 @@ async function requestAiAnswer(questionLabel, questionType, options = [], valida
     skipSaved: foreignPay,
     jobContext: currentJobContext
   });
+  if (response?.reason === "NOT_SIGNED_IN") {
+    await logLine(response.error, "warn");
+    await sendMessage({ type: "CP_PAUSE" });
+    return "";
+  }
   if (!response?.ok) {
     aiAnswerCache.set(cacheKey, "");
     return "";

@@ -62,6 +62,7 @@ const REASON_CODE_LABELS: Record<string, string> = {
   BAD_WORD_TITLE: "Excluded word in the job title",
   BAD_WORD_DESCRIPTION: "Excluded word in the job description",
   ABOUT_COMPANY_BAD_WORD: "Excluded word in the company description",
+  TOO_MANY_APPLICANTS: "More applicants than your limit",
   KEYWORD_MISMATCH: "Title does not match your job titles",
   WORK_MODE_FILTER_MISMATCH: "Work mode does not match (remote / on-site / hybrid)",
   BLACKLISTED_COMPANY: "Company is on your blocked list",
@@ -112,6 +113,14 @@ function statusLabel(value: DisplayStatus) {
   if (value === "dead_letter") return "dead letter";
   return value;
 }
+
+type StatusFilter = "" | "submitted" | "failed" | "skipped";
+const STATUS_CARDS = [
+  { id: "", label: "All", count: "total", box: "border-gray-200/80 bg-white", text: "text-gray-500", number: "text-gray-900", ring: "ring-gray-400" },
+  { id: "submitted", label: "Submitted", count: "submitted", box: "border-emerald-200 bg-emerald-50/70", text: "text-emerald-700", number: "text-emerald-800", ring: "ring-emerald-500" },
+  { id: "failed", label: "Failed", count: "failed", box: "border-rose-200 bg-rose-50/70", text: "text-rose-700", number: "text-rose-800", ring: "ring-rose-500" },
+  { id: "skipped", label: "Skipped", count: "skipped", box: "border-amber-200 bg-amber-50/70", text: "text-amber-700", number: "text-amber-800", ring: "ring-amber-500" },
+] as const;
 
 function JobActions({
   sourceUrl,
@@ -202,22 +211,24 @@ export default function Applications() {
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   // The search box, sent to the server 400ms after typing stops (it searches every job, not one page).
   const [serverQuery, setServerQuery] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("");
 
   const loadInFlightRef = useRef(false);
 
   // Latest page/size/search, so the extension-import refresh reloads what is on screen.
-  const queryRef = useRef({ page, pageSize, serverQuery });
-  queryRef.current = { page, pageSize, serverQuery };
+  const queryRef = useRef({ page, pageSize, serverQuery, status });
+  queryRef.current = { page, pageSize, serverQuery, status };
 
   const load = async () => {
     if (loadInFlightRef.current) return;
     loadInFlightRef.current = true;
+    const { page: p, pageSize: size, serverQuery: q, status: only } = queryRef.current;
     try {
       setLoading(true);
       setError("");
-      const { page: p, pageSize: size, serverQuery: q } = queryRef.current;
       const params = new URLSearchParams({ page: String(p), limit: String(size) });
       if (q) params.set("q", q);
+      if (only) params.set("status", only);
       const res = await fetch(`/api/auto-apply/jobs?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || "Failed to fetch applications");
@@ -231,14 +242,17 @@ export default function Applications() {
     } finally {
       loadInFlightRef.current = false;
       setLoading(false);
+      // Changed while this was loading (a quick second press): load what is asked for now.
+      const now = queryRef.current;
+      if (now.page !== p || now.pageSize !== size || now.serverQuery !== q || now.status !== only) void load();
     }
   };
 
-  // Reload when the page, page size or search changes.
+  // Reload when the page, page size, search or status filter changes.
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, serverQuery]);
+  }, [page, pageSize, serverQuery, status]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -357,23 +371,26 @@ export default function Applications() {
       {error ? <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">{error}</div> : null}
       {loading ? <div className="text-xs text-gray-400 py-2">Refreshing…</div> : null}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="rounded-xl border border-gray-200/80 bg-white p-3 shadow-xs">
-          <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Total Tracked</div>
-          <div className="text-lg font-bold text-gray-900 mt-0.5">{summary.total}</div>
-        </div>
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 shadow-xs">
-          <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-700">Submitted</div>
-          <div className="text-lg font-bold text-emerald-800 mt-0.5">{summary.submitted}</div>
-        </div>
-        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 shadow-xs">
-          <div className="text-[10px] uppercase font-bold tracking-wider text-rose-700">Failed</div>
-          <div className="text-lg font-bold text-rose-800 mt-0.5">{summary.failed}</div>
-        </div>
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 shadow-xs">
-          <div className="text-[10px] uppercase font-bold tracking-wider text-amber-700">Skipped</div>
-          <div className="text-lg font-bold text-amber-800 mt-0.5">{summary.skipped}</div>
-        </div>
+      {/* The counters are the status filter: press one to see only those applications. */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5" role="group" aria-label="Filter by status">
+        {STATUS_CARDS.map((card) => {
+          const on = status === card.id;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setStatus(on ? "" : card.id);
+                setPage(1);
+              }}
+              className={`rounded-xl border p-3 text-left shadow-xs transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${card.box} ${on ? `ring-2 ${card.ring}` : ""}`}
+            >
+              <div className={`text-[10px] uppercase font-bold tracking-wider ${card.text}`}>{card.label}</div>
+              <div className={`text-lg font-bold mt-0.5 ${card.number}`}>{summary[card.count]}</div>
+            </button>
+          );
+        })}
       </div>
 
       {/* List view only (the Kanban board was removed). Stays on screen during a refresh. */}
@@ -459,7 +476,7 @@ export default function Applications() {
           </div>
           {filtered.length === 0 ? (
             <div className="px-4 py-8 text-sm text-gray-500">
-              {serverQuery ? "No applications match your search." : "No applications yet."}
+              {serverQuery ? "No applications match your search." : status ? `No ${status} applications.` : "No applications yet."}
             </div>
           ) : null}
           {total > 0 ? (

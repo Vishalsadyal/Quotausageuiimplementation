@@ -363,6 +363,10 @@ const EXPERIENCE_LEVEL_OPTIONS = ["Internship", "Entry level", "Associate", "Mid
 const SEARCH_RADIUS_DEFAULT = "LinkedIn default";
 const SEARCH_RADIUS_OPTIONS = [SEARCH_RADIUS_DEFAULT, "5 miles (8 km)", "10 miles (16 km)", "25 miles (40 km)", "50 miles (80 km)", "100 miles (160 km)"];
 
+// LinkedIn stops counting at "Over 100 applicants", so 100 is the highest useful limit.
+const MAX_APPLICANTS_DEFAULT = "Any number";
+const MAX_APPLICANTS_OPTIONS = [MAX_APPLICANTS_DEFAULT, "100 or fewer", "50 or fewer", "25 or fewer", "10 or fewer"];
+
 function searchRadiusMiles(label: string) {
   return /^(\d+) miles/.exec(String(label || ""))?.[1] || "";
 }
@@ -372,6 +376,7 @@ function searchRadiusMiles(label: string) {
 const PREFERENCE_DEFAULTS: Record<string, string> = {
   cp_pref_date_posted: "Past week",
   cp_pref_distance: SEARCH_RADIUS_DEFAULT,
+  cp_pref_max_applicants: MAX_APPLICANTS_DEFAULT,
   cp_pref_sort_by: "No change",
   cp_pref_easy_apply_only: "Yes",
 };
@@ -391,6 +396,7 @@ const PREFERENCE_FORM_FIELDS: Array<{ key: string; label: string; type: Screenin
   { key: "cp_pref_salary_min", label: "Salary Range Min", type: "number" },
   { key: "cp_pref_date_posted", label: "Date Posted", type: "choice" },
   { key: "cp_pref_distance", label: "Search Radius", type: "choice" },
+  { key: "cp_pref_max_applicants", label: "Max Applicants", type: "choice" },
   { key: "cp_pref_experience_levels", label: "Experience Level", type: "multiselect" },
   { key: "cp_pref_easy_apply_only", label: "Easy Apply Only", type: "choice" },
   { key: "cp_pref_sort_by", label: "Sort By", type: "choice" },
@@ -828,6 +834,7 @@ const SCREENING_FIELD_CATALOG: ScreeningCatalogField[] = [
   { key: "cp_pref_excluded_keywords", label: "Excluded Keywords", category: "preferences", order: 300, answerType: "multiselect" },
   { key: "cp_pref_date_posted", label: "Date Posted", category: "preferences", order: 310, answerType: "choice", options: DATE_POSTED_OPTIONS },
   { key: "cp_pref_distance", label: "Search Radius", category: "preferences", order: 320, answerType: "choice", options: SEARCH_RADIUS_OPTIONS },
+  { key: "cp_pref_max_applicants", label: "Max Applicants", category: "preferences", order: 325, answerType: "choice", options: MAX_APPLICANTS_OPTIONS },
   { key: "cp_pref_experience_levels", label: "Experience Level", category: "preferences", order: 330, answerType: "multiselect", presets: EXPERIENCE_LEVEL_OPTIONS },
   { key: "cp_pref_easy_apply_only", label: "Easy Apply Only", category: "preferences", order: 340, answerType: "choice", options: YES_NO_OPTIONS },
   { key: "cp_pref_sort_by", label: "Sort By", category: "preferences", order: 350, answerType: "choice", options: SORT_BY_OPTIONS },
@@ -2057,6 +2064,7 @@ export default function Jobs() {
         filterPayload.sortBy = sortBy === "No change" ? "" : sortBy;
       }
       if (prefIsSet("cp_pref_distance")) filterPayload.distance = searchRadiusMiles(prefValue("cp_pref_distance"));
+      if (prefIsSet("cp_pref_max_applicants")) filterPayload.maxApplicants = Number.parseInt(prefValue("cp_pref_max_applicants"), 10) || 0;
       if (prefIsSet("cp_pref_experience_levels")) {
         filterPayload.experienceLevel = parsePreferenceListInput(prefValue("cp_pref_experience_levels")).filter(
           (level) => level.toLowerCase() !== NO_EXPERIENCE_FILTER.toLowerCase(),
@@ -4610,6 +4618,24 @@ export default function Jobs() {
                         setOpenPrefFilter(null);
                       }}
                     />
+                  </PrefPill>
+                );
+              })()}
+
+              {(() => {
+                const max = prefDisplay("cp_pref_max_applicants");
+                const on = max !== MAX_APPLICANTS_DEFAULT;
+                return (
+                  <PrefPill id="applicants" openId={openPrefFilter} setOpenId={setOpenPrefFilter} label={on ? `Applicants: ${max}` : "Max applicants"} active={on}>
+                    <PrefRadioList
+                      options={MAX_APPLICANTS_OPTIONS}
+                      value={max}
+                      onChange={(option) => {
+                        setPref("cp_pref_max_applicants", option);
+                        setOpenPrefFilter(null);
+                      }}
+                    />
+                    <p className="mt-1.5 text-[11px] text-gray-500">Skips jobs with more applicants. LinkedIn and Naukri only: Indeed doesn&apos;t show the number.</p>
                   </PrefPill>
                 );
               })()}

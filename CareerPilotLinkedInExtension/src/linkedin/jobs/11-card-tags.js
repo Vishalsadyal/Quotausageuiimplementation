@@ -107,6 +107,7 @@ function describeCardOutcome(status, label = "", options = {}) {
         ? `The company's About section has ${quote(aboutWord)}, one of your blocked words.`
         : "The company's About section has one of your blocked words.",
     },
+    TOO_MANY_APPLICANTS: { tone: "skip", title: "Skipped: many applicants", detail: reason ? `${reason}.` : "This job has more applicants than your limit on the dashboard." },
     SECURITY_CLEARANCE_REQUIRED: {
       tone: "skip",
       title: "Skipped: security clearance",

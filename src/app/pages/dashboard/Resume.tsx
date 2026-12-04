@@ -19,6 +19,7 @@ import {
 import { EXTRA_TEMPLATES } from "../../../lib/resume-templates-extra";
 
 import { PageTitle } from "../../components/PageTitle";
+import { ResumeTitles, resumeForTitle } from "../../components/resume/ResumeTitles";
 const TEMPLATE_FN: Record<string, (d: ResumeData) => string> = {
   classic: templateClassic,
   modern: templateModern,
@@ -175,6 +176,9 @@ export default function Resume() {
 
   const [formData, setFormData] = useState<ResumeFormData>(DEFAULT_FORM);
   const [selectedTemplate, setSelectedTemplate] = useState("classic");
+  // The job titles the user looks for, and the one the templates are shown for ("" = the resume as written).
+  const [titles, setTitles] = useState<string[]>([]);
+  const [forTitle, setForTitle] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -200,6 +204,7 @@ export default function Resume() {
           throw new Error(json?.message || "Failed to load resume data");
         }
         const { profile, parsed } = json.data;
+        setTitles(Array.isArray(json.data.titles) ? json.data.titles : []);
 
         const parsedSkills = parsed?.skills;
         const skills = Array.isArray(parsedSkills)
@@ -290,7 +295,7 @@ export default function Resume() {
     (templateId: string) => {
       const fn = TEMPLATE_FN[templateId];
       if (!fn) return;
-      const html = fn(toResumeData(formData));
+      const html = fn(resumeForTitle(toResumeData(formData), forTitle));
       const blob = new Blob([html], { type: "text/html" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -301,15 +306,15 @@ export default function Resume() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     },
-    [formData],
+    [formData, forTitle],
   );
 
   // Every template filled with the user's data (thumbnails + live preview). Deferred so typing stays smooth.
   const deferredForm = useDeferredValue(formData);
   const htmlById = useMemo(() => {
-    const data = toResumeData(deferredForm);
+    const data = resumeForTitle(toResumeData(deferredForm), forTitle);
     return Object.fromEntries(TEMPLATES.map((t) => [t.id, TEMPLATE_FN[t.id]?.(data) || ""]));
-  }, [deferredForm]);
+  }, [deferredForm, forTitle]);
 
   const openEditor = useCallback((templateId: string) => {
     setSelectedTemplate(templateId);
@@ -614,6 +619,7 @@ export default function Resume() {
             </button>
           </div>
           <ResumeAtsPanel html={htmlById[selectedTemplate] || ""} onFix={() => openEditor(selectedTemplate)} onItem={goToFix} onFixAll={() => void fixAll()} aiBusy={aiBusy} />
+          <ResumeTitles titles={titles} selected={forTitle} onSelect={setForTitle} data={toResumeData(deferredForm)} />
           <ResumeTemplateCard
             selected={selectedTemplate}
             htmlById={htmlById}

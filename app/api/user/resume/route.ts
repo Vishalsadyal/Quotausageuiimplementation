@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { prisma } from "src/lib/prisma";
 import { requireAuth } from "src/lib/guards";
 import { fail, handleApiError, ok } from "src/lib/api";
+import { userRolePhrases } from "src/lib/hr-contacts";
+import { isRoleTitle } from "src/lib/resume-version";
 
 export async function GET() {
   try {
@@ -11,7 +13,7 @@ export async function GET() {
     const userId = authResult.auth.user.id;
 
     // Independent reads: run together instead of one after the other (one round trip, not two).
-    const [user, resume] = await Promise.all([
+    const [user, resume, roles] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -29,6 +31,7 @@ export async function GET() {
         where: { userId },
         select: { parsedData: true },
       }),
+      userRolePhrases(userId),
     ]);
     if (!user) return fail("User not found", 404, "USER_NOT_FOUND");
 
@@ -46,6 +49,7 @@ export async function GET() {
         resumeFileName: user.resumeFileName || "",
       },
       parsed: parsedData,
+      titles: roles.filter(isRoleTitle), // the job titles they look for: one resume version each
     });
   } catch (error) {
     return handleApiError(error, "Failed to fetch resume data");

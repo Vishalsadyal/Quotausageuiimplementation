@@ -134,3 +134,17 @@ function cpForeignSalary(question, jobLocation = "") {
   if (/₹|\b(inr|rs|rupees?|lpa|lakhs?|lacs?|ctc)\b|local currency/i.test(q) || /\bindia\b/i.test(jobLocation)) return false;
   return /united arab emirates|\buae\b|dubai|abu dhabi|saudi arabia|riyadh|qatar|doha|kuwait|\boman\b|bahrain|singapore|hong kong|malaysia|united kingdom|\buk\b|england|london|canada|toronto|australia|sydney|melbourne|new zealand|united states|\busa\b|germany|france|netherlands|ireland|spain|italy|portugal|belgium|austria|switzerland/i.test(jobLocation);
 }
+
+/**
+ * More applicants than the user wants ("Max applicants" preference)? The reason, else "".
+ * LinkedIn: "57 applicants", "Over 100 people clicked apply"; Naukri: "Applicants: 100+". No number shown = it fits.
+ */
+function cpTooManyApplicants(text, max) {
+  const limit = Number(max);
+  const t = String(text || "").replace(/,/g, "");
+  if (!(limit > 0) || /\b(first|fewer than|less than|under) \d+/i.test(t)) return "";
+  const m = t.match(/(over |more than )?(\d+)\s*(\+)?\s*(?:applicants?|people clicked apply|clicked apply)/i) || t.match(/applicants?\s*:\s*(over |more than )?(\d+)\s*(\+)?/i);
+  if (!m) return "";
+  const over = Boolean(m[1] || m[3]);
+  return Number(m[2]) + (over ? 1 : 0) > limit ? `${over ? "Over " : ""}${m[2]} applicants (your limit is ${limit})` : "";
+}

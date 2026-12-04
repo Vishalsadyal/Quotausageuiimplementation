@@ -197,6 +197,10 @@ async function waitForDetailPaneRefresh(cardMeta, previousContext = {}, timeoutM
 }
 
 function shouldSkipByDescription(description, settings) {
+  // Read with the description: both are on the open job, not on its card.
+  const crowded = Number(settings?.maxApplicants) > 0 ? cpTooManyApplicants(globalThis.CPLinkedInJob?.readDetails()?.applicants, settings.maxApplicants) : "";
+  if (crowded) return { skip: true, reasonCode: "TOO_MANY_APPLICANTS", reason: crowded };
+
   const text = normalizeLabel(description);
   if (!text) return { skip: false, reasonCode: "", reason: "" };
 

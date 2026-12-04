@@ -5,7 +5,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { getOrCreatePlanRazorpayId, getRazorpayClient } from "src/lib/billing";
 import { prisma } from "src/lib/prisma";
 import { getRazorpayKeyId } from "src/lib/payment-mode";
-import { PLAN_RAZORPAY_ENV } from "src/lib/plans";
+import { PLAN_RAZORPAY_ENV, planAmountPaise, planYearlyPaise } from "src/lib/plans";
 
 export async function POST(req: NextRequest) {
   try {
@@ -99,6 +99,7 @@ export async function POST(req: NextRequest) {
       subscriptionId: subscription.id,
       plan: body.plan,
       cycle: body.cycle,
+      amount: yearly ? planYearlyPaise(body.plan) : planAmountPaise(body.plan), // paise, for Admin > Checkouts
       keyId: await getRazorpayKeyId(),
     });
   } catch (error) {

@@ -1142,6 +1142,9 @@ function matchNaukriOption(options, answer, { allowSkip = false } = {}) {
   return null;
 }
 
+let naukriSignedOut = false; // signed out of AutoApply CV, seen on the last question
+let naukriLastQuestion = "";
+
 /** Answer bank first, then AI from the resume (background CP_AI_ANSWER, shared with LinkedIn). */
 function askNaukriAnswer(question, type, options) {
   return new Promise((resolve) => {
@@ -1150,6 +1153,7 @@ function askNaukriAnswer(question, type, options) {
       chrome.runtime.sendMessage({ type: "CP_AI_ANSWER", question, questionType: type, options, skipSaved: cpForeignSalary(question), jobContext: { source: "naukri" } }, (response) => {
         void chrome.runtime.lastError;
         clearTimeout(timer);
+        naukriSignedOut = response?.reason === "NOT_SIGNED_IN";
         resolve(response?.ok ? String(response.answer || "").trim() : "");
       });
     } catch {
@@ -1500,7 +1504,7 @@ function askNaukriInSidebar(question, suggestion) {
 
 /**
  * Answer every recruiter question: answer bank / AI first; when that doesn't fit, ask in the sidebar.
- * Returns "confirmation" | "closed" | "done" | "manual-timeout".
+ * Returns "confirmation" | "closed" | "done" | "signed-out" | "manual-timeout".
  */
 async function answerNaukriChatbot() {
   const until = Date.now() + 8 * 60000;
@@ -1527,6 +1531,8 @@ async function answerNaukriChatbot() {
     const reading = naukriRandom(NAUKRI_READ_QUESTION_MS);
     setNaukriWait("Reading the question", reading);
     const [answer] = await Promise.all([askNaukriAnswer(question.text, question.type, question.options.map((o) => o.text).filter((t) => !NAUKRI_SKIP_OPTION.test(naukriClean(t)))), naukriSleep(reading)]);
+    naukriLastQuestion = question.text;
+    if (!answer && naukriSignedOut) return "signed-out";
     const entered = answer ? await fillNaukriAnswer(question, answer) : "";
     let moved = null;
     if (entered) {
@@ -1597,6 +1603,9 @@ async function applyOnNaukriJobPage(run) {
   if (!found) return finishNaukriJob(run, job, "failed", "The job page didn't show an Apply button, even after waiting for it to load.");
   if (found.alreadyApplied) return finishNaukriJob(run, job, "skipped", "Already applied.");
   if (!found.apply && found.companySite) return finishNaukriJob(run, job, "skipped", "Applies on the company site.");
+  // "Applicants: 100+" is only on the job's own page.
+  const crowded = cpTooManyApplicants(naukriClean(document.body.innerText).match(/applicants?\s*:\s*(?:(?:less|fewer) than )?[\d,]+\s*\+?/i)?.[0], (await loadNaukriUserSettings())?.maxApplicants);
+  if (crowded) return finishNaukriJob(run, job, "skipped", `${crowded}.`);
 
   // The live Apply button, once it can really be clicked: visible, enabled, still, not covered.
   const located = await naukriLocate(() => naukriApplyControls().apply, { baseMs: 8000, maxMs: 30000 });
@@ -1670,7 +1679,8 @@ async function applyOnNaukriJobPage(run) {
     addNaukriFeed(ICONS.sparkle, "The recruiter has questions: answering from your answer bank…");
     const chat = await answerNaukriChatbot();
     if (chat === "confirmation") return; // the tick reads the confirmation page
-    if (chat === "manual-timeout") return finishNaukriJob(run, job, "failed", "A recruiter question waited 3 minutes without an answer.");
+    if (chat === "signed-out") return pauseNaukriRun("You are signed out of AutoApply CV, so recruiter questions can't be answered. Sign in at <strong>autoapplycv.in</strong>, then press <strong>Resume</strong>.");
+    if (chat === "manual-timeout") return finishNaukriJob(run, job, "failed", `A recruiter question waited 3 minutes without an answer: "${naukriLastQuestion.slice(0, 110)}"`);
     // "Thank you for your responses" is not the application yet: Naukri submits a few seconds later and
     // then opens its confirmation page. Stay on the job page until Naukri itself confirms.
     const confirmMs = naukriTimeout(45000, 150000);

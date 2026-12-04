@@ -6,7 +6,7 @@
 
 (function () {
 
-  const urlParams = new URLSearchParams(window.location.search);
+  const urlParams = new URLSearchParams(window.__cpWhatsAppQuery || window.location.search); // start.js
   const targetPhone = urlParams.get('phone') || '';
   const hasTextParam = urlParams.has('text');
 
@@ -19,6 +19,9 @@
   // Upwork job alert to the user's own number (background CP_UPWORK_WHATSAPP_ALERT): not outreach, so no
   // Hire charge, no "already messaged" check (every alert goes to the same chat) and not logged as a lead.
   const selfAlert = urlParams.get('cp_self_alert') === '1';
+
+  // Sent a moment ago without a tick (HR Contacts queue): look for the message first, send only if it isn't there.
+  const verify = urlParams.get('cp_verify') === '1';
 
   let settings = {
     autoSendWhatsApp: true,
@@ -185,6 +188,8 @@
    * (Carefully ignores encryption notices, date headers, and system messages)
    */
   function hasExistingSentMessagesInChat() {
+    if (ownMessages().length) return true;
+
     const chatContainer = document.querySelector('div[data-testid="conversation-panel-messages"]') ||
       document.querySelector('#main') ||
       document.querySelector('div[role="region"]') ||
@@ -463,6 +468,21 @@
 
         await sleep(500); // Allow chat history & send button to settle
 
+        // Older messages can show up after the message box: give them time before deciding nothing was sent.
+        if (!selfAlert) {
+          updateOverlay('🔎 <b>Checking if you already messaged them...</b>', 'Checking...', '#38bdf8');
+          for (let i = 0; i < (verify ? 30 : 8) && !hasExistingSentMessagesInChat(); i++) await sleep(500);
+        }
+        if (verify) {
+          if (lastMessageState()) {
+            const confirmed = await waitForSentTick();
+            await clearMessageDraftBox();
+            chrome.runtime.sendMessage({ type: 'WHATSAPP_MESSAGE_SENT', payload: { phone: cleanPhone || targetPhone, confirmed, autoClose: true } }).catch(() => {});
+            setTimeout(() => closeCurrentTab(), 600);
+            return;
+          }
+        }
+
         // Check if messages were already sent in this chat
         const domAlreadySent = !selfAlert && hasExistingSentMessagesInChat();
         if (domAlreadySent) {
@@ -482,43 +502,31 @@
   /**
    * Clears any leftover draft text from the message box so no draft is left behind
    */
-  function clearMessageDraftBox() {
-    try {
-      const messageInput = findMessageInputElement();
-      if (!messageInput) return;
-
-      messageInput.focus();
-
-      // Select all contents and delete via execCommand (updates Lexical / DraftJS state)
-      const sel = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(messageInput);
-      sel.removeAllRanges();
-      sel.addRange(range);
-
+  async function clearMessageDraftBox() {
+    // WhatsApp's editor (Lexical) puts back text that is deleted from the page itself: it has to be told, the way a
+    // key press tells it. It also fills in the text from the link a little late, so the box must stay empty for a second.
+    let empty = 0;
+    for (let i = 0; i < 20 && empty < 4; i++) {
+      const box = findMessageInputElement();
+      if (!box || !(box.innerText || box.textContent || '').trim()) {
+        empty += 1;
+        await sleep(250);
+        continue;
+      }
+      empty = 0;
+      box.focus();
       document.execCommand('selectAll', false, null);
-      document.execCommand('delete', false, null);
-
-      // Force empty contents
-      messageInput.innerHTML = '';
-      messageInput.textContent = '';
-
-      // Dispatch synthetic input events to clear draft internally
-      messageInput.dispatchEvent(new Event('focus', { bubbles: true }));
-      messageInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-      messageInput.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'deleteContentBackward', data: null }));
-      messageInput.dispatchEvent(new Event('change', { bubbles: true }));
-      messageInput.dispatchEvent(new Event('blur', { bubbles: true }));
-
-    } catch (e) {
-      console.warn('[WA-Helper] Error clearing draft box:', e);
+      await sleep(150); // the editor notices the selection a moment later
+      const taken = !box.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, composed: true, inputType: 'deleteContentBackward' }));
+      if (!taken) document.execCommand('delete', false, null);
+      await sleep(200);
     }
   }
 
-  function handleAlreadySentState(domDetected) {
+  async function handleAlreadySentState(domDetected) {
 
     // Cleanly clear/empty the draft textbox so no leftover draft remains in chat
-    clearMessageDraftBox();
+    await clearMessageDraftBox();
 
     chrome.runtime.sendMessage({
       type: 'DUPLICATE_WA_DETECTED',
@@ -697,6 +705,9 @@
   async function triggerSendMessage(isManual = false) {
     cancelCountdown();
 
+    // A last look: the chat's older messages may have loaded during the countdown.
+    if (!isManual && !selfAlert && hasExistingSentMessagesInChat()) return handleAlreadySentState(true);
+
     const charge = selfAlert ? { ok: true } : await chargeOutreach('whatsapp', String(cleanPhone || targetPhone || ''));
     if (!charge.ok) {
       const outOfHires = charge.reason === 'INSUFFICIENT_HIRES';
@@ -758,17 +769,24 @@
 
     await sleep(200);
 
+    // WhatsApp shows a clock until the message has left: closing the tab then can hold it back. Wait for the tick.
+    if (isDispatched) {
+      updateOverlay(`⏳ <b>Waiting for WhatsApp's tick...</b><br><span style="color:#94a3b8; font-size:12px;">Keeping this tab open until the message has really gone out.</span>`, 'Sending...', '#38bdf8');
+    }
+    const confirmed = isDispatched && (await waitForSentTick());
+
     // Notify background script to record in contactedPhones and contactedLog (not for the user's own alerts)
     if (!selfAlert) chrome.runtime.sendMessage({
       type: 'WHATSAPP_MESSAGE_SENT',
       payload: {
         phone: cleanPhone || targetPhone,
-        confirmed: isDispatched, // false: the text never left the message box
+        confirmed, // false: the text never left the message box, or no tick came
         autoClose: true
       }
     }).catch(() => {});
 
-    updateOverlay(
+    if (!confirmed) updateOverlay(`⚠️ <b>No tick from WhatsApp yet for +${cleanPhone || targetPhone}.</b> Check this chat later.`, 'Not confirmed', '#f59e0b');
+    else updateOverlay(
       `🎉 <b>Message sent successfully to +${cleanPhone || targetPhone}!</b><br>
        <span style="color:#94a3b8; font-size:12px;">Closing tab and returning to LinkedIn feed...</span>`,
       'Sent ✅',
@@ -790,6 +808,49 @@
     setTimeout(() => {
       closeCurrentTab();
     }, 600);
+  }
+
+  /** Names of the status icons in a message: data-icon, test id, label and (since Dec 2026) the svg's title, "wds-ic-read". */
+  function iconNames(el) {
+    return Array.from(el.querySelectorAll('[data-icon], [data-testid], [aria-label], svg title'))
+      .map((i) => (i.tagName.toLowerCase() === 'title' ? i.textContent.trim() : `${i.getAttribute('data-icon') || ''} ${i.getAttribute('data-testid') || ''} ${(i.getAttribute('aria-label') || '').trim()}`))
+      .join('|');
+  }
+
+  /** Our messages in the open chat, oldest first. Only they have a tick or clock next to the time ("msg-meta"). */
+  function ownMessages() {
+    const found = Array.from(document.querySelectorAll('#main [data-testid="msg-meta"]'))
+      .filter((meta) => /(^|[| ])(sent|delivered|read|pending)([| ]|$)|wds-ic-(read|sent|delivered|check|done|schedule|clock|pending)|msg-(time|d?blcheck|check)/i.test(iconNames(meta)))
+      .map((meta) => meta.closest('.message-out, [data-testid="msg-container"], [data-testid^="conv-msg-"], [role="row"]') || meta.parentElement?.parentElement || meta);
+    return found.length ? found : Array.from(document.querySelectorAll('.message-out'));
+  }
+
+  /** Our newest message bubble: "sent" (a tick), "pending" (clock), "error", "plain" (no known icon) or "" (not there yet). */
+  function lastMessageState() {
+    const letters = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const bubble = ownMessages().pop();
+    const start = letters(urlParams.get('text')).slice(0, 25);
+    if (!bubble || (start && !letters(bubble.textContent).includes(start))) return '';
+    const icons = iconNames(bubble);
+    if (/msg-time|status-time|clock|pending|ic-schedule/i.test(icons)) return 'pending';
+    if (/msg-error|status-error|alert-/i.test(icons)) return 'error';
+    if (/check|ic-(read|sent|delivered|done)|(^|[| ])(sent|delivered|read)([| ]|$)/i.test(icons)) return 'sent';
+    return 'plain';
+  }
+
+  /** True once the tick was there twice in a row. WhatsApp renames its icons: a bubble with no clock for 6 s counts too. */
+  async function waitForSentTick(maxMs = 45000) {
+    const until = Date.now() + maxMs;
+    let ticks = 0;
+    let quiet = 0;
+    while (Date.now() < until) {
+      const state = lastMessageState();
+      ticks = state === 'sent' ? ticks + 1 : 0;
+      quiet = state === 'plain' ? quiet + 1 : 0;
+      if (ticks >= 2 || quiet >= 8) return true;
+      await sleep(750);
+    }
+    return false;
   }
 
   function sleep(ms) {

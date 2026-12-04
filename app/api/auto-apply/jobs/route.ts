@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import type { JobStatus } from "@prisma/client";
 import { prisma } from "src/lib/prisma";
 import { createJobSchema } from "src/lib/schemas";
 import { fail, handleApiError, ok, parsePagination } from "src/lib/api";
@@ -93,7 +94,10 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// GET /api/auto-apply/jobs?page=1&limit=25&q=react
+// What the Applications page calls each result.
+const STATUS_FILTERS = { submitted: ["succeeded"], failed: ["failed", "dead_letter"], skipped: ["cancelled"] } satisfies Record<string, JobStatus[]>;
+
+// GET /api/auto-apply/jobs?page=1&limit=25&q=react&status=submitted|failed|skipped
 // One page of the user's jobs, newest first, plus totals per status over ALL their jobs (the Applications
 // page's counters). `q` searches every job (title, company, job id... anywhere in the job's details), not
 // just the page on screen.
@@ -118,7 +122,9 @@ export async function GET(req: Request) {
       `;
       searchIds = rows.map((r) => r.id);
     }
-    const where = { userId, ...(searchIds ? { id: { in: searchIds } } : {}) };
+    const status = new URL(req.url).searchParams.get("status") || "";
+    const statuses: JobStatus[] | null = status in STATUS_FILTERS ? STATUS_FILTERS[status as keyof typeof STATUS_FILTERS] : null;
+    const where = { userId, ...(searchIds ? { id: { in: searchIds } } : {}), ...(statuses ? { status: { in: statuses } } : {}) };
 
     const [jobs, total, byStatus] = await Promise.all([
       prisma.autoApplyJob.findMany({

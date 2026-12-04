@@ -303,7 +303,9 @@ async function finalizePortalImportSuccess(origin, body, queue, batch) {
     lastChargedJobCompany: String(lastCharged?.company || "").trim(),
   });
   setPreferredPortalOrigin(origin, { resetFailures: true });
-  await setPortalQueue(queue.slice(batch.length));
+  // Only what the server really handled: the rest stays for the next call.
+  const handled = Number(body?.data?.processed);
+  await setPortalQueue(queue.slice(handled > 0 ? Math.min(handled, batch.length) : batch.length));
   await clearPortalCooldown();
   // Hires were just charged for these applies: read the new balance (skips the 60s reuse).
   await refreshPortalQuota({ force: chargedJobs > 0 });
@@ -910,10 +912,15 @@ async function flushAnswerUploads() {
   const failed = [];
   let hadAuthError = false;
 
-  for (const item of queue) {
+  for (const [index, item] of queue.entries()) {
     const res = await saveAnswerToPortal(item);
     if (res.ok) continue;
-    if (res.authError) hadAuthError = true;
+    if (res.authError) {
+      // Signed out: keep every answer for later (not counted as a failed try) instead of asking for each one.
+      hadAuthError = true;
+      failed.push(...queue.slice(index));
+      break;
+    }
 
     const attempts = (Number(item.attempts) || 0) + 1;
     if (attempts < MAX_ANSWER_UPLOAD_ATTEMPTS) {
@@ -1440,6 +1447,7 @@ const DEFAULT_SETTINGS = {
   datePosted: "Past week",
   // Search radius in miles (5, 10, 25, 50, 100); empty keeps LinkedIn's own default (25 miles = 40 km).
   distance: "",
+  maxApplicants: 0, // skip jobs with more applicants than this; 0 = any number
   easyApplyOnly: true,
   salary: "",
   experienceLevel: [],
@@ -3997,9 +4005,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      const preferred = getPortalOrigin();
-      const candidates = preferred ? [preferred, ...(await detectPortalOriginsFromTabs()).filter((o) => o !== preferred)] : await detectPortalOriginsFromTabs();
-      const targetOrigins = candidates.length ? candidates : [settings.apiBaseUrl ? new URL(settings.apiBaseUrl).origin : "http://localhost:3000"];
+      // The site that answered last first, then every known one.
+      const targetOrigins = [...new Set([getPortalOrigin(), ...(await portalTargetOrigins(settings))].filter(Boolean))];
+      let reached = 0;
+      let signedOut = 0;
 
       for (const origin of targetOrigins) {
         try {
@@ -4021,6 +4030,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               jobContext: message.jobContext && typeof message.jobContext === "object" ? message.jobContext : {}
             })
           });
+          reached += 1;
+          if (res.status === 401) signedOut += 1;
           const body = await res.json().catch(() => null);
           if (res.ok && body?.success && body?.data?.answer) {
             sendResponse({
@@ -4031,12 +4042,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             });
             return;
           }
+          // Signed in there, but it has no answer: another site would say the same.
+          if (res.status !== 401 && res.status !== 404 && !(res.status >= 500 && /localhost|127\.0\.0\.1/.test(origin))) break;
         } catch {
           // try next origin
         }
       }
 
-      // If backend call fails, fallback to intelligent heuristic answer
+      // Signed out everywhere: the run pauses instead of failing every question (3 minutes each).
+      if (reached > 0 && signedOut === reached) {
+        sendResponse({ ok: false, reason: "NOT_SIGNED_IN", error: "You are signed out of AutoApply CV. Sign in at autoapplycv.in, then press Resume." });
+        return;
+      }
       sendResponse({ ok: false, error: "AI answer request failed" });
       return;
     }
@@ -4482,6 +4499,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const result = await handleDispatchEmail(message.payload, sender);
       sendResponse(result);
+      return;
+    }
+
+    if (message.type === "EMAIL_SEND_CLICKED") {
+      await hrqRun(async () => {
+        const q = await hrqGet();
+        if (!sender?.tab?.id || q?.current?.tabId !== sender.tab.id) return;
+        q.current.clicked = true;
+        await hrqSave(q);
+      });
+      sendResponse({ success: true });
       return;
     }
 
@@ -5203,15 +5231,17 @@ chrome.runtime.onInstalled.addListener(() => void injectDashboardBridgeIntoOpenT
 
 // ── HR Contacts: message many recruiters in one click ───────────────────────────────────────────
 // The dashboard's HR Contacts page hands over a list; one WhatsApp Web / Gmail tab is opened per contact, with a
-// random 30-90 s gap. Everything is kept in storage and driven by an alarm, because Chrome unloads this script
+// random gap of a few seconds. Everything is kept in storage and driven by an alarm, because Chrome unloads this script
 // between messages. Each item carries the contact's delivery id, which is sent back once the message went out,
 // so the contact is marked "Sent" and skipped next time.
-// Item status: waiting | sending | sent | already | invalid | limit | unsure
-//   unsure = the send was started but not confirmed. Never retried by itself (the recruiter may have got it).
+// No daily limit (the owner's choice): the page shows advice about WhatsApp bans and how many went out today.
+// Item status: waiting | sending | sent | already | invalid | unsure
+//   unsure = the send was started but not confirmed. A WhatsApp one goes to the end of the list once more: its chat is
+//   opened again and only gets the message if it isn't there (item.checked, cp_verify in content_whatsapp.js).
 const HRQ_KEY = "cpHrQueue";
 const HRQ_ALARM = "cpHrQueue";
-const HRQ_DAILY = { phone: 20, email: 30 }; // all sends today count, the ones from LinkedIn posts too
-const HRQ_TIMEOUT_MS = { phone: 150000, email: 60000 };
+const HRQ_GAP_MS = { phone: [8000, 20000], email: [5000, 12000] }; // random, so it doesn't look automatic
+const HRQ_TIMEOUT_MS = { phone: 200000, email: 90000 };
 const HRQ_ORIGIN_RE = /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|([a-z0-9-]+\.)*autoapplycv\.in|autoapplycv\.vercel\.app)$/i;
 
 // One change at a time: results, tab closes, alarms and buttons can arrive together.
@@ -5225,7 +5255,12 @@ async function hrqGet() {
   return (await chrome.storage.local.get(HRQ_KEY))[HRQ_KEY] || null;
 }
 const hrqSave = (q) => chrome.storage.local.set({ [HRQ_KEY]: q });
-const hrqWake = (at) => chrome.alarms.create(HRQ_ALARM, { when: Math.max(Date.now() + 1000, at) });
+function hrqWake(at) {
+  const ms = Math.max(1000, at - Date.now());
+  // Chrome runs alarms after 30 s at the earliest: a short wait uses a timer, the alarm is the safety net.
+  if (ms < 25000) setTimeout(() => void hrqRun(hrqTick), ms);
+  chrome.alarms.create(HRQ_ALARM, { when: Date.now() + ms });
+}
 const hrqCurrentItem = (q) => q?.current && q.items.find((i) => i.id === q.current.id);
 const hrqCloseTab = (tabId, ms) => setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), ms);
 
@@ -5234,14 +5269,12 @@ async function hrqOwnsTab(tabId) {
   return Boolean(tabId) && (await hrqGet())?.current?.tabId === tabId;
 }
 
-async function hrqLeftToday() {
+/** Messages sent today, the ones from LinkedIn posts too. */
+async function hrqSentToday() {
   const { contactedLog = [], contactedEmailLog = [] } = await chrome.storage.local.get(["contactedLog", "contactedEmailLog"]);
   const today = new Date().toDateString();
   const sent = (log) => log.filter((e) => e?.sentAt && new Date(e.sentAt).toDateString() === today).length;
-  return {
-    phone: Math.max(0, HRQ_DAILY.phone - sent(contactedLog)),
-    email: Math.max(0, HRQ_DAILY.email - sent(contactedEmailLog))
-  };
+  return { phone: sent(contactedLog), email: sent(contactedEmailLog) };
 }
 
 /** Same history the LinkedIn outreach uses, so neither of them messages a recruiter the other one did. */
@@ -5294,8 +5327,14 @@ async function hrqFinish(q, status) {
   const tabId = q.current?.tabId;
   if (!item) return;
   item.status = status;
+  if (status === "unsure" && item.kind === "phone" && !item.checked) {
+    item.checked = true;
+    item.status = "waiting";
+    q.items = [...q.items.filter((i) => i !== item), item];
+  }
   q.current = null;
-  q.nextAt = Date.now() + (status === "sent" || status === "unsure" ? 30000 + Math.floor(Math.random() * 60000) : 3000);
+  const [min, max] = status === "sent" || status === "unsure" ? HRQ_GAP_MS[item.kind] : [1500, 3000];
+  q.nextAt = Date.now() + min + Math.floor(Math.random() * (max - min));
   await hrqSave(q);
   if (status === "sent" || status === "already") await hrqRemember(item, status === "sent");
   if (tabId) hrqCloseTab(tabId, item.kind === "email" ? 3000 : 1000);
@@ -5363,13 +5402,11 @@ async function hrqTick() {
   const { contactedPhones = [], contactedEmails = [], invalidPhones = [] } = await chrome.storage.local.get(["contactedPhones", "contactedEmails", "invalidPhones"]);
   const done = new Set([...contactedPhones.map(digitsOf), ...contactedEmails.map((e) => String(e).toLowerCase().trim())]);
   const invalid = new Set(invalidPhones.map(digitsOf));
-  const left = await hrqLeftToday();
   let next = null;
   for (const item of q.items) {
     if (item.status !== "waiting") continue;
     if (done.has(item.value)) item.status = "already";
     else if (invalid.has(item.value)) item.status = "invalid";
-    else if (left[item.kind] <= 0) item.status = "limit";
     else {
       next = item;
       break;
@@ -5391,7 +5428,7 @@ async function hrqTick() {
 
   const url =
     next.kind === "phone"
-      ? `https://web.whatsapp.com/send?phone=${next.value}&text=${encodeURIComponent(next.text)}&app_absent=0&cp_auto_send=1&cp_auto_close=1`
+      ? `https://web.whatsapp.com/send?phone=${next.value}&text=${encodeURIComponent(next.text)}&app_absent=0&cp_auto_send=1&cp_auto_close=1${next.checked ? "&cp_verify=1" : ""}`
       : `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(next.value)}&su=${encodeURIComponent(next.subject)}&body=${encodeURIComponent(next.text)}`;
   // Active: WhatsApp Web only takes text in the focused tab. The tab the user was on comes back afterwards.
   const [before] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
@@ -5426,12 +5463,13 @@ async function hrqAction(message, sender) {
     if (!HRQ_ORIGIN_RE.test(origin)) return "Start this from your dashboard.";
     const seen = new Set();
     const items = (Array.isArray(message.items) ? message.items : [])
-      .slice(0, 100)
+      .slice(0, 500)
       .map(hrqItem)
       .filter((i) => i && !seen.has(i.value) && seen.add(i.value));
     if (!items.length) return "No contacts to message.";
     // Unconfirmed messages stay listed until the user says whether they went out.
     const userId = String(message.userId || "").slice(0, 60);
+    for (const item of items) if (item.kind === "phone" && q?.items.some((i) => i.value === item.value && (i.status === "unsure" || i.checked))) item.checked = true;
     const unsure = q && q.userId === userId ? q.items.filter((i) => i.status === "unsure" && !seen.has(i.value)) : [];
     q = { userId, origin, status: "running", reason: "", current: null, nextAt: 0, items: [...items, ...unsure] };
     await hrqSave(q);
@@ -5476,7 +5514,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     const q = await hrqGet();
     const queue = q && { userId: q.userId, status: q.status, reason: q.reason, nextAt: q.nextAt, items: q.items.map(({ text, subject, ...rest }) => rest) };
-    sendResponse({ ok: !error, error, queue, left: await hrqLeftToday(), limits: HRQ_DAILY });
+    sendResponse({ ok: !error, error, queue, sentToday: await hrqSentToday() });
   })();
   return true;
 });
@@ -5490,7 +5528,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void hrqRun(async () => {
     const q = await hrqGet();
     if (q?.current?.tabId !== tabId) return;
-    if (q.current.started) await hrqFinish(q, "unsure");
+    // Gmail closes its own tab once it has accepted the email.
+    if (q.current.started) await hrqFinish(q, q.current.clicked ? "sent" : "unsure");
     else await hrqPause(q, "The tab was closed before the message was sent. Press Resume to continue.");
   });
 });
