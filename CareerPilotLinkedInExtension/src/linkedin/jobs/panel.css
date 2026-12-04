@@ -1123,6 +1123,15 @@ body.cp-has-docked-sidebar header.global-nav {
   background: #10b981 !important;
 }
 
+.cp-card-outcome-tag.cp-tag-queue {
+  border-color: #c7d2fe !important;
+  background: #eef2ff !important;
+}
+
+.cp-card-outcome-tag.cp-tag-queue .cp-tag-dot {
+  background: #6366f1 !important;
+}
+
 .cp-card-outcome-tag.cp-tag-warn {
   background: #fffbeb !important;
   border-color: #fde68a !important;

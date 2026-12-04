@@ -1,0 +1,279 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Send, X } from "lucide-react";
+import { toast } from "sonner";
+import { CHROME_STORE_URL } from "src/lib/extension-store";
+
+// HR Contacts "Message all": one click sends a WhatsApp or an email to every contact in view. The extension does
+// the sending from the user's own WhatsApp Web and Gmail (background.js, "HR Contacts: message many recruiters"),
+// one at a time; this component starts it and shows its progress.
+
+export type BulkContact = {
+  id: string; // delivery id: the extension sends it back once the message went out
+  kind: "phone" | "email";
+  value: string;
+  name: string;
+  company: string;
+  jobTitle: string;
+};
+
+type ItemStatus = "waiting" | "sending" | "sent" | "already" | "invalid" | "limit" | "unsure";
+type Queue = {
+  userId: string;
+  status: "running" | "paused" | "stopped" | "done";
+  reason: string;
+  items: Array<BulkContact & { status: ItemStatus }>;
+};
+type Counts = { phone: number; email: number };
+type Reply = { ok: boolean; error?: string; queue?: Queue | null; left?: Counts; limits?: Counts };
+type Templates = { wa: string; subject: string; email: string };
+
+const STATUS: Record<ItemStatus, { label: string; tone: string }> = {
+  waiting: { label: "Waiting", tone: "text-gray-500" },
+  sending: { label: "Sending…", tone: "text-sky-700" },
+  sent: { label: "Sent", tone: "text-emerald-700" },
+  already: { label: "Skipped: already messaged", tone: "text-gray-500" },
+  invalid: { label: "Not sent: not on WhatsApp", tone: "text-red-600" },
+  limit: { label: "Not sent: daily limit reached", tone: "text-amber-700" },
+  unsure: { label: "Not confirmed: did it go out?", tone: "text-amber-700" },
+};
+
+const INTRO =
+  "Hi {name},\n\nI saw your post about the {job_title} role at {company} and I'd love to be considered. I think my experience is a strong fit, and I can share my resume right away.\n\nThanks,\n";
+const SAVED_KEY = "cp:hrBulkMessage";
+
+function ask(type: string, payload: Record<string, unknown> = {}, timeoutMs = 3000) {
+  return new Promise<Record<string, unknown> | null>((resolve) => {
+    const requestId = `hrq_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const finish = (reply: Record<string, unknown> | null) => {
+      window.clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      resolve(reply);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.source === window && event.data?.type === `${type}_ACK` && event.data.requestId === requestId) finish(event.data);
+    };
+    const timer = window.setTimeout(() => finish(null), timeoutMs);
+    window.addEventListener("message", onMessage);
+    window.postMessage({ type, requestId, ...payload }, window.location.origin);
+  });
+}
+
+/** Fills {name}, {job_title}, {company} (the same words the Messages page uses). */
+export function fillTemplate(template: string, c: BulkContact) {
+  const generic = !c.name || /^(recruiter|hiring manager)$/i.test(c.name);
+  const name = generic ? (/dear \{name\}/i.test(template) ? "Hiring Manager" : "there") : c.name.split(" ")[0];
+  return template
+    .replace(/ at \{company\}/g, () => (c.company ? ` at ${c.company}` : ""))
+    .replace(/\{company\}/g, () => c.company || "your company")
+    .replace(/\{job_title\} (role|position|opening|job)/g, (_, word: string) => `${c.jobTitle || "open"} ${word}`)
+    .replace(/\{job_title\}/g, () => c.jobTitle || "your opening")
+    .replace(/\{name\}/g, () => name)
+    .replace(/\{(phone|email)\}/g, () => c.value);
+}
+
+export function HrBulkSend({
+  contacts,
+  userId,
+  myName,
+  onSent,
+}: {
+  contacts: BulkContact[]; // in view and not messaged yet
+  userId: string;
+  myName: string;
+  onSent: (ids: string[]) => void;
+}) {
+  const [state, setState] = useState<Reply | null>(null); // null: the extension has not answered
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [startedHere, setStartedHere] = useState(false);
+  const [text, setText] = useState<Templates | null>(null);
+  const [use, setUse] = useState({ phone: true, email: true });
+  const onSentRef = useRef(onSent);
+  onSentRef.current = onSent;
+
+  const queue = state?.queue?.userId === userId ? state.queue : null;
+  const sending = Boolean(queue?.items.some((i) => i.status === "sending"));
+  const running = queue?.status === "running" || sending;
+
+  const act = useCallback(
+    async (action: string, payload: Record<string, unknown> = {}) => {
+      // Starting can wait for a charge or a tab that is opening.
+      const reply = (await ask("CP_WEB_HR_QUEUE", { action, userId, ...payload }, action === "status" ? 3000 : 20000)) as Reply | null;
+      if (reply?.left) {
+        setState(reply);
+        const mine = reply.queue?.userId === userId ? reply.queue.items : [];
+        onSentRef.current(mine.filter((i) => i.status === "sent" || i.status === "already").map((i) => i.id));
+      }
+      return reply;
+    },
+    [userId]
+  );
+
+  useEffect(() => {
+    void act("status");
+  }, [act]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => void act("status"), 3000);
+    return () => window.clearInterval(timer);
+  }, [running, act]);
+
+  const plan = useMemo(() => {
+    const listed = new Set(queue?.items.filter((i) => i.status === "unsure" || i.status === "invalid").map((i) => i.id));
+    const free = contacts.filter((c) => !listed.has(c.id));
+    const left = state?.left || { phone: 20, email: 30 };
+    return { phone: free.filter((c) => c.kind === "phone").slice(0, left.phone), email: free.filter((c) => c.kind === "email").slice(0, left.email) };
+  }, [contacts, queue, state?.left]);
+  const chosen = [...(use.phone ? plan.phone : []), ...(use.email ? plan.email : [])];
+
+  const openDialog = async () => {
+    setBusy(true);
+    const reply = await act("status");
+    if (!reply?.left) {
+      setBusy(false);
+      toast.error("One-click sending needs the AutoApply CV extension, version 3.15 or newer.", {
+        action: { label: "Get it", onClick: () => window.open(CHROME_STORE_URL, "_blank", "noopener") },
+      });
+      return;
+    }
+    if (!text) {
+      // Last message used here, else the ones from Auto Apply > Messages, else a short intro.
+      let saved: Partial<Templates> = {};
+      try {
+        saved = JSON.parse(window.localStorage.getItem(`${SAVED_KEY}:${userId}`) || "{}") || {};
+      } catch {
+        // storage blocked or broken: use the defaults
+      }
+      const own = ((await ask("CP_WEB_GET_OUTREACH"))?.settings || {}) as { wa?: { messageTemplate?: string }; email?: { subjectTemplate?: string; messageTemplate?: string } };
+      setText({
+        wa: saved.wa || own.wa?.messageTemplate || INTRO + myName,
+        subject: saved.subject || own.email?.subjectTemplate || "Application for the {job_title} role",
+        email: saved.email || own.email?.messageTemplate || INTRO + myName,
+      });
+    }
+    setBusy(false);
+    setOpen(true);
+  };
+
+  const start = async () => {
+    if (!text) return;
+    setBusy(true);
+    try {
+      window.localStorage.setItem(`${SAVED_KEY}:${userId}`, JSON.stringify(text));
+    } catch {
+      // only a convenience
+    }
+    const items = chosen.map((c) => ({ ...c, text: fillTemplate(c.kind === "phone" ? text.wa : text.email, c), subject: fillTemplate(text.subject, c) }));
+    const reply = await act("start", { items });
+    setBusy(false);
+    if (!reply?.ok) {
+      toast.error(reply?.error || "The extension did not answer. Refresh this page and try again.");
+      return;
+    }
+    setStartedHere(true);
+    setOpen(false);
+  };
+
+  const showProgress = queue && (running || queue.status === "paused" || startedHere || queue.items.some((i) => i.status === "unsure"));
+  const count = (...s: ItemStatus[]) => queue?.items.filter((i) => s.includes(i.status)).length || 0;
+  const canSend = plan.phone.length + plan.email.length > 0;
+  const field = "w-full rounded-xl border border-gray-200 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400";
+  const small = "rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50";
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button
+          type="button"
+          onClick={() => void openDialog()}
+          disabled={busy || running || !canSend}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+        >
+          {busy && !open ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+          Message all ({plan.phone.length} WhatsApp · {plan.email.length} email)
+        </button>
+        <span className="text-[11px] text-amber-700">⚠ Only 20 WhatsApp messages a day{state?.left ? ` (${state.left.phone} left today)` : ""}, to protect your number.</span>
+      </div>
+
+      {showProgress && (
+        <div className="w-full rounded-2xl border border-gray-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-bold text-gray-900">
+              {running ? "Sending messages" : queue.status === "paused" ? "Paused" : queue.status === "stopped" ? "Stopped" : "Finished"}
+              <span className="ml-2 text-xs font-medium text-gray-500">
+                {count("sent")} sent · {count("already")} skipped · {count("invalid", "limit", "unsure")} not sent · {count("waiting", "sending")} waiting
+              </span>
+            </div>
+            <div className="flex gap-2">
+              {queue.status === "running" && <button type="button" className={small} onClick={() => void act("pause")}>Pause</button>}
+              {(queue.status === "paused" || queue.status === "stopped") && count("waiting") > 0 && <button type="button" className={small} onClick={() => void act("resume")}>Resume</button>}
+              {(queue.status === "running" || queue.status === "paused") && <button type="button" className={small} onClick={() => void act("stop")}>Stop</button>}
+            </div>
+          </div>
+          {queue.reason && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{queue.reason}</p>}
+          <ul className="mt-2 max-h-56 divide-y divide-gray-100 overflow-y-auto text-xs">
+            {queue.items.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <span className="min-w-0 truncate text-gray-800">
+                  {i.kind === "phone" ? `+${i.value}` : i.value}
+                  {i.company || i.name ? <span className="text-gray-500"> · {i.company || i.name}</span> : null}
+                </span>
+                <span className={`inline-flex items-center gap-2 font-semibold ${STATUS[i.status].tone}`}>
+                  {STATUS[i.status].label}
+                  {i.status === "unsure" && (
+                    <>
+                      <button type="button" className={small} onClick={() => void act("resolve", { id: i.id, sent: true })}>Yes, sent</button>
+                      <button type="button" className={small} onClick={() => void act("resolve", { id: i.id, sent: false })}>No, send again</button>
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {open && text && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Message all contacts">
+          <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+              <div className="text-sm font-bold text-gray-900">Message {chosen.length} recruiters</div>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-1 text-gray-400 hover:bg-gray-100">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 overflow-y-auto p-4">
+              <label className="flex items-center gap-2 text-xs font-bold text-gray-800">
+                <input type="checkbox" checked={use.phone} onChange={(e) => setUse({ ...use, phone: e.target.checked })} /> WhatsApp ({plan.phone.length})
+              </label>
+              <textarea rows={5} className={field} aria-label="WhatsApp message" disabled={!use.phone} value={text.wa} onChange={(e) => setText({ ...text, wa: e.target.value })} />
+              <label className="flex items-center gap-2 text-xs font-bold text-gray-800">
+                <input type="checkbox" checked={use.email} onChange={(e) => setUse({ ...use, email: e.target.checked })} /> Email ({plan.email.length})
+              </label>
+              <input className={field} aria-label="Email subject" disabled={!use.email} value={text.subject} onChange={(e) => setText({ ...text, subject: e.target.value })} />
+              <textarea rows={5} className={field} aria-label="Email message" disabled={!use.email} value={text.email} onChange={(e) => setText({ ...text, email: e.target.value })} />
+              <p className="text-[11px] text-gray-500">
+                {"{name}, {job_title} and {company}"} are filled in for each recruiter. Sent from your own WhatsApp Web and Gmail, so sign in to both and keep Chrome open: a tab opens for each
+                message, about one a minute.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-100 px-4 py-3">
+              <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void start()}
+                disabled={busy || !chosen.length || (use.phone && !text.wa.trim()) || (use.email && (!text.subject.trim() || !text.email.trim()))}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                Start sending
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

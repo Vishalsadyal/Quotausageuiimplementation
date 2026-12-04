@@ -50,6 +50,8 @@ async function processEasyApplyModal(settings) {
       await pauseRunForDailyEasyApplyLimit(settings);
       return { submitted: false, skipped: true, reachedSubmit: false, reason: "LinkedIn daily Easy Apply limit reached" };
     }
+    // The user is choosing something in the form right now: wait, don't count it as a failed try.
+    if (typeof cpWaitForUserIn === "function") await cpWaitForUserIn(() => getActiveModal());
     safety += 1;
     const freshModal = getActiveModal();
     if (freshModal && freshModal !== modal) {
@@ -79,6 +81,7 @@ async function processEasyApplyModal(settings) {
         }
       }
     }
+    if (await fillDateDropdowns(modal, activeSettings)) changedAny = true;
     const todaySelected = await selectTodayDateIfPresent(modal);
     if (todaySelected) {
       changedAny = true;

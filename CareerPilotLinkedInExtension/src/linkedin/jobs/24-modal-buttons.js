@@ -98,7 +98,9 @@ function findModalButtonByIncludes(modalOrRoot, includesList) {
 }
 
 function findSaveApplicationPromptModal() {
-  const dialogs = Array.from(document.querySelectorAll("[role='alertdialog'], .artdeco-modal, div[data-test-modal], div[role='dialog']"));
+  // dialog[open]: the late-2026 layout uses plain <dialog> boxes with no role. Without it the prompt was never
+  // seen, stayed on top of the form, and the run moved on to the next job behind it.
+  const dialogs = Array.from(document.querySelectorAll("[role='alertdialog'], .artdeco-modal, div[data-test-modal], div[role='dialog'], dialog[open]"));
   for (const d of dialogs.reverse()) {
     if (isSaveApplicationPrompt(d) && isVisibleElement(d)) {
       return d;
@@ -151,6 +153,46 @@ async function dismissSaveApplicationPrompt(modal) {
 // Close whatever is left of an application, the way a person would, in one pass:
 // "Application sent" -> Done; open form -> its X; "Save this application?" -> Discard.
 async function closePostSubmitUi(settings, options = {}) {
+  closingFormOnPurpose = true;
+  try {
+    await closePostSubmitUiNow(settings, options);
+  } finally {
+    closingFormOnPurpose = false;
+  }
+}
+
+let closingFormOnPurpose = false;
+
+/**
+ * While a form is being filled (or the user is answering in it), "Save this application?" means LinkedIn thought
+ * something outside the form was clicked. Close that question with its X, so the form stays open. Not when the
+ * extension is closing the form itself, or the user pressed the form's own X / Escape. Returns a stop function.
+ */
+function keepFormOpenWhileFilling() {
+  let userClosing = 0;
+  const onUser = (event) => {
+    if (!event.isTrusted) return;
+    const button = event.target?.closest?.("button");
+    if (event.key === "Escape" || (button && /dismiss|close/i.test(button.getAttribute("aria-label") || ""))) userClosing = Date.now();
+  };
+  document.addEventListener("mousedown", onUser, true);
+  document.addEventListener("keydown", onUser, true);
+  const timer = setInterval(() => {
+    if (closingFormOnPurpose || Date.now() - userClosing < 60000) return;
+    const prompt = findSaveApplicationPromptModal();
+    const x = prompt?.querySelector("button[aria-label*='Dismiss' i], button[aria-label*='Close' i], button.artdeco-modal__dismiss");
+    if (!x) return;
+    captureDebugEvent("modal", "KEPT_FORM_OPEN", {});
+    x.click();
+  }, 500);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("mousedown", onUser, true);
+    document.removeEventListener("keydown", onUser, true);
+  };
+}
+
+async function closePostSubmitUiNow(settings, options = {}) {
   const preferDiscardDraft = Boolean(options.discardDraft);
   try {
     await finishPostApplyDialog(settings, 0);

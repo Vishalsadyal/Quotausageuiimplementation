@@ -763,6 +763,7 @@
       type: 'WHATSAPP_MESSAGE_SENT',
       payload: {
         phone: cleanPhone || targetPhone,
+        confirmed: isDispatched, // false: the text never left the message box
         autoClose: true
       }
     }).catch(() => {});

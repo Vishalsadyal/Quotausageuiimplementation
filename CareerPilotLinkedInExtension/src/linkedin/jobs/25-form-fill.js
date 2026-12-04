@@ -142,7 +142,7 @@ function getStructuredTextFallback(label, settings) {
   }
 
   if (l.includes("desired compensation") || l.includes("desired salary") || l.includes("desired pay")) {
-    return getSalaryAnswer(l, settings) || "Negotiable";
+    return getSalaryAnswer(l, settings) || (cpForeignSalary(l, currentJobContext?.workLocation) ? "" : "Negotiable");
   }
 
   if (
@@ -807,4 +807,94 @@ async function forceAnswerModalQuestions(modal, settings) {
   const selectedToday = await selectTodayDateIfPresent(modal);
   if (selectedToday) changed = true;
   return changed;
+}
+
+// ---------------------------------------------------------------- month / year lists (work experience, education)
+const DATE_MONTH_RE = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$/i;
+
+/** Are these options a list of months, or a list of years? ("Month" / "Year" as the first option is fine.) */
+function isDateOptionList(texts) {
+  const list = texts.map((t) => String(t || "").trim()).filter((t) => t && !/^(select )?(a )?(month|year)$/i.test(t) && !isPlaceholderOptionText(t));
+  return list.length >= 5 && (list.every((t) => DATE_MONTH_RE.test(t)) || list.every((t) => /^(19|20)\d\d$/.test(t)));
+}
+
+function dateDropdownOptions(control) {
+  if (control?.tagName !== "SELECT") return [];
+  const options = Array.from(control.options).filter((o) => DATE_MONTH_RE.test(o.textContent.trim()) || /^(19|20)\d\d$/.test(o.textContent.trim()));
+  return isDateOptionList(Array.from(control.options).map((o) => o.textContent)) ? options : [];
+}
+
+/** The job / school entry a date list belongs to: the closest ancestor that also holds its company or school box. */
+function dateDropdownEntry(select) {
+  for (let el = select.parentElement; el && el !== document.body; el = el.parentElement) {
+    for (const input of el.querySelectorAll("input:not([type='hidden']):not([type='checkbox']):not([type='radio'])")) {
+      const own = `${input.getAttribute("aria-label") || ""} ${(input.id && el.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent) || input.closest("label")?.textContent || ""}`;
+      if (/company|employer|school|university|college/i.test(own)) return { el, name: String(input.value || "").trim() };
+    }
+  }
+  return null;
+}
+
+/** "End month at Acme" for a month / year list, "" for any other control. Per company, so answers never mix. */
+function dateDropdownLabel(control) {
+  const options = dateDropdownOptions(control);
+  if (!options.length) return "";
+  const entry = dateDropdownEntry(control);
+  const root = entry?.el || control.closest("dialog, [role='dialog']") || document.body;
+  let side = "";
+  // The last "From" / "To" written before the list.
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(control.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING)) break;
+    const text = node.textContent.replace(/\*/g, "").trim();
+    if (/^(from|start date)$/i.test(text)) side = "Start";
+    else if (/^(to|end date)$/i.test(text)) side = "End";
+  }
+  if (!side) return "";
+  return `${side} ${DATE_MONTH_RE.test(options[0].textContent.trim()) ? "month" : "year"}${entry?.name ? ` at ${entry.name}` : ""}`;
+}
+
+/**
+ * Fills empty month / year lists from the saved answers or the resume. LinkedIn's lists start on "Month" / "Year",
+ * which looked like an answer, so they stayed empty and the form could not continue. A job the resume shows as
+ * current gets its "I currently work here" box ticked. Unknown dates are left for the user.
+ */
+async function fillDateDropdowns(modal, settings) {
+  let changed = false;
+  for (const select of modal.querySelectorAll("select")) {
+    const options = dateDropdownOptions(select);
+    if (!options.length || !isVisibleElement(select) || select.disabled || options.includes(select.options[select.selectedIndex])) continue;
+    const label = dateDropdownLabel(select);
+    if (!label) continue;
+    const short = (text) => normalizeLabel(text).slice(0, /^\d/.test(String(text).trim()) ? 4 : 3); // "June" = "Jun", years in full
+    const pick = (answer) => options.find((o) => short(o.textContent) === short(answer));
+    const saved = settings?.screeningAnswers?.[questionKeyFromLabel(label)] || settings?.screeningAnswers?.[normalizeLabel(label)];
+    const currentBox = label.startsWith("End") ? findCurrentJobCheckbox(dateDropdownEntry(select)?.el) : null;
+    const current = "Present (still there)";
+    const named = / at /.test(label); // the resume can only be searched for a named company
+    const answer = String(saved || (named ? await requestAiAnswer(label, "select", [...(currentBox ? [current] : []), ...options.map((o) => o.textContent.trim())]) : "") || "").trim();
+    if (!answer) continue;
+    if (/present|current|still there/i.test(answer)) {
+      if (currentBox && !currentBox.checked) {
+        currentBox.click();
+        await logLine(`Ticked "I currently work here" for: ${label.slice(0, 60)}`);
+        return true; // LinkedIn redraws the dates
+      }
+      continue;
+    }
+    const target = pick(answer);
+    if (!target) continue;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, target.value);
+    select.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await logLine(`Answered: ${label.slice(0, 60)} -> ${target.textContent.trim()}`);
+    changed = true;
+  }
+  return changed;
+}
+
+function findCurrentJobCheckbox(entry) {
+  return Array.from(entry?.querySelectorAll("input[type='checkbox']") || []).find((box) =>
+    /current/i.test(`${box.getAttribute("aria-label") || ""} ${(box.id && entry.querySelector(`label[for="${CSS.escape(box.id)}"]`)?.textContent) || box.closest("label")?.textContent || ""}`)
+  );
 }

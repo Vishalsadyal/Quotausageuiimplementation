@@ -301,7 +301,10 @@
     // Await confirmation
     await new Promise(r => setTimeout(r, 1200));
 
-    onEmailSentSuccess();
+    // Gmail closes the compose form once it accepts the email. Still open after a few more seconds = not confirmed.
+    for (let i = 0; i < 10 && findGmailComposeBody(); i++) await new Promise(r => setTimeout(r, 400));
+
+    onEmailSentSuccess(sendSuccess && !findGmailComposeBody());
   }
 
   // Asks the background to charge 1 Hire. Resolves { ok } or { ok:false, reason, error, topUpUrl };
@@ -319,7 +322,7 @@
     });
   }
 
-  function onEmailSentSuccess() {
+  function onEmailSentSuccess(confirmed) {
     updateOverlay(`🎉 <b>Email sent successfully!</b> Closing tab and returning to LinkedIn queue...`, 'Sent!', '#22c55e');
 
     const manualBtn = document.getElementById('li-gmail-manual-send');
@@ -334,6 +337,7 @@
       type: 'EMAIL_MESSAGE_SENT',
       payload: {
         email: targetEmail,
+        confirmed,
         autoClose: settings.autoCloseTab !== false
       }
     }).catch(() => {});

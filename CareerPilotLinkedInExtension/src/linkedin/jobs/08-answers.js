@@ -148,6 +148,9 @@ async function loadOwnLinkedInProfileUrl() {
 
 function getQuestionLabel(block) {
   if (!block) return "";
+  // Month / year lists of a job or school have no label of their own ("End month at Acme").
+  const dateLabel = dateDropdownLabel(block.querySelector(QUESTION_CONTROL_SELECTOR));
+  if (dateLabel) return dateLabel;
   // A block shared by several questions (class-free layouts): return the label of the FIRST control,
   // which is the one fillQuestionBlock fills; the longest-label rule below could pick another
   // question's label and put its answer into the wrong field.
@@ -235,6 +238,7 @@ function formatNumericAnswer(value, maxFractionDigits = 2) {
 
 function getSalaryAnswer(label, settings) {
   const l = normalizeLabel(label);
+  if (cpForeignSalary(label, currentJobContext?.workLocation)) return ""; // converted by the dashboard
   const useCurrent = l.includes("current") || l.includes("present");
   const amount = normalizeAmount(useCurrent ? settings.currentCtc : settings.desiredSalary);
   if (amount === null) return "";
@@ -280,6 +284,7 @@ function isMarketingConsentQuestion(label) {
 
 function answerCommonQuestion(label, settings) {
   const l = normalizeLabel(expandQuestionAbbreviations(label));
+  if (cpForeignSalary(label, currentJobContext?.workLocation)) return ""; // converted by the dashboard
   const key = questionKeyFromLabel(l);
 
   const fullName = buildFullName(settings);

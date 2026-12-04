@@ -29,6 +29,7 @@ function highlightActiveJobCard(card, badgeText = "AI Evaluating...") {
 
     clearActiveJobCardHighlights();
     container.classList.add("cp-active-eval-card");
+    container.querySelector(".cp-tag-queue")?.remove(); // its turn now
 
     try {
       container.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
@@ -131,6 +132,7 @@ function describeCardOutcome(status, label = "", options = {}) {
       detail: reason ? `${reason.replace(/, so skipping this job$/, "")}. Add the answer under Screening answers on the dashboard.` : "LinkedIn refused every answer to one question.",
     },
     VIEW_MODAL_SKIPPED: { tone: "warn", title: "Did not reach Submit", detail: reason || "The form stopped before the Submit step." },
+    UNKNOWN: { tone: "warn", title: "Unknown", detail: reason || "No result was recorded for this job." },
     MODAL_FLOW_ERROR: { tone: "fail", title: "Failed", detail: reason || "Something went wrong while filling the form." },
   };
   if (known[code]) return known[code];
@@ -170,6 +172,77 @@ function placeCardTag(container, targetArea, tag) {
   if (isSideBySideLayout(host.parentElement)) host.parentElement.classList.add("cp-card-tag-wrap");
 }
 
+function insertCardTag(container, outcome) {
+  const tag = document.createElement("div");
+  tag.className = `cp-card-outcome-tag cp-tag-${outcome.tone}`;
+  tag.title = outcome.detail;
+  tag.innerHTML = `<span class="cp-tag-head"><span class="cp-tag-dot"></span><span class="cp-tag-brand">AutoApply</span><span class="cp-tag-title">${escapeHtml(outcome.title)}</span></span><span class="cp-tag-detail">${escapeHtml(outcome.detail)}</span>`;
+  // Inject into the title/entity area of the card
+  const targetArea =
+    container.querySelector(".artdeco-entity-lockup__content") ||
+    container.querySelector(".job-card-list__entity-lockup") ||
+    container.querySelector(".job-card-container__primary-description")?.parentElement ||
+    getCardAnchor(container)?.parentElement ||
+    container;
+  placeCardTag(container, targetArea, tag);
+}
+
+// ---------------------------------------------------------------- what is still to come on this list
+const FINAL_TAG = ".cp-card-outcome-tag:not(.cp-tag-queue)"; // a result, not "To be applied"
+const queuedOutcomes = new Map(); // job key -> { title, detail } while a run works through the list
+
+function markQueuedCard(card, key) {
+  const queued = queuedOutcomes.get(key);
+  const container = queued && getCardElementContainer(card);
+  if (!container || container.querySelector(`${FINAL_TAG}, .cp-card-live-badge`)) return;
+  const old = container.querySelector(".cp-tag-queue");
+  if (old?.querySelector(".cp-tag-title")?.textContent === queued.title) return;
+  old?.remove();
+  insertCardTag(container, { tone: "queue", ...queued });
+}
+
+/** Labels every job still waiting: "Next", "To be applied", "Will try again" or "Will be skipped" (with why). */
+function showJobQueue(waiting, settings) {
+  queuedOutcomes.clear();
+  clearActiveJobCardHighlights(); // the job just finished
+  let nextGiven = false;
+  for (const { card, key, retry } of waiting) {
+    if (knownAppliedJobIds.has(key) || isAlreadyAppliedCard(card)) continue;
+    const rule = shouldSkipByRules(card, settings);
+    if (retry) queuedOutcomes.set(key, { title: "Will try again", detail: "It did not open the first time. One more try at the end of the list." });
+    else if (rule.skip) queuedOutcomes.set(key, { title: "Will be skipped", detail: describeCardOutcome("skipped", rule.reasonCode, rule).detail });
+    else if (!nextGiven) queuedOutcomes.set(key, { title: "Next", detail: "AutoApply CV opens this job next." });
+    else queuedOutcomes.set(key, { title: "To be applied", detail: "Waiting for its turn." });
+    if (queuedOutcomes.get(key).title === "Next") nextGiven = true;
+    markQueuedCard(card, key);
+  }
+}
+
+function clearJobQueue() {
+  queuedOutcomes.clear();
+  document.querySelectorAll(".cp-tag-queue").forEach((tag) => tag.remove());
+}
+
+/** Before the next page or keyword: any card still without a result is labelled "Unknown", with the reason. */
+async function explainLeftoverCards(tries) {
+  paintCheckedCards = new WeakSet();
+  paintJobCardStatuses(); // results LinkedIn dropped while redrawing the list
+  for (const card of collectJobCards()) {
+    const container = getCardElementContainer(card);
+    if (!container || container.querySelector(FINAL_TAG)) continue;
+    const key = getJobKeyFromCard(card);
+    const reason = !key
+      ? "LinkedIn gives no job ID for this card, so it can't be opened safely."
+      : tries.has(key)
+        ? "It was opened, but no result came back."
+        : runSeenJobKeys.has(key)
+          ? "Checked earlier in this run, but its result was not kept."
+          : "LinkedIn kept adding jobs to this list. Start again to apply to it.";
+    markJobCardStatus(card, "skipped", "Unknown", { reason });
+    await logLine(`Unknown: "${String(extractCardMeta(card).titleRaw || "Job").slice(0, 50)}". ${reason}`, "warn");
+  }
+}
+
 function markJobCardStatus(card, status = "applied", label = "", options = {}) {
   try {
     const container = getCardElementContainer(card);
@@ -194,19 +267,7 @@ function markJobCardStatus(card, status = "applied", label = "", options = {}) {
       { applied: "cp-card-completed-applied", warn: "cp-card-completed-warn", fail: "cp-card-completed-fail" }[outcome.tone] ||
         "cp-card-completed-skipped"
     );
-    const tag = document.createElement("div");
-    tag.className = `cp-card-outcome-tag cp-tag-${outcome.tone}`;
-    tag.title = outcome.detail;
-    tag.innerHTML = `<span class="cp-tag-head"><span class="cp-tag-dot"></span><span class="cp-tag-brand">AutoApply</span><span class="cp-tag-title">${escapeHtml(outcome.title)}</span></span><span class="cp-tag-detail">${escapeHtml(outcome.detail)}</span>`;
-
-    // Inject into the title/entity area of the card
-    const targetArea =
-      container.querySelector(".artdeco-entity-lockup__content") ||
-      container.querySelector(".job-card-list__entity-lockup") ||
-      container.querySelector(".job-card-container__primary-description")?.parentElement ||
-      getCardAnchor(container)?.parentElement ||
-      container;
-    placeCardTag(container, targetArea, tag);
+    insertCardTag(container, outcome);
 
     // Remember the outcome so the tag can be redrawn when LinkedIn re-renders the list.
     const key = getJobKeyFromCard(container) || getJobKeyFromCard(card);
@@ -228,7 +289,7 @@ let paintKnownAppliedSize = -1;
 
 /** Tags every visible card that we already know about; safe to call repeatedly. */
 function paintJobCardStatuses() {
-  if (!isJobsSearchPage()) return;
+  if (!isJobsPage()) return; // also /jobs/view/<id>: the late-2026 layout keeps the list next to the open job
   if (knownAppliedJobIds.size !== paintKnownAppliedSize) {
     paintKnownAppliedSize = knownAppliedJobIds.size;
     paintCheckedCards = new WeakSet();
@@ -236,13 +297,17 @@ function paintJobCardStatuses() {
   for (const card of collectJobCards({ passive: true })) {
     const container = getCardElementContainer(card);
     if (!container || paintCheckedCards.has(container)) continue;
-    if (container.querySelector(".cp-card-outcome-tag, .cp-card-live-badge")) continue;
+    if (container.querySelector(`${FINAL_TAG}, .cp-card-live-badge`)) continue;
     const key = getJobKeyFromCard(card);
-    const known = key ? cardStatusByJobKey.get(key) : null;
+    // After a page reload the tags come back from the saved results of this run.
+    const saved = key && runSeenJobKeys.has(key) ? getCachedJobOutcome(key) : null;
+    const known = (key && cardStatusByJobKey.get(key)) || (saved && { status: saved.status === "APPLIED" ? "applied" : "skipped", label: saved.reasonCode || "" });
     if (known) {
       markJobCardStatus(card, known.status, known.label, { reason: known.reason, matchedWord: known.matchedWord, fromRepaint: true });
     } else if ((key && knownAppliedJobIds.has(key)) || isAlreadyAppliedCard(card)) {
       markJobCardStatus(card, "skipped", "Already Applied", { fromRepaint: true });
+    } else if (key && queuedOutcomes.has(key)) {
+      markQueuedCard(card, key);
     } else {
       paintCheckedCards.add(container);
     }
@@ -289,7 +354,7 @@ function schedulePaint(delay = 1200) {
 function startCardPaintObserver() {
   if (cardPaintObserver || !document.body) return;
   cardPaintObserver = new MutationObserver((records) => {
-    if (cardPaintTimer || document.hidden || !isJobsSearchPage()) return;
+    if (cardPaintTimer || document.hidden || !isJobsPage()) return;
     if (!records.some(isForeignAddition)) return;
     schedulePaint();
   });

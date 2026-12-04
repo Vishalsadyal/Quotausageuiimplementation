@@ -36,6 +36,25 @@ export function isSalaryAmountQuestion(question: unknown): boolean {
   return !/\b(comfortable|okay|ok with|agree|accept|align|fine with|willing)\b/i.test(q);
 }
 
+/**
+ * Questions whose field takes a count: "In how many days can you join?", "Total experience in ServiceNow?",
+ * "If we give you an offer today, how soon can you join? (no. of days)". Yes/no questions ("Do you have 5+
+ * years ...?") are not counts.
+ */
+export function isCountQuestion(question: unknown): boolean {
+  const q = String(question ?? "").trim();
+  if (/^(do|does|did|are|is|have|has|can|could|will|would|were|was)\b/i.test(q)) return false;
+  return /\bhow (many|much|soon)\b|\b(no\.?|number) of (days|years|months)\b|\b(total|relevant|releavant) (years|experience|exp)\b|\byears of (work )?experience\b/i.test(q);
+}
+
+/**
+ * Labels the extension uses when the form gives none. Every unlabelled field shares this key, so an answer saved
+ * under it ("January" from a date dropdown) was typed into unrelated fields on later forms.
+ */
+export function isGenericQuestionLabel(question: unknown): boolean {
+  return /^(linkedin required field|required field|question|field)$/i.test(String(question ?? "").trim());
+}
+
 /** Why an answer must not be saved or reused ("" = it is fine). */
 export function badAnswerReason(question: unknown, answer: unknown): string {
   const text = String(answer ?? "").trim();
@@ -44,5 +63,9 @@ export function badAnswerReason(question: unknown, answer: unknown): string {
   if (isUnitOnlyAnswer(text)) return "answer is only a unit";
   if (/^skip$/i.test(text)) return "answer is 'Skip'";
   if (isSalaryAmountQuestion(question) && !/\d/.test(text)) return "salary answer has no amount";
+  if (isGenericQuestionLabel(question)) return "question has no label";
+  // A sentence in a number field ("I have not worked on ServiceNow, but ..."): LinkedIn answers "Invalid input".
+  // Short words like "Immediate" are fine for "how soon" text fields.
+  if (isCountQuestion(question) && !/\d/.test(text) && text.length > 40) return "count question answered with a sentence";
   return "";
 }

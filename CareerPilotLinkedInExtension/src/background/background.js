@@ -539,7 +539,7 @@ async function storeHiresBalance({ spendable, unlimited }) {
 
 // Charges 1 Hire for one message (the portal charges each recipient / post once). contact = the
 // hiring post's details; the portal adds WhatsApp / email recipients to the HR Contacts pool.
-async function chargeOutreachViaPortal(channel, rawTargetId, contact = null) {
+async function chargeOutreachViaPortal(channel, rawTargetId, contact = null, source = "") {
   const targetId = String(rawTargetId || "").trim().toLowerCase().slice(0, 300);
   if (!OUTREACH_CHANNELS.includes(String(channel)) || targetId.length < 3) {
     return { ok: false, reason: "BAD_REQUEST", error: "Missing outreach channel or recipient" };
@@ -552,7 +552,7 @@ async function chargeOutreachViaPortal(channel, rawTargetId, contact = null) {
         method: "POST",
         headers: { "Content-Type": "application/json", ...portalAuthHeaders(settings) },
         credentials: "include",
-        body: JSON.stringify({ channel, targetId, ...(contact ? { contact } : {}) })
+        body: JSON.stringify({ channel, targetId, ...(contact ? { contact } : {}), ...(source ? { source } : {}) })
       });
       const body = await res.json().catch(() => null);
       if (res.ok && body?.success) {
@@ -3991,7 +3991,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const settings = await getSettings();
       // Answers LinkedIn already rejected for this field (retry): never return one of them again.
       const avoid = Array.isArray(message.avoid) ? message.avoid.map((a) => String(a || "").trim().toLowerCase()).filter(Boolean) : [];
-      const screeningAnswer = resolveScreeningAnswer(settings.screeningAnswers || {}, message.question);
+      const screeningAnswer = message.skipSaved ? "" : resolveScreeningAnswer(settings.screeningAnswers || {}, message.question);
       if (screeningAnswer && !avoid.includes(String(screeningAnswer).trim().toLowerCase())) {
         sendResponse({ ok: true, answer: screeningAnswer, source: "screening_answers" });
         return;
@@ -4017,6 +4017,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               validationMessage: String(message.validationMessage || "").trim(),
               avoid: avoid.slice(0, 10),
               wantAlternatives: Boolean(message.wantAlternatives),
+              skipSaved: Boolean(message.skipSaved),
               jobContext: message.jobContext && typeof message.jobContext === "object" ? message.jobContext : {}
             })
           });
@@ -4238,6 +4239,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // content script sends. Fails closed: nothing is sent unless the portal confirmed the charge.
     // The portal charges each recipient once, so retries for the same target are free.
     if (message.type === "CP_OUTREACH_CHARGE") {
+      if (await hrqOwnsTab(sender?.tab?.id)) {
+        sendResponse(await hrqCharge(sender.tab.id, message.channel, message.targetId));
+        return;
+      }
       const target = String(message.targetId || "").trim().toLowerCase();
       let task = null;
       if (message.channel === "whatsapp" && activeOutreachTask && digitsOf(activeOutreachTask.phone) === digitsOf(target)) task = activeOutreachTask;
@@ -4363,6 +4368,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === "WHATSAPP_MESSAGE_SENT") {
+      if (await hrqOwnsTab(sender?.tab?.id)) {
+        const confirmed = message.payload?.confirmed !== false;
+        if (confirmed) reportWhatsAppStatus(message.payload?.phone, "valid").catch(() => {});
+        await hrqResult(sender.tab.id, confirmed ? "sent" : "unsure");
+        sendResponse({ success: true });
+        return;
+      }
       reportWhatsAppStatus(message.payload?.phone || activeOutreachTask?.phone, "valid").catch(() => {});
       const result = await handleMessageSent(message.payload, sender);
       sendResponse(result);
@@ -4378,6 +4390,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         invalidPhones.push(phone);
         await chrome.storage.local.set({ invalidPhones });
       }
+      if (sender?.tab?.id) await hrqResult(sender.tab.id, "invalid");
       sendResponse({ success: true });
       return;
     }
@@ -4388,6 +4401,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const duplicateStats = data.duplicateStats || { skippedCount: 0 };
       duplicateStats.skippedCount = (duplicateStats.skippedCount || 0) + 1;
       await chrome.storage.local.set({ duplicateStats });
+      if (sender?.tab?.id) await hrqResult(sender.tab.id, "already");
       sendResponse({ success: true, skippedCount: duplicateStats.skippedCount });
       return;
     }
@@ -4472,6 +4486,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === "EMAIL_MESSAGE_SENT") {
+      if (await hrqOwnsTab(sender?.tab?.id)) {
+        await hrqResult(sender.tab.id, message.payload?.confirmed === false ? "unsure" : "sent");
+        sendResponse({ success: true });
+        return;
+      }
       const result = await handleEmailMessageSent(message.payload, sender);
       sendResponse(result);
       return;
@@ -5180,3 +5199,298 @@ async function injectDashboardBridgeIntoOpenTabs() {
   }
 }
 chrome.runtime.onInstalled.addListener(() => void injectDashboardBridgeIntoOpenTabs());
+
+
+// ── HR Contacts: message many recruiters in one click ───────────────────────────────────────────
+// The dashboard's HR Contacts page hands over a list; one WhatsApp Web / Gmail tab is opened per contact, with a
+// random 30-90 s gap. Everything is kept in storage and driven by an alarm, because Chrome unloads this script
+// between messages. Each item carries the contact's delivery id, which is sent back once the message went out,
+// so the contact is marked "Sent" and skipped next time.
+// Item status: waiting | sending | sent | already | invalid | limit | unsure
+//   unsure = the send was started but not confirmed. Never retried by itself (the recruiter may have got it).
+const HRQ_KEY = "cpHrQueue";
+const HRQ_ALARM = "cpHrQueue";
+const HRQ_DAILY = { phone: 20, email: 30 }; // all sends today count, the ones from LinkedIn posts too
+const HRQ_TIMEOUT_MS = { phone: 150000, email: 60000 };
+const HRQ_ORIGIN_RE = /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|([a-z0-9-]+\.)*autoapplycv\.in|autoapplycv\.vercel\.app)$/i;
+
+// One change at a time: results, tab closes, alarms and buttons can arrive together.
+let hrqLock = Promise.resolve();
+function hrqRun(fn) {
+  const next = hrqLock.then(fn);
+  hrqLock = next.catch(() => {});
+  return next;
+}
+async function hrqGet() {
+  return (await chrome.storage.local.get(HRQ_KEY))[HRQ_KEY] || null;
+}
+const hrqSave = (q) => chrome.storage.local.set({ [HRQ_KEY]: q });
+const hrqWake = (at) => chrome.alarms.create(HRQ_ALARM, { when: Math.max(Date.now() + 1000, at) });
+const hrqCurrentItem = (q) => q?.current && q.items.find((i) => i.id === q.current.id);
+const hrqCloseTab = (tabId, ms) => setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), ms);
+
+/** Is this tab the one the queue opened for the message being sent now? */
+async function hrqOwnsTab(tabId) {
+  return Boolean(tabId) && (await hrqGet())?.current?.tabId === tabId;
+}
+
+async function hrqLeftToday() {
+  const { contactedLog = [], contactedEmailLog = [] } = await chrome.storage.local.get(["contactedLog", "contactedEmailLog"]);
+  const today = new Date().toDateString();
+  const sent = (log) => log.filter((e) => e?.sentAt && new Date(e.sentAt).toDateString() === today).length;
+  return {
+    phone: Math.max(0, HRQ_DAILY.phone - sent(contactedLog)),
+    email: Math.max(0, HRQ_DAILY.email - sent(contactedEmailLog))
+  };
+}
+
+/** Same history the LinkedIn outreach uses, so neither of them messages a recruiter the other one did. */
+async function hrqRemember(item, sentNow) {
+  const phone = item.kind === "phone";
+  const listKey = phone ? "contactedPhones" : "contactedEmails";
+  const logKey = phone ? "contactedLog" : "contactedEmailLog";
+  const data = await chrome.storage.local.get([listKey, logKey]);
+  const list = data[listKey] || [];
+  if (!list.includes(item.value)) list.push(item.value);
+  const patch = { [listKey]: list };
+  if (sentNow) {
+    const entry = { [phone ? "phone" : "email"]: item.value, recruiterName: item.name || "Recruiter", jobTitle: item.jobTitle || "Role", company: item.company || "", urn: "", sentAt: nowIso() };
+    patch[logKey] = [entry, ...(data[logKey] || []).filter((e) => (phone ? e.phone : e.email) !== item.value)];
+  }
+  await chrome.storage.local.set(patch);
+}
+
+/** Sends the ids of messaged contacts back to HR Contacts. Unreported ones are tried again with the next message. */
+async function hrqReport(q) {
+  const ids = q.items.filter((i) => (i.status === "sent" || i.status === "already") && !i.reported).map((i) => i.id);
+  if (!ids.length || !q.origin) return;
+  try {
+    const res = await portalFetch(`${q.origin}/api/user/hr-contacts/sent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(await portalAuth()) },
+      credentials: "include",
+      body: JSON.stringify({ deliveryIds: ids })
+    });
+    if (!res.ok) return;
+    for (const item of q.items) if (ids.includes(item.id)) item.reported = true;
+    await hrqSave(q);
+  } catch {
+    // tried again with the next message
+  }
+}
+
+async function hrqPause(q, reason) {
+  const item = hrqCurrentItem(q);
+  if (item && item.status === "sending") item.status = "waiting";
+  q.current = null;
+  q.status = "paused";
+  q.reason = reason;
+  await hrqSave(q);
+}
+
+/** The result for the message being sent. Called inside hrqRun. */
+async function hrqFinish(q, status) {
+  const item = hrqCurrentItem(q);
+  const tabId = q.current?.tabId;
+  if (!item) return;
+  item.status = status;
+  q.current = null;
+  q.nextAt = Date.now() + (status === "sent" || status === "unsure" ? 30000 + Math.floor(Math.random() * 60000) : 3000);
+  await hrqSave(q);
+  if (status === "sent" || status === "already") await hrqRemember(item, status === "sent");
+  if (tabId) hrqCloseTab(tabId, item.kind === "email" ? 3000 : 1000);
+  if (q.status === "running") hrqWake(q.nextAt);
+  await hrqReport(q);
+  if (q.status === "running" && !q.items.some((i) => i.status === "waiting")) {
+    q.status = "done";
+    await hrqSave(q);
+  }
+}
+
+const hrqResult = (tabId, status) =>
+  hrqRun(async () => {
+    const q = await hrqGet();
+    if (q?.current?.tabId === tabId) await hrqFinish(q, status);
+  });
+
+/** Asked by the WhatsApp / Gmail page right before it sends: the last moment a Stop still works. */
+const hrqCharge = (tabId, channel, targetId) =>
+  hrqRun(async () => {
+    const q = await hrqGet();
+    if (q?.current?.tabId !== tabId || q.status !== "running") {
+      if (q?.current?.tabId === tabId) {
+        const item = hrqCurrentItem(q);
+        if (item) item.status = "waiting";
+        q.current = null;
+        await hrqSave(q);
+      }
+      hrqCloseTab(tabId, 500);
+      return { ok: false, reason: "STOPPED", error: "Stopped from the dashboard." };
+    }
+    // "hr_contacts": the contact came from HR Contacts, so the portal must not save it there again as a new find.
+    const charge = await chargeOutreachViaPortal(channel, targetId, null, "hr_contacts");
+    if (charge.ok) {
+      q.current.started = true;
+      await hrqSave(q);
+    } else {
+      await hrqPause(q, charge.error || "Could not confirm Hires.");
+      hrqCloseTab(tabId, 2500);
+    }
+    return charge;
+  });
+
+async function hrqTick() {
+  const q = await hrqGet();
+  if (!q) return;
+  if (q.current) {
+    const item = hrqCurrentItem(q);
+    const deadline = q.current.startedAt + (HRQ_TIMEOUT_MS[item?.kind] || 60000);
+    if (Date.now() < deadline) return hrqWake(deadline);
+    if (q.current.started) return hrqFinish(q, "unsure");
+    const tabId = q.current.tabId;
+    await hrqPause(
+      q,
+      item?.kind === "phone"
+        ? "WhatsApp Web didn't open the chat. Check that it is signed in and not open in another tab, then press Resume."
+        : "Gmail didn't open the email. Check that Gmail is signed in, then press Resume."
+    );
+    if (tabId) hrqCloseTab(tabId, 0);
+    return;
+  }
+  if (q.status !== "running") return;
+  if (Date.now() < (q.nextAt || 0) - 500) return hrqWake(q.nextAt);
+
+  const { contactedPhones = [], contactedEmails = [], invalidPhones = [] } = await chrome.storage.local.get(["contactedPhones", "contactedEmails", "invalidPhones"]);
+  const done = new Set([...contactedPhones.map(digitsOf), ...contactedEmails.map((e) => String(e).toLowerCase().trim())]);
+  const invalid = new Set(invalidPhones.map(digitsOf));
+  const left = await hrqLeftToday();
+  let next = null;
+  for (const item of q.items) {
+    if (item.status !== "waiting") continue;
+    if (done.has(item.value)) item.status = "already";
+    else if (invalid.has(item.value)) item.status = "invalid";
+    else if (left[item.kind] <= 0) item.status = "limit";
+    else {
+      next = item;
+      break;
+    }
+  }
+  if (!next) {
+    q.status = "done";
+    await hrqSave(q);
+    return hrqReport(q);
+  }
+
+  // A LinkedIn outreach message is being sent right now: wait, WhatsApp Web works in one tab at a time.
+  const busy = next.kind === "phone" ? activeOutreachTask : activeEmailOutreachTask;
+  if (busy && Date.now() - Number(busy.startTime || 0) < 180000) {
+    q.nextAt = Date.now() + 30000;
+    await hrqSave(q);
+    return hrqWake(q.nextAt);
+  }
+
+  const url =
+    next.kind === "phone"
+      ? `https://web.whatsapp.com/send?phone=${next.value}&text=${encodeURIComponent(next.text)}&app_absent=0&cp_auto_send=1&cp_auto_close=1`
+      : `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(next.value)}&su=${encodeURIComponent(next.subject)}&body=${encodeURIComponent(next.text)}`;
+  // Active: WhatsApp Web only takes text in the focused tab. The tab the user was on comes back afterwards.
+  const [before] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+  const tab = await chrome.tabs.create({ url, active: true }).catch(() => null);
+  if (!tab?.id) return hrqPause(q, "Chrome could not open a new tab. Open a Chrome window, then press Resume.");
+  next.status = "sending";
+  q.current = { id: next.id, tabId: tab.id, startedAt: Date.now(), started: false };
+  await hrqSave(q);
+  if (before?.id) await rememberOutreachOrigin(tab.id, before.id);
+  hrqWake(q.current.startedAt + HRQ_TIMEOUT_MS[next.kind]);
+}
+
+function hrqItem(raw) {
+  const kind = raw?.kind === "email" ? "email" : "phone";
+  const text = (v, max) => String(v || "").trim().slice(0, max);
+  const value = kind === "phone" ? cleanPhoneNumber(String(raw?.value || "")) : text(raw?.value, 200).toLowerCase();
+  const valid = kind === "phone" ? /^\d{8,15}$/.test(value) : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  const item = { id: text(raw?.id, 60), kind, value, text: text(raw?.text, 3000), subject: text(raw?.subject, 200), name: text(raw?.name, 120), company: text(raw?.company, 160), jobTitle: text(raw?.jobTitle, 160), status: "waiting" };
+  return item.id && valid && item.text && (kind === "phone" || item.subject) ? item : null;
+}
+
+async function hrqAction(message, sender) {
+  let q = await hrqGet();
+  if (message.action === "start") {
+    if (q && (q.current || q.status === "running")) return "Messages are already being sent.";
+    let origin = "";
+    try {
+      origin = new URL(sender?.tab?.url || "").origin;
+    } catch {
+      // not a web page
+    }
+    if (!HRQ_ORIGIN_RE.test(origin)) return "Start this from your dashboard.";
+    const seen = new Set();
+    const items = (Array.isArray(message.items) ? message.items : [])
+      .slice(0, 100)
+      .map(hrqItem)
+      .filter((i) => i && !seen.has(i.value) && seen.add(i.value));
+    if (!items.length) return "No contacts to message.";
+    // Unconfirmed messages stay listed until the user says whether they went out.
+    const userId = String(message.userId || "").slice(0, 60);
+    const unsure = q && q.userId === userId ? q.items.filter((i) => i.status === "unsure" && !seen.has(i.value)) : [];
+    q = { userId, origin, status: "running", reason: "", current: null, nextAt: 0, items: [...items, ...unsure] };
+    await hrqSave(q);
+    await hrqTick();
+    return "";
+  }
+  if (!q) return "";
+  if (message.action === "resume") {
+    q.status = "running";
+    q.reason = "";
+    await hrqSave(q);
+    await hrqTick();
+  } else if (message.action === "pause" || message.action === "stop") {
+    if (q.status === "running" || q.status === "paused") q.status = message.action === "pause" ? "paused" : "stopped";
+    q.reason = "";
+    await hrqSave(q);
+  } else if (message.action === "resolve") {
+    const item = q.items.find((i) => i.id === message.id && i.status === "unsure");
+    if (item) {
+      item.status = message.sent ? "sent" : "waiting";
+      if (!message.sent && q.status === "done") q.status = "stopped"; // Resume sends it
+      await hrqSave(q);
+      if (message.sent) {
+        await hrqRemember(item, true);
+        await hrqReport(q);
+      }
+    }
+  } else if (message.action === "status" && ((q.current && Date.now() - q.current.startedAt > 60000) || (!q.current && q.status === "running" && Date.now() > (q.nextAt || 0)))) {
+    await hrqTick(); // the alarm is late
+  }
+  return "";
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type !== "CP_HR_QUEUE") return false;
+  (async () => {
+    let error = "";
+    try {
+      error = await hrqRun(() => hrqAction(message, sender));
+    } catch (e) {
+      error = String(e?.message || e);
+    }
+    const q = await hrqGet();
+    const queue = q && { userId: q.userId, status: q.status, reason: q.reason, nextAt: q.nextAt, items: q.items.map(({ text, subject, ...rest }) => rest) };
+    sendResponse({ ok: !error, error, queue, left: await hrqLeftToday(), limits: HRQ_DAILY });
+  })();
+  return true;
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === HRQ_ALARM) void hrqRun(hrqTick);
+});
+
+// The tab was closed before it reported a result (after a result the queue has already moved on).
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void hrqRun(async () => {
+    const q = await hrqGet();
+    if (q?.current?.tabId !== tabId) return;
+    if (q.current.started) await hrqFinish(q, "unsure");
+    else await hrqPause(q, "The tab was closed before the message was sent. Press Resume to continue.");
+  });
+});

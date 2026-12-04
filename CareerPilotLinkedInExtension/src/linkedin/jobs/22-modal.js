@@ -48,7 +48,7 @@ function isPostApplyDialog(el) {
 }
 
 function findPostApplyDialog() {
-  const dialogs = Array.from(document.querySelectorAll(".artdeco-modal, div[data-test-modal], div[role='dialog']"));
+  const dialogs = Array.from(document.querySelectorAll(".artdeco-modal, div[data-test-modal], div[role='dialog'], dialog[open]"));
   return dialogs.find((d) => isVisibleElement(d) && isPostApplyDialog(d)) || null;
 }
 

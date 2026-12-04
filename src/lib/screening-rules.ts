@@ -8,6 +8,7 @@
 // Returns null when no rule fits or a needed fact is missing: the AI answers then.
 
 import { screeningGroupFor, screeningRuleKey } from "src/lib/screening-groups";
+import { askedCurrency, convertMoney, currencyInText, currencyOfPlace, payInCurrency, yearlyForeignMoney } from "src/lib/salary-money";
 
 export type ScreeningFacts = {
   totalYears: number | null;
@@ -32,7 +33,8 @@ export type ScreeningFacts = {
   skillText: string; // skills + keywords + resume, lowercased, spaced words
 };
 
-export type RuleAnswer = { answer: string; group: string };
+// jobOnly: right for this job only (its country's currency, its pay range), so it must not be saved for others.
+export type RuleAnswer = { answer: string; group: string; jobOnly?: boolean };
 
 // ── small parsers ──────────────────────────────────────────────────────────────────────────────
 
@@ -210,17 +212,62 @@ function mentionsPlace(key: string, place: string): boolean {
 
 const ASIA = /(^|_)(asia|apac|south_asia|asia_pacific)(_|$)/;
 
+const homeCurrency = (facts: ScreeningFacts) => currencyOfPlace(facts.country) || "INR";
+
+/** Salary questions in another currency than the user's own: converted, or an offer compared, in that currency. */
+function foreignPayAnswer(question: string, type: string, options: string[], facts: ScreeningFacts, job: { location?: string; description?: string }): RuleAnswer | null {
+  if (!isPayQuestion(question)) return null;
+  const home = homeCurrency(facts);
+  const { currency, named } = askedCurrency(question, job.location || "", home);
+  if (currency === home) return null;
+  const yn = isYesNoQuestion(screeningRuleKey(question), options);
+  if (yn) {
+    const offered = named ? yearlyForeignMoney(question) : null;
+    if (offered === null || facts.expectedCtc === null) return null;
+    const answer = yesNo(convertMoney(offered, currency, home) >= facts.expectedCtc * 0.9, options);
+    return answer ? { answer, group: "Salary offer okay (yes / no)" } : null;
+  }
+  if (options.length) return null; // a list of ranges: the AI picks, with foreignPayFacts in its prompt
+  const current = /\b(current|present|last|previous|existing|drawn)\b/i.test(question) && !/expect|desired|target/i.test(question);
+  const yearly = current ? facts.currentCtc ?? (facts.totalYears !== null && facts.totalYears < 1 ? 0 : null) : facts.expectedCtc;
+  if (yearly === null) return null;
+  const pay = payInCurrency({ yearly, home, currency, named, question, type, expected: !current, jobText: job.description || "" });
+  return { ...pay, group: current ? "Current salary / CTC" : "Expected salary / CTC" };
+}
+
+const isPayQuestion = (question: string) => /\b(salary|salaries|ctc|compensation|remuneration|stipend|wages?|(hourly|pay|monthly|daily) rate|rate per (hour|month)|(expected|desired|monthly|annual|base) pay|pay expectations?)\b/i.test(question);
+
+/** The same figures as text, for the AI (choice questions with pay ranges). "" when the form uses the user's own currency. */
+export function foreignPayFacts(question: string, facts: ScreeningFacts, jobLocation: string): string {
+  const home = homeCurrency(facts);
+  const { currency } = askedCurrency(question, jobLocation, home);
+  if (currency === home || facts.expectedCtc === null || !isPayQuestion(question)) return "";
+  const yearly = Math.round(convertMoney(facts.expectedCtc, home, currency));
+  return `This question is in ${currency}. Expected minimum: about ${currency} ${yearly} per year (${Math.round(yearly / 12)} per month). Pick the range that holds it, or the lowest range above it.`;
+}
+
+/** A saved salary as a yearly amount in the user's own currency ("USD 4500" for a user in India -> rupees). */
+function savedYearlyPay(text: string, country: string): number | null {
+  const home = currencyOfPlace(country) || "INR";
+  const currency = currencyInText(text);
+  if (!currency || currency === home || currency === "INR") return parseYearlyMoney(text);
+  const yearly = yearlyForeignMoney(text);
+  return yearly === null ? null : convertMoney(yearly, currency, home);
+}
+
 // ── the resolver ───────────────────────────────────────────────────────────────────────────────
 
 /**
  * A profile-based answer for this question, or null (let the AI answer).
  * `type` is the field type the extension saw (text, number, select, radio, checkbox, textarea, ...).
  */
-export function ruleAnswer(question: string, typeRaw: string, optionsRaw: string[], facts: ScreeningFacts): RuleAnswer | null {
+export function ruleAnswer(question: string, typeRaw: string, optionsRaw: string[], facts: ScreeningFacts, job: { location?: string; description?: string } = {}): RuleAnswer | null {
   const key = screeningRuleKey(question);
   const group = screeningGroupFor(question);
-  if (!group) return null;
   const type = String(typeRaw || "text").toLowerCase();
+  const foreign = foreignPayAnswer(question, type, optionsRaw, facts, job);
+  if (foreign) return foreign;
+  if (!group) return null;
   // Some extensions pass the question itself as an option: never pick it.
   const options = optionsRaw.map((o) => String(o || "").trim()).filter((o) => o && screeningRuleKey(o) !== key && !/^select( an)? option$/i.test(o));
   const yn = isYesNoQuestion(key, options);
@@ -441,9 +488,9 @@ export function buildScreeningFacts(
   const read = (...keys: string[]) => keys.map((k) => String(answers[k] ?? "").trim()).find(Boolean) || "";
   const totalYears = parseNumber(read("cp_pref_years_of_experience", "careerpilot_preference_years_of_experience")) ?? parseNumber(parsed?.yearsOfExperience) ?? parseNumber(read("years_of_experience"));
   const ctcText = read("current_ctc", "cp_pref_current_ctc", "current_salary");
-  const currentCtc = ctcText ? (parseNumber(ctcText) === 0 ? 0 : parseYearlyMoney(ctcText)) : null;
+  const currentCtc = ctcText ? (parseNumber(ctcText) === 0 ? 0 : savedYearlyPay(ctcText, read("country") || "India")) : null;
   const expText = read("expected_ctc", "cp_pref_expected_ctc", "cp_pref_salary_min", "salary_range_min", "desired_salary");
-  const expectedCtc = expText ? parseYearlyMoney(expText) : null;
+  const expectedCtc = expText ? savedYearlyPay(expText, read("country") || "India") : null;
   // The onboarding answer, or the extension's catch-all key for any relocation question ("comfortable_relocation").
   const relocateKey = ["willing_to_relocate", "cp_pref_willing_to_relocate", "comfortable_relocation"].find((k) => String(answers[k] ?? "").trim()) ||
     Object.keys(answers).find((k) => /^(cp_pref_)?(are_you_)?willing_to_relocate_?$/.test(k));

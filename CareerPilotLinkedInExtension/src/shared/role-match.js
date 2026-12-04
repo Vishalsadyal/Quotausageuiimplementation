@@ -122,3 +122,15 @@ function cpSiteSettings(settings, site) {
     ...(places.length ? { searchLocation: places[0], filterLocations: places } : {}),
   };
 }
+
+/**
+ * A pay question in another currency than rupees: named in the question, or the job is in another country. The
+ * dashboard converts the saved salary (src/lib/salary-money.ts); a saved answer to it must not be used, or kept.
+ */
+function cpForeignSalary(question, jobLocation = "") {
+  const q = String(question || "");
+  if (!/\b(salar\w*|ctc|compensation|remuneration|stipend|wages?|pay|(hourly|monthly|daily) rate|rate per)\b/i.test(q)) return false;
+  if (/[$€£]|\b(usd|eur|gbp|aed|sar|qar|kwd|omr|bhd|aud|nzd|sgd|hkd|myr|chf|dollars?|euros?|pounds?|dirhams?|ri(y)?als?|ringgit)\b|\b(in|\() ?cad\b/i.test(q)) return true;
+  if (/₹|\b(inr|rs|rupees?|lpa|lakhs?|lacs?|ctc)\b|local currency/i.test(q) || /\bindia\b/i.test(jobLocation)) return false;
+  return /united arab emirates|\buae\b|dubai|abu dhabi|saudi arabia|riyadh|qatar|doha|kuwait|\boman\b|bahrain|singapore|hong kong|malaysia|united kingdom|\buk\b|england|london|canada|toronto|australia|sydney|melbourne|new zealand|united states|\busa\b|germany|france|netherlands|ireland|spain|italy|portugal|belgium|austria|switzerland/i.test(jobLocation);
+}
