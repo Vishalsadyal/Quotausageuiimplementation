@@ -55,6 +55,7 @@ async function prepareRun(settings) {
   await setSearchLocationIfNeeded(settings);
   await applyAdvancedFiltersIfNeeded(settings);
   await applyEasyApplyFilterIfNeeded(settings);
+  await applyExperienceLevelOnNewSearch(settings);
   preparedRun = true;
   return true;
 }

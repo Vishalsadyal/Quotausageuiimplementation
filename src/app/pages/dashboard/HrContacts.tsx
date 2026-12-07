@@ -690,7 +690,7 @@ function ContactCard({
           <button
             type="button"
             onClick={() => onWhatsApp(delivery)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 max-sm:flex-1 max-sm:py-2.5 max-sm:text-sm"
           >
             <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
           </button>
@@ -698,7 +698,7 @@ function ContactCard({
           <button
             type="button"
             onClick={() => onEmail(delivery)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 max-sm:flex-1 max-sm:py-2.5 max-sm:text-sm"
           >
             <Send className="w-3.5 h-3.5" /> Email
           </button>
@@ -706,7 +706,7 @@ function ContactCard({
         <button
           type="button"
           onClick={() => onCopy(c)}
-          className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 max-sm:py-2.5"
         >
           <Copy className="w-3.5 h-3.5" /> Copy
         </button>
@@ -782,7 +782,7 @@ function EmailComposer({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="Email recruiter">
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
           <div className="min-w-0">
             <div className="text-sm font-bold text-gray-900">Email {c.recruiterName || "recruiter"}</div>
@@ -792,7 +792,7 @@ function EmailComposer({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="space-y-2 p-4">
+        <div className="space-y-2 overflow-y-auto p-4">
           <input
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
@@ -803,7 +803,7 @@ function EmailComposer({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={14}
-            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm max-sm:h-[45dvh]"
             aria-label="Message"
           />
         </div>

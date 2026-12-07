@@ -301,14 +301,32 @@ function workModeMatches(text, configuredValues) {
   return matches;
 }
 
+/**
+ * Years of experience a job asks for, 0 when it doesn't say. Only numbers about experience count ("3+ years",
+ * "2-4 yrs of experience", "minimum 5 years"), not "founded 15 years ago". A post hiring at several levels
+ * ("junior (1+ years), senior (5+ years) or staff (8+ years)") needs the lowest: it used to read 8 and skip.
+ */
 function extractYearsOfExperience(text) {
+  // One reader for every site (src/shared/role-match.js); the copy below is the fallback.
+  if (typeof cpYearsFromText === "function") return cpYearsFromText(text);
   const raw = String(text || "");
-  const matches = [...raw.matchAll(/(?:^|\s)(\d{1,2})\s*(?:\+|plus|-|to)?\s*(?:\d{0,2})?\s*years?/gi)];
-  if (!matches.length) return 0;
-  const values = matches
-    .map((match) => Number(match?.[1] || 0))
-    .filter((value) => Number.isFinite(value) && value >= 0 && value <= 40);
-  return values.length ? Math.max(...values) : 0;
+  const re = /(\d{1,2})(?:\.\d)?\s*(\+|plus|(?:-|–|to)\s*\d{1,2}\+?)?\s*(?:years?|yrs?)\b/gi;
+  const values = [];
+  for (const m of raw.matchAll(re)) {
+    const n = Number(m[1]);
+    if (!Number.isFinite(n) || n <= 0 || n > 30) continue;
+    const prev = raw[m.index - 1] || " ";
+    if (/[\d.,₹$]/.test(prev)) continue; // part of a bigger number
+    const before = raw.slice(Math.max(0, m.index - 45), m.index);
+    const after = raw.slice(m.index + m[0].length, m.index + m[0].length + 60);
+    if (/^\s*(old|ago|of age|in business|warranty|history|young)\b/i.test(after) || /\b(founded|since|established|over the (?:past|last)|in the (?:past|last|next)|within|every|for the past)\s*$/i.test(before)) continue;
+    const aboutExperience =
+      Boolean(m[2]) ||
+      /^\s*(of\s+)?(relevant\s+|professional\s+|hands[- ]on\s+|proven\s+|total\s+|industry\s+|work\s+)?(experience|exp\b|building|working|developing|in\s|as\s|with\s|designing|managing|leading)/i.test(after) ||
+      /\b(experience|exp\.?|minimum|min\.?|at least|atleast|requires?|required|need)\b[^.\n]{0,25}$/i.test(before);
+    if (aboutExperience) values.push(n);
+  }
+  return values.length ? Math.min(...values) : 0;
 }
 
 function extractMoneyValues(text) {
@@ -1562,12 +1580,13 @@ function shouldSkipByDescription(description, settings) {
   if (Number.isFinite(configuredExperience) && configuredExperience >= 0) {
     const requiredYears = extractYearsOfExperience(text);
     if (requiredYears > 0) {
-      const allowedYears = configuredExperience + (settings?.didMasters ? 2 : 0);
+      // Under 2 years: one year of slack ("1+ years" jobs take freshers too).
+      const allowedYears = configuredExperience + (settings?.didMasters ? 2 : 0) + (configuredExperience < 2 ? 1 : 0);
       if (requiredYears > allowedYears) {
         return {
           skip: true,
           reasonCode: "EXPERIENCE_TOO_HIGH",
-          reason: `Required experience ${requiredYears} > allowed ${allowedYears}`,
+          reason: `Required experience ${requiredYears} > allowed ${allowedYears} (you have ${configuredExperience})`,
         };
       }
     }

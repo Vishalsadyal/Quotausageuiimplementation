@@ -230,7 +230,9 @@ async function runAutomationLoop() {
 }
 
 async function startStatePolling() {
+  let polls = 0;
   while (true) {
+    polls += 1;
     if (!extensionContextAlive) break;
     const boot = await getBootstrap();
     if (!boot || !boot.state) {
@@ -247,6 +249,10 @@ async function startStatePolling() {
       clearSeenJobsForRun();
       resumeChoiceCache.clear();
       aiAnswerCache.clear();
+    }
+    // LinkedIn's "You reached today's Easy Apply limit" pop-up can show at any moment: stop as soon as it does.
+    if (polls % 3 === 0 && boot.state.running && !boot.state.paused && hasDailyLimitPopup()) {
+      await pauseRunForDailyEasyApplyLimit(boot.settings || lastBootstrapSettings, "LinkedIn daily Easy Apply limit pop-up");
     }
     if (boot.state.running && !runningLoop) {
       runAutomationLoop().catch((err) => {

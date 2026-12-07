@@ -242,6 +242,8 @@ function getActiveRunSearchUrl(settings) {
   const workplaceParam = onSiteToLinkedInParam(settings?.onSite || "");
   const distanceParam = searchRadiusToLinkedInParam(settings?.distance);
   if (dateParam) url.searchParams.set("f_TPR", dateParam);
+  const levelParam = experienceLevelsToLinkedInParam(settings?.experienceLevel);
+  if (levelParam) url.searchParams.set("f_E", levelParam);
   if (sortParam) url.searchParams.set("sortBy", sortParam);
   if (workplaceParam) url.searchParams.set("f_WT", workplaceParam);
   if (distanceParam) url.searchParams.set("distance", distanceParam);
@@ -262,6 +264,16 @@ function datePostedToLinkedInParam(value) {
   if (v === "past week") return "r604800";
   if (v === "past month") return "r2592000";
   return "";
+}
+
+// LinkedIn's experience level filter (f_E). Set in the search link: LinkedIn's new search page has no
+// "All filters" window the old way clicked through, and writes the level as "Entry-level".
+const EXPERIENCE_LEVEL_CODES = { internship: "1", "entry level": "2", associate: "3", "mid senior level": "4", "mid senior": "4", director: "5", executive: "6" };
+function experienceLevelsToLinkedInParam(levels) {
+  const codes = parseListSetting(levels)
+    .map((level) => EXPERIENCE_LEVEL_CODES[normalizeLabel(String(level).replace(/-/g, " "))])
+    .filter(Boolean);
+  return Array.from(new Set(codes)).sort().join(",");
 }
 
 function workModeValueToLinkedInCode(value) {
@@ -405,6 +417,10 @@ function buildCanonicalSearchUrl(settings, options = {}) {
 
   if (dateParam) url.searchParams.set("f_TPR", dateParam);
   else url.searchParams.delete("f_TPR");
+
+  const levelParam = experienceLevelsToLinkedInParam(settings?.experienceLevel);
+  if (levelParam) url.searchParams.set("f_E", levelParam);
+  else url.searchParams.delete("f_E");
 
   if (sortParam) url.searchParams.set("sortBy", sortParam);
   else url.searchParams.delete("sortBy");

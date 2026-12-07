@@ -67,6 +67,8 @@ function describeCardOutcome(status, label = "", options = {}) {
   if (status === "applied") return { tone: "applied", title: "Applied", detail: "Submitted by AutoApply CV." };
 
   const exp = reason.match(/required experience (\d+)\D+allowed (\d+)/i);
+  // The user's own years ("you have 0"); older reasons only had "allowed", which can include slack.
+  const yearsSet = reason.match(/you have (\d+)/i)?.[1] || exp?.[2] || "";
   const keyword = reason.match(/active keyword "([^"]+)"/i)?.[1] || "";
   const company = reason.match(/company blacklisted:\s*(.+)$/i)?.[1] || "";
   const aboutWord = reason.match(/blocked word:\s*(.+)$/i)?.[1] || "";
@@ -78,7 +80,7 @@ function describeCardOutcome(status, label = "", options = {}) {
       tone: "skip",
       title: "Skipped: experience",
       detail: exp
-        ? `This job needs ${exp[1]}+ years. Your experience is set to ${exp[2]} years on the dashboard.`
+        ? `This job needs ${exp[1]}+ years. Your experience is set to ${yearsSet} years on the dashboard.`
         : "This job needs more years of experience than you set on the dashboard.",
     },
     KEYWORD_MISMATCH: {

@@ -66,11 +66,7 @@ async function applyEasyApplyFilterIfNeeded(settings) {
   let easyBtn = findEasyApplyFilterPill();
   if (!easyBtn) {
     // Fallback: use "All filters" modal and toggle Easy Apply there.
-    const allFiltersBtn = getBySelectorList([
-      "button[aria-label*='All filters']",
-      "button[aria-label='All filters']",
-      "button.search-reusables__all-filters-pill-button"
-    ]);
+    const allFiltersBtn = findAllFiltersButton();
     if (!allFiltersBtn) {
       if (urlHasEasyApplyParam) {
         await debugLog(settings, "Easy Apply button not visible, but URL already has f_AL=true", { url: window.location.href });
@@ -137,7 +133,7 @@ async function applyEasyApplyFilterIfNeeded(settings) {
 function hasAdvancedFiltersConfigured(settings) {
   return (
     Boolean(String(settings.salary || "").trim()) ||
-    parseListSetting(settings.experienceLevel).length > 0 ||
+    // Experience level is in the search link (f_E, 15-search-url.js): clicking it here again would untick it.
     parseListSetting(settings.jobType).length > 0 ||
     parseListSetting(settings.companies).length > 0 ||
     parseListSetting(settings.filterLocations).length > 0 ||
@@ -235,11 +231,33 @@ function findVisibleControlByText(root, text) {
 }
 
 function findFiltersModal() {
-  return getBySelectorList([
-    ".artdeco-modal[role='dialog']",
-    ".search-reusables__all-filters-modal",
-    ".jobs-search-box__all-filters"
-  ]);
+  return (
+    getBySelectorList([
+      ".artdeco-modal[role='dialog']",
+      ".search-reusables__all-filters-modal",
+      ".jobs-search-box__all-filters"
+    ]) ||
+    // LinkedIn's new search page: a plain dialog.
+    Array.from(document.querySelectorAll("[role='dialog'], [aria-modal='true']")).find(
+      (el) => isVisibleElement(el) && !el.closest("[id^='cp-']") && /experience level|date posted|show .*results|reset/i.test(el.textContent || "")
+    ) ||
+    null
+  );
+}
+
+/** "All filters": an aria-label on the classic search page, only its text on the new one (/jobs/search-results/). */
+function findAllFiltersButton() {
+  return (
+    getBySelectorList([
+      "button[aria-label*='All filters']",
+      "button[aria-label='All filters']",
+      "button.search-reusables__all-filters-pill-button"
+    ]) ||
+    Array.from(document.querySelectorAll("button, [role='button'], a")).find(
+      (el) => isVisibleElement(el) && visibleText(el) === "all filters" && !el.closest("[id^='cp-']")
+    ) ||
+    null
+  );
 }
 
 async function waitForFiltersModalOpen(timeoutMs = 3500) {
@@ -253,11 +271,85 @@ async function waitForFiltersModalOpen(timeoutMs = 3500) {
 }
 
 function findFilterApplyButton(modal) {
-  return getBySelectorList([
-    "button[aria-label*='Apply current filters']",
-    "button[aria-label*='Show']",
-    "button[data-control-name*='all_filters_apply']"
-  ], modal);
+  return (
+    getBySelectorList([
+      "button[aria-label*='Apply current filters']",
+      "button[aria-label*='Show']",
+      "button[data-control-name*='all_filters_apply']"
+    ], modal) ||
+    Array.from(modal.querySelectorAll("button, [role='button'], a")).find((el) => isVisibleElement(el) && /^(show( [\d,+]+)? results?|apply|done)$/.test(visibleText(el))) ||
+    null
+  );
+}
+
+// ── Experience level on LinkedIn's new search page ──
+// The new page (/jobs/search-results/) drops f_E from the link. "Entry-level" is a pill in the filter bar
+// (a <label>, green when on); the other levels are in "All filters". Checked 2026-12-07 on a real page.
+const LEVEL_WORDS = { internship: "internship", "entry level": "entry level", associate: "associate", "mid senior level": "mid senior level", "mid senior": "mid senior level", director: "director", executive: "executive" };
+const filterWords = (el) => visibleText(el).replace(/-/g, " ").replace(/\s*\(?[\d,+]+\)?$/, "").replace(/\s+/g, " ").trim();
+
+/** A filter checkbox / pill: on or off. */
+function isFilterOptionOn(el) {
+  const input = el.control || el.querySelector?.("input[type='checkbox'], input[type='radio']");
+  if (input) return Boolean(input.checked) || input.getAttribute("aria-checked") === "true";
+  return isEasyApplyPillActive(el);
+}
+
+function findLevelControl(root, level) {
+  return (
+    Array.from(root.querySelectorAll("label, [role='checkbox'], [role='radio'], [role='switch'], [role='option'], button, [role='button']")).find(
+      (el) => isVisibleElement(el) && !el.closest("[id^='cp-']") && filterWords(el) === level
+    ) || null
+  );
+}
+
+async function applyExperienceLevelOnNewSearch(settings) {
+  if (!/\/jobs\/search-results/.test(window.location.pathname)) return; // the classic page takes f_E
+  const wanted = Array.from(
+    new Set(parseListSetting(settings?.experienceLevel).map((v) => LEVEL_WORDS[normalizeLabel(String(v).replace(/-/g, " "))]).filter(Boolean))
+  );
+  if (!wanted.length) return;
+  const bar = () => document.getElementById("JobsSearchFilters") || document;
+  const missing = [];
+  for (const level of wanted) {
+    const pill = findLevelControl(bar(), level);
+    if (!pill) {
+      missing.push(level);
+      continue;
+    }
+    if (isFilterOptionOn(pill)) continue;
+    await resilientClick(pill, `${level} filter`);
+    await sleep(1800); // the results reload
+  }
+  if (missing.length) {
+    const allFiltersBtn = findAllFiltersButton();
+    const modal = allFiltersBtn ? (await resilientClick(allFiltersBtn, "All filters"), await waitForFiltersModalOpen(5000)) : null;
+    if (!modal) {
+      await logLine(`Experience level not set (${missing.join(", ")}): LinkedIn's filters could not be opened.`, "warn");
+      return;
+    }
+    let changed = 0;
+    for (const level of missing) {
+      const option = findLevelControl(modal, level);
+      if (!option) {
+        await debugLog(settings, "Experience level option not found", { level });
+        continue;
+      }
+      if (isFilterOptionOn(option)) continue;
+      await resilientClick(option, `${level} filter`);
+      changed += 1;
+      await sleep(250);
+    }
+    const apply = findFilterApplyButton(modal);
+    if (changed && apply) await resilientClick(apply, "Show results");
+    else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await sleep(1800);
+  }
+  const on = wanted.filter((level) => {
+    const el = findLevelControl(bar(), level);
+    return el ? isFilterOptionOn(el) : missing.includes(level);
+  });
+  await logLine(`Experience level: ${on.length ? on.join(", ") : "not confirmed"}`, on.length ? "info" : "warn");
 }
 
 async function setSwitchFilterByLabel(modal, labelText, enabled, settings) {
@@ -319,11 +411,7 @@ async function applyAdvancedFiltersIfNeeded(settings) {
     });
     return;
   }
-  const allFiltersBtn = getBySelectorList([
-    "button[aria-label*='All filters']",
-    "button[aria-label='All filters']",
-    "button.search-reusables__all-filters-pill-button"
-  ]);
+  const allFiltersBtn = findAllFiltersButton();
   if (!allFiltersBtn) {
     await logLine("All filters button not found (advanced filters skipped)", "warn");
     await debugLog(settings, "All filters button missing", { url: window.location.href });
@@ -338,7 +426,6 @@ async function applyAdvancedFiltersIfNeeded(settings) {
   }
 
   const optionTextValues = [
-    ...parseListSetting(settings.experienceLevel),
     ...parseListSetting(settings.jobType),
     ...parseListSetting(settings.industry),
     ...parseListSetting(settings.jobFunction),

@@ -148,3 +148,34 @@ function cpTooManyApplicants(text, max) {
   const over = Boolean(m[1] || m[3]);
   return Number(m[2]) + (over ? 1 : 0) > limit ? `${over ? "Over " : ""}${m[2]} applicants (your limit is ${limit})` : "";
 }
+
+const CP_NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15 };
+
+/**
+ * Years of experience a job post asks for: the LOWEST number that is really about experience (a post hiring
+ * junior 1+ / senior 5+ / staff 8+ fits from 1). 0 when none. Reads "Minimum 3 years", "Min. 3 yrs",
+ * "3 years minimum", "minimum of 3 years", "three years", "3-5 years", "2 to 4 yrs", "3+ yrs exp",
+ * "Experience: 3 Years", "3 Years Experience Required"; ignores "founded 10 years ago", "5 years warranty"...
+ */
+function cpYearsFromText(text) {
+  const raw = String(text || "")
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen)(?=[\s-]*(?:\+|plus)?\s*(?:years?|yrs?)\b)/gi, (w) => String(CP_NUMBER_WORDS[w.toLowerCase()]))
+    .replace(/\b(min|exp|yrs?)\./gi, "$1 ");
+  const re = /(\d{1,2})(?:\.\d)?\s*(\+|plus|(?:-|–|to)\s*\d{1,2}\+?)?\s*(?:years?|yrs?)\b/gi;
+  const values = [];
+  for (const m of raw.matchAll(re)) {
+    const n = Number(m[1]);
+    if (!Number.isFinite(n) || n <= 0 || n > 30) continue;
+    const prev = raw[m.index - 1] || " ";
+    if (/[\d.,₹$]/.test(prev)) continue; // part of a bigger number
+    const before = raw.slice(Math.max(0, m.index - 45), m.index);
+    const after = raw.slice(m.index + m[0].length, m.index + m[0].length + 60);
+    if (/^\s*(old|ago|of age|in business|in a row|running|warranty|history|young)\b/i.test(after) || /\b(founded|since|established|over the (?:past|last)|in the (?:past|last|next)|within|every|for the past)\s*$/i.test(before)) continue;
+    const aboutExperience =
+      Boolean(m[2]) ||
+      /^\s*'?s?\s*(of\s+)?(relevant\s+|professional\s+|hands[- ]on\s+|proven\s+|total\s+|industry\s+|work\s+)?(experience|exp\b|minimum|min\b|required|mandatory|needed|building|working|developing|in\s|as\s|with\s|designing|managing|leading)/i.test(after) ||
+      /\b(experience|exp|minimum|min|at least|atleast|requires?|required|need|needs)\b[^.\n]{0,25}$/i.test(before);
+    if (aboutExperience) values.push(n);
+  }
+  return values.length ? Math.min(...values) : 0;
+}

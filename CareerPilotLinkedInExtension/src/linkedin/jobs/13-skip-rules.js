@@ -56,14 +56,32 @@ function shouldSkipByRules(card, settings) {
   return { skip: false, reasonCode: "", reason: "" };
 }
 
+/**
+ * Years of experience a job asks for, 0 when it doesn't say. Only numbers about experience count ("3+ years",
+ * "2-4 yrs of experience", "minimum 5 years"), not "founded 15 years ago". A post hiring at several levels
+ * ("junior (1+ years), senior (5+ years) or staff (8+ years)") needs the lowest: it used to read 8 and skip.
+ */
 function extractYearsOfExperience(text) {
+  // One reader for every site (src/shared/role-match.js); the copy below is the fallback.
+  if (typeof cpYearsFromText === "function") return cpYearsFromText(text);
   const raw = String(text || "");
-  const matches = [...raw.matchAll(/(?:^|\s)(\d{1,2})\s*(?:\+|plus|-|to)?\s*(?:\d{0,2})?\s*years?/gi)];
-  if (!matches.length) return 0;
-  const values = matches
-    .map((m) => Number(m?.[1] || 0))
-    .filter((n) => Number.isFinite(n) && n >= 0 && n <= 40);
-  return values.length ? Math.max(...values) : 0;
+  const re = /(\d{1,2})(?:\.\d)?\s*(\+|plus|(?:-|–|to)\s*\d{1,2}\+?)?\s*(?:years?|yrs?)\b/gi;
+  const values = [];
+  for (const m of raw.matchAll(re)) {
+    const n = Number(m[1]);
+    if (!Number.isFinite(n) || n <= 0 || n > 30) continue;
+    const prev = raw[m.index - 1] || " ";
+    if (/[\d.,₹$]/.test(prev)) continue; // part of a bigger number
+    const before = raw.slice(Math.max(0, m.index - 45), m.index);
+    const after = raw.slice(m.index + m[0].length, m.index + m[0].length + 60);
+    if (/^\s*(old|ago|of age|in business|warranty|history|young)\b/i.test(after) || /\b(founded|since|established|over the (?:past|last)|in the (?:past|last|next)|within|every|for the past)\s*$/i.test(before)) continue;
+    const aboutExperience =
+      Boolean(m[2]) ||
+      /^\s*(of\s+)?(relevant\s+|professional\s+|hands[- ]on\s+|proven\s+|total\s+|industry\s+|work\s+)?(experience|exp\b|building|working|developing|in\s|as\s|with\s|designing|managing|leading)/i.test(after) ||
+      /\b(experience|exp\.?|minimum|min\.?|at least|atleast|requires?|required|need)\b[^.\n]{0,25}$/i.test(before);
+    if (aboutExperience) values.push(n);
+  }
+  return values.length ? Math.min(...values) : 0;
 }
 
 function getJobDescriptionText() {
@@ -224,12 +242,13 @@ function shouldSkipByDescription(description, settings) {
   if (Number.isFinite(configuredExperience) && configuredExperience >= 0) {
     const required = extractYearsOfExperience(text);
     if (required > 0) {
-      const allowed = configuredExperience + (settings.didMasters ? 2 : 0);
+      // Under 2 years: one year of slack ("1+ years" jobs take freshers too).
+      const allowed = configuredExperience + (settings.didMasters ? 2 : 0) + (configuredExperience < 2 ? 1 : 0);
       if (required > allowed) {
         return {
           skip: true,
           reasonCode: "EXPERIENCE_TOO_HIGH",
-          reason: `Required experience ${required} > allowed ${allowed}`
+          reason: `Required experience ${required} > allowed ${allowed} (you have ${configuredExperience})`
         };
       }
     }
@@ -284,26 +303,29 @@ function hasDailyEasyApplyLimitSignal(root = document) {
       return true;
     }
   }
-  const candidates = getAllBySelectorList(
-    [
-      ".artdeco-inline-feedback__message",
-      ".artdeco-inline-feedback",
-      "[role='alert']",
-      "[aria-live='polite']",
-      "[aria-live='assertive']",
-      ".artdeco-toast-item__message",
-      ".artdeco-toast-item",
-      ".jobs-easy-apply-modal",
-      ".artdeco-modal",
-      "[role='dialog']",
-      ".jobs-apply-button--top-card + .artdeco-inline-feedback__message",
-      ".jobs-unified-top-card .artdeco-inline-feedback__message",
-      ".jobs-s-apply",
-      ".jobs-unified-top-card",
-      ".job-details-jobs-unified-top-card__container--two-pane"
-    ],
-    targetRoot
-  );
+  const selectors = [
+    ".artdeco-inline-feedback__message",
+    ".artdeco-inline-feedback",
+    "[role='alert']",
+    "[aria-live='polite']",
+    "[aria-live='assertive']",
+    ".artdeco-toast-item__message",
+    ".artdeco-toast-item",
+    ".jobs-easy-apply-modal",
+    ".artdeco-modal",
+    "[role='dialog']",
+    ".jobs-apply-button--top-card + .artdeco-inline-feedback__message",
+    ".jobs-unified-top-card .artdeco-inline-feedback__message",
+    ".jobs-s-apply",
+    ".jobs-unified-top-card",
+    ".job-details-jobs-unified-top-card__container--two-pane"
+  ];
+  // The 2026 layout draws dialogs (this one included) inside LinkedIn's shadow root, which the page-wide
+  // look-up doesn't reach; and a dialog passed in is checked itself, not only the parts inside it.
+  // Every match of every selector (getAllBySelectorList stops at the first selector found: any small notice
+  // on the page hid the dialog).
+  const candidates = screenRoots.flatMap((r) => selectors.flatMap((sel) => Array.from(r.querySelectorAll?.(sel) || [])));
+  if (targetRoot instanceof Element) candidates.push(targetRoot);
 
   const scopedText = normalizeLabel(candidates.map((el) => String(el?.textContent || "")).join(" "));
   lastDailyEasyApplyLimitEvidence = "";
@@ -342,6 +364,21 @@ function hasDailyEasyApplyLimitSignal(root = document) {
   if (isExactDailyLimitMsg || (coreMatch && (hasTomorrowSignal || scopedText.includes("submit in a day") || scopedText.includes("per day")))) {
     lastDailyEasyApplyLimitEvidence = `matched:${coreMatch || "exact_daily_limit_message"}${hasTomorrowSignal ? "+tomorrow" : ""}`;
     return true;
+  }
+  return false;
+}
+
+/**
+ * Light check for the run's background watcher: only open dialogs (usually none) on the page and in LinkedIn's
+ * shadow root, not the whole details pane like hasDailyEasyApplyLimitSignal.
+ */
+function hasDailyLimitPopup() {
+  const roots = [document, document.getElementById("interop-outlet")?.shadowRoot].filter(Boolean);
+  for (const r of roots) {
+    for (const el of r.querySelectorAll("[role='dialog'], [role='alertdialog'], [aria-modal='true'], [data-sdui-screen*='EasyApplyFuseLimit' i]")) {
+      const t = String(el.textContent || "").toLowerCase();
+      if (el.matches("[data-sdui-screen]") || t.includes("easy apply limit") || (t.includes("limit") && t.includes("tomorrow"))) return true;
+    }
   }
   return false;
 }

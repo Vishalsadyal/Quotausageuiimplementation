@@ -282,6 +282,8 @@ export async function syncProfileToExtension(
     "careerpilot_preference_years_of_experience",
     "years_of_experience",
   ]);
+  const preferredDatePosted = pickFirstNonEmpty(mergedAnswers, ["cp_pref_date_posted"]);
+  const preferredExperienceLevels = parsePreferenceListInput(pickFirstNonEmpty(mergedAnswers, ["cp_pref_experience_levels"])).filter((v) => !/^any$/i.test(v));
   const preferredConfidenceLevel = pickFirstNonEmpty(mergedAnswers, ["cp_pref_confidence_level", "careerpilot_preference_confidence_level"]);
   const preferredRequireVisa = pickFirstNonEmpty(mergedAnswers, [
     "cp_pref_require_visa",
@@ -360,6 +362,8 @@ export async function syncProfileToExtension(
     filterLocations,
     jobType: preferredJobTypes,
     onSite: preferredWorkMode,
+    ...(preferredDatePosted ? { datePosted: preferredDatePosted } : {}),
+    ...(pickFirstNonEmpty(mergedAnswers, ["cp_pref_experience_levels"]) ? { experienceLevel: preferredExperienceLevels } : {}),
     contactEmail: user?.email || "",
     phoneNumber: derivePhoneNumber(phoneAnswer || user?.phone),
     phoneCountryCode: derivePhoneCountryCode(phoneAnswer || user?.phone),

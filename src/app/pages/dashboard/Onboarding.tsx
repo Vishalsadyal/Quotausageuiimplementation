@@ -2334,6 +2334,15 @@ export default function Onboarding() {
   };
 
   const buildExtensionSettingsPayload = (screeningAnswers: Record<string, string>) => {
+    // Filters chosen on the onboarding screens (saved there as answers): without them the extension kept its
+    // defaults (Past week, any experience level).
+    const list = (key: string) => String(screeningAnswers[key] || "").split(",").map((v) => v.trim()).filter((v) => v && !/^any$/i.test(v));
+    const searchFilters = {
+      ...(screeningAnswers.cp_pref_date_posted ? { datePosted: screeningAnswers.cp_pref_date_posted } : {}),
+      ...(screeningAnswers.cp_pref_experience_levels ? { experienceLevel: list("cp_pref_experience_levels") } : {}),
+      ...(screeningAnswers.cp_pref_job_types ? { jobType: list("cp_pref_job_types") } : {}),
+      ...(screeningAnswers.cp_pref_work_mode ? { onSite: list("cp_pref_work_mode") } : {}),
+    };
     const filterLocations = sanitizeLocationFilterValues(
       remoteWorkModeSelected ? preferences.searchLocations : [...preferences.searchLocations, ...preferences.preferredCountries],
     );
@@ -2374,6 +2383,7 @@ export default function Onboarding() {
       autoResumeOnAnswer: true,
       maxApplicationsPerRun: 200,
       maxSkipsPerRun: 50,
+      ...searchFilters,
       screeningAnswers,
     };
   };
@@ -2469,6 +2479,14 @@ export default function Onboarding() {
       await saveDraft();
 
       const screeningAnswerMap: Record<string, string> = {};
+      // Answers saved screen by screen (date posted, experience level...), then the ones just sent.
+      const saved = await fetch("/api/user/screening/answers?limit=500&scanLimit=2500", { credentials: "include" })
+        .then((r) => r.json())
+        .catch(() => null);
+      for (const item of (saved?.data?.answers || []) as Array<{ questionKey?: string; answer?: string }>) {
+        const key = String(item?.questionKey || "").trim().toLowerCase();
+        if (key && item?.answer && !(key in screeningAnswerMap)) screeningAnswerMap[key] = String(item.answer);
+      }
       for (const item of screeningPayloads) {
         screeningAnswerMap[item.questionKey] = item.answer;
       }

@@ -364,6 +364,98 @@ const indeedTimeout = (baseMs, maxMs = baseMs * 4) => Math.min(maxMs, Math.round
 const indeedInflight = () => Number(document.documentElement?.dataset.cpNetInflight || 0);
 const indeedOnline = () => new Promise((resolve) => (navigator.onLine ? resolve() : window.addEventListener("online", () => resolve(), { once: true })));
 
+const INDEED_CHALLENGE_SELECTOR = "iframe[src*='hcaptcha'], iframe[src*='challenges.cloudflare.com'], iframe[src*='recaptcha'], iframe[title*='challenge' i], iframe[title*='captcha' i], .cf-turnstile, #cf-turnstile, .h-captcha, .g-recaptcha, #challenge-stage";
+
+function indeedChallengeBox() {
+  // The checkbox frame itself first (tight outline), then its wrapper.
+  const all = Array.from(document.querySelectorAll(INDEED_CHALLENGE_SELECTOR)).sort((x, y) => (y.tagName === "IFRAME") - (x.tagName === "IFRAME"));
+  return all.find((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 30 && r.height > 20;
+  }) || null;
+}
+
+/** Point the user at the "I'm human" checkbox: scroll to it, pulse an outline, label it. Light: one element, moved each call. */
+function highlightIndeedChallenge() {
+  const box = indeedChallengeBox();
+  let label = document.getElementById("cp-human-hint");
+  if (!document.getElementById("cp-human-style")) {
+    const style = document.createElement("style");
+    style.id = "cp-human-style";
+    style.textContent = "@keyframes cp-human-pulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.55)}50%{box-shadow:0 0 0 8px rgba(245,158,11,0)}}";
+    (document.head || document.documentElement).appendChild(style);
+  }
+  if (!box) {
+    label?.remove();
+    return false;
+  }
+  if (!box.__cpHumanMarked) {
+    box.__cpHumanMarked = true;
+    box.style.outline = "4px solid #f59e0b";
+    box.style.outlineOffset = "4px";
+    box.style.borderRadius = box.style.borderRadius || "6px";
+    box.style.animation = "cp-human-pulse 1.4s ease-in-out infinite";
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    try {
+      box.focus?.({ preventScroll: true });
+    } catch {
+      // Cross-origin frame: the outline is enough.
+    }
+  }
+  if (!label) {
+    label = document.createElement("div");
+    label.id = "cp-human-hint";
+    label.textContent = "👇 Tick this box, then press Done in the AutoApply panel";
+    label.style.cssText = "position:absolute;z-index:2147483646;pointer-events:none;padding:6px 12px;border-radius:999px;background:#f59e0b;color:#fff;font:700 13px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap";
+    document.body.appendChild(label);
+  }
+  const r = box.getBoundingClientRect();
+  label.style.left = `${Math.max(8, r.left + window.scrollX)}px`;
+  label.style.top = `${Math.max(8, r.top + window.scrollY - 40)}px`;
+  return true;
+}
+
+/** The check was passed: Turnstile / hCaptcha / reCAPTCHA put their answer token in a hidden field. */
+function indeedChallengeSolved() {
+  return Array.from(document.querySelectorAll("[name='cf-turnstile-response'], [name='h-captcha-response'], [name='g-recaptcha-response']")).some((el) => String(el.value || "").length > 10);
+}
+
+/** "Done" pressed: really solved -> continue the run (it presses Continue / Submit); else ask again. */
+function confirmIndeedHumanDone() {
+  if (indeedChallengeSolved() || !indeedChallengeBox()) {
+    if (indeedPageProblem() === "challenge") {
+      addIndeedFeed(ICONS.alert, "Indeed still shows the check. Tick the box on the page, then press <strong>Done</strong> again.", "human");
+      return highlightIndeedChallenge();
+    }
+    clearIndeedChallengeHint();
+    addIndeedFeed(ICONS.check, "Verified, thanks! Continuing the application…");
+    resumeIndeedRun();
+    return true;
+  }
+  addIndeedFeed(ICONS.alert, "The box isn't ticked yet. Tick it on the page (it's outlined in orange), then press <strong>Done</strong> again.", "human");
+  const box = indeedChallengeBox();
+  if (box) box.__cpHumanMarked = false; // scroll to it again
+  highlightIndeedChallenge();
+  return false;
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target?.closest?.(".cp-human-done")) {
+    event.preventDefault();
+    event.stopPropagation();
+    confirmIndeedHumanDone();
+  }
+}, true);
+
+function clearIndeedChallengeHint() {
+  document.getElementById("cp-human-hint")?.remove();
+  for (const el of document.querySelectorAll(INDEED_CHALLENGE_SELECTOR)) {
+    if (!el.__cpHumanMarked) continue;
+    el.__cpHumanMarked = false;
+    el.style.outline = el.style.outlineOffset = el.style.animation = "";
+  }
+}
+
 /** "" or: offline | challenge (captcha / verification) | login. */
 function indeedPageProblem() {
   if (navigator.onLine === false) return "offline";
@@ -371,6 +463,7 @@ function indeedPageProblem() {
   const visibleCaptcha = Array.from(document.querySelectorAll("iframe[src*='hcaptcha'], iframe[src*='challenges.cloudflare.com'], iframe[title*='challenge' i]")).some(
     (f) => f.getBoundingClientRect().width > 50
   );
+  if (indeedChallengeSolved() && !/just a moment|attention required/i.test(document.title)) return "";
   if (visibleCaptcha || /just a moment|attention required/i.test(document.title) || INDEED_CHALLENGE_TEXT.test(indeedPageText().slice(0, 4000))) return "challenge";
   return "";
 }
@@ -535,6 +628,7 @@ function indeedExperienceReason({ title = "", experience = [], text = "" }, sett
 
 /** The smallest "N years" asked for in experience wording ("3+ years of experience", "minimum 2 years"), else null. */
 function indeedTextYears(text) {
+  if (typeof cpYearsFromText === "function") return cpYearsFromText(text) || null;
   const found = [];
   const pattern = /(?:(?:minimum|min\.?|at least)\s*(?:of\s*)?(\d{1,2})(?:\.\d)?\s*\+?\s*(?:years?|yrs?))|(?:(\d{1,2})(?:\.\d)?\s*(?:\+|plus)?\s*(?:-|to|–)?\s*(?:\d{1,2}\s*)?(?:years?|yrs?)(?:'s)?\s+(?:of\s+)?(?:[\w-]+\s+){0,3}?experience)/gi;
   for (const m of String(text || "").matchAll(pattern)) {
@@ -794,36 +888,53 @@ const INDEED_FLAG_ICONS = {
 const indeedFlagIcon = (name, color) =>
   `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none" aria-hidden="true">${INDEED_FLAG_ICONS[name]}</svg>`;
 const INDEED_FLAG_STYLES = {
-  easy: { text: "Easily apply", sub: "AutoApply CV can apply", color: "#4f38e0", bg: "#f4f2ff", border: "#d4ccff", icon: "bolt", iconColor: "#6047f5" },
-  company: { text: "Apply on company site", sub: "AutoApply CV skips it", color: "#4b5563", bg: "#f9fafb", border: "#e5e7eb", icon: "external", iconColor: "#9ca3af" },
-  expired: { text: "Expired", sub: "no longer open", color: "#4b5563", bg: "#f9fafb", border: "#e5e7eb", icon: "clock", iconColor: "#9ca3af" },
-  applied: { text: "Already applied", sub: "", color: "#047857", bg: "#ecfdf5", border: "#a7f3d0", icon: "check", iconColor: "#10b981" },
-  "applied-run": { text: "Applied by AutoApply CV", sub: "", color: "#047857", bg: "#ecfdf5", border: "#a7f3d0", icon: "check", iconColor: "#10b981" },
+  easy: { text: "Easily apply", sub: "AutoApply CV can apply", color: "#3b28cc", bg: "#ede9fe", border: "#7c3aed", icon: "bolt", iconColor: "#6d28d9" },
+  company: { text: "Apply on company site", sub: "AutoApply CV skips it", color: "#9a3412", bg: "#ffedd5", border: "#f97316", icon: "external", iconColor: "#ea580c" },
+  expired: { text: "Expired", sub: "no longer open", color: "#374151", bg: "#e5e7eb", border: "#6b7280", icon: "clock", iconColor: "#4b5563" },
+  applied: { text: "Already applied", sub: "", color: "#065f46", bg: "#d1fae5", border: "#10b981", icon: "check", iconColor: "#059669" },
+  "applied-run": { text: "Applied by AutoApply CV", sub: "", color: "#065f46", bg: "#d1fae5", border: "#10b981", icon: "check", iconColor: "#059669" },
   // This run's result for the job, with its reason ("In Pune (your locations: Mohali)").
-  "skipped-run": { text: "AutoApply · Skipped", sub: "", color: "#111827", bg: "#f9fafb", border: "#e5e7eb", icon: "skip", iconColor: "#9ca3af" },
-  "failed-run": { text: "AutoApply · Failed", sub: "", color: "#111827", bg: "#fef2f2", border: "#fecaca", icon: "alert", iconColor: "#ef4444" },
+  "skipped-run": { text: "AutoApply · Skipped", sub: "", color: "#92400e", bg: "#fef3c7", border: "#f59e0b", icon: "skip", iconColor: "#d97706" },
+  "failed-run": { text: "AutoApply · Failed", sub: "", color: "#991b1b", bg: "#fee2e2", border: "#ef4444", icon: "alert", iconColor: "#dc2626" },
 };
 
 function flagIndeedCards() {
-  const results = new Map((loadIndeedRun()?.results || []).map((r) => [r.jobId, r]));
+  const run = loadIndeedRun();
+  const results = new Map((run?.results || []).map((r) => [r.jobId, r]));
+  // Jobs this run will still apply to: "In line #2"... (the next one has its own spotlight).
+  const waiting = new Map(run?.status === "running" || run?.status === "paused" ? (run.queue || []).slice(run.index + 1).map((q, i) => [q.jobId, i + 2]) : []);
   for (const card of findIndeedCards()) {
     const job = readIndeedCard(card);
     const result = results.get(job.jobId);
     const runKind = result ? { applied: "applied-run", skipped: "skipped-run", failed: "failed-run" }[result.outcome] : "";
     const baseKind = runKind || job.type;
     const detail = runKind && runKind !== "applied-run" ? String(result.detail || "").replace(/\.$/, "") : "";
-    const kind = detail ? `${baseKind}:${detail}` : baseKind;
-    const style = INDEED_FLAG_STYLES[baseKind] && (detail ? { ...INDEED_FLAG_STYLES[baseKind], sub: detail } : INDEED_FLAG_STYLES[baseKind]);
+    const line = !runKind && waiting.get(job.jobId);
+    const kind = detail ? `${baseKind}:${detail}` : line ? `${baseKind}:line${line}` : baseKind;
+    const sub = detail || (line ? `In line #${line}` : "");
+    const style = INDEED_FLAG_STYLES[baseKind] && (sub ? { ...INDEED_FLAG_STYLES[baseKind], sub } : INDEED_FLAG_STYLES[baseKind]);
     const existing = card.querySelector(".cp-indeed-flag");
     if (existing?.dataset.kind === kind) continue;
     existing?.remove();
-    if (!style) continue;
+    // The visible tile (Indeed's bordered box), so the flag sits inside it and the border matches: one unit.
+    const tile = card.querySelector(".cardOutline, .job_seen_beacon") || card;
+    if (!style) {
+      if (tile.dataset.cpTile) {
+        tile.style.outline = tile.style.outlineOffset = tile.style.borderRadius = "";
+        delete tile.dataset.cpTile;
+      }
+      continue;
+    }
+    tile.dataset.cpTile = "1";
+    tile.style.outline = `2px solid ${style.border}`;
+    tile.style.outlineOffset = "-1px";
+    tile.style.borderRadius = tile.style.borderRadius || "10px";
     const flag = document.createElement("div");
     flag.className = "cp-indeed-flag";
     flag.dataset.kind = kind;
-    flag.style.cssText = `display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;padding:5px 10px;border-radius:8px;border:1px solid ${style.border};background:${style.bg};color:${style.color};font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif`;
-    flag.innerHTML = `${indeedFlagIcon(style.icon, style.iconColor)}<span>${indeedEscape(style.text)}</span>${style.sub ? `<span style="font-weight:400;color:#374151">${indeedEscape(style.sub)}</span>` : ""}`;
-    card.prepend(flag);
+    flag.style.cssText = `display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;padding:6px 10px;border-radius:8px;border:1.5px solid ${style.border};border-left-width:5px;background:${style.bg};color:${style.color};font:700 12.5px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.12)`;
+    flag.innerHTML = `${indeedFlagIcon(style.icon, style.iconColor)}<span>${indeedEscape(style.text)}</span>${style.sub ? `<span style="font-weight:500;color:#1f2937">${indeedEscape(style.sub)}</span>` : ""}`;
+    tile.prepend(flag);
   }
 }
 
@@ -858,9 +969,9 @@ window.addEventListener("message", (event) => {
 });
 
 // ------------------------------------------------------------------ feed + waits
-function addIndeedFeed(icon, html) {
+function addIndeedFeed(icon, html, kind = "") {
   const run = loadIndeedRun() || { feed: [] };
-  run.feed = [...(run.feed || []), { icon, html, time: indeedTime() }].slice(-80);
+  run.feed = [...(run.feed || []), { icon, html, time: indeedTime(), ...(kind ? { kind } : {}) }].slice(-80);
   run.progressAt = Date.now();
   saveIndeedRun(run);
   renderIndeedPanel();
@@ -927,7 +1038,10 @@ function pauseIndeedRun(reason) {
   if (!run || run.status !== "running") return;
   run.status = "paused";
   saveIndeedRun(run);
-  addIndeedFeed(ICONS.pause, reason || "Paused. Press Resume to continue.");
+  const human = /verify you.?re human/i.test(reason || "");
+  if (human) indeedTab = "feed";
+  addIndeedFeed(human ? ICONS.alert : ICONS.pause, reason || "Paused. Press Resume to continue.", human ? "human" : "");
+  if (human) highlightIndeedChallenge();
 }
 
 function resumeIndeedRun() {
@@ -1012,7 +1126,7 @@ async function queueIndeedPage(run, rescan = false) {
     const cards = findIndeedCards();
     return cards.length && indeedPageJobs.size ? "jobs" : null;
   }, { baseMs: 15000, maxMs: 90000 });
-  if (!ready.ok && ready.problem === "challenge") return pauseIndeedRun("Indeed is asking you to verify you're human. Solve it on the page, then press <strong>Resume</strong>.");
+  if (!ready.ok && ready.problem === "challenge") return pauseIndeedRun("Indeed is asking you to verify you're human. Tick the box on the page, then press <strong>Done</strong>.");
   indeedJobs = readIndeedPageJobs();
   const done = new Set(run.results.map((r) => r.jobId));
   const onPage = new Map(indeedJobs.map((job) => [job.jobId, job]));
@@ -1035,6 +1149,10 @@ async function queueIndeedPage(run, rescan = false) {
     }
     queue.push({ jobId: job.jobId, url: job.url, title: job.title, company: job.company });
   }
+  // Top to bottom, as the page shows them now (after a job Indeed reshuffles the list: the queue used to keep its
+  // old order and jump around the page). Jobs no longer on the page go last.
+  const position = new Map(indeedJobs.map((job, i) => [job.jobId, i]));
+  queue.sort((a, b) => (position.get(a.jobId) ?? 1e9) - (position.get(b.jobId) ?? 1e9));
   indeedDebug(rescan ? "Results page re-checked" : "Results page read", {
     search: indeedUrlParams(location.href),
     matchesDashboard: isIndeedSearchFor(location.href, indeedSearchUrl(run.plan?.terms?.[run.plan.termIndex] || indeedCurrentTerm(), settings)),
@@ -1096,7 +1214,7 @@ async function openIndeedApplyForm(run) {
     return null;
   }, { baseMs: 20000, maxMs: 120000 });
   if (!ready.ok) {
-    if (ready.problem === "challenge") return pauseIndeedRun("Indeed is asking you to verify you're human. Solve it on the page, then press <strong>Resume</strong>.");
+    if (ready.problem === "challenge") return pauseIndeedRun("Indeed is asking you to verify you're human. Tick the box on the page, then press <strong>Done</strong>.");
     return finishIndeedJob(run, job, "failed", "The job page didn't show an Apply button, even after waiting for it to load.");
   }
   if (ready.value.gone) return finishIndeedJob(run, job, "skipped", "Indeed says this job page doesn't exist or has expired.");
@@ -1161,6 +1279,72 @@ function indeedOptionText(input) {
   return indeedClean(byFor?.textContent || input.closest("label")?.textContent || input.getAttribute("aria-label") || input.value || "");
 }
 
+/** Kind of a single text-like input: number, textarea, date (also text boxes with a date placeholder), combobox, text. */
+function indeedInputType(el) {
+  if (el.tagName === "TEXTAREA") return "textarea";
+  if (el.type === "date" || /^(mm|dd|yyyy)[/.-](dd|mm|yyyy)/i.test(el.placeholder || "") || el.getAttribute("data-testid")?.match(/date/i)) return "date";
+  if (el.type === "number" || el.inputMode === "numeric" || el.inputMode === "decimal") return "number";
+  if (el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list") return "combobox";
+  return "text";
+}
+
+/** A file was already uploaded in this box (Indeed shows the file name / a Remove or Replace button). */
+function indeedFileAttached(box) {
+  return /\.(pdf|docx?|rtf|txt|jpe?g|png)\b|\b(remove|replace|delete) file\b/i.test(box.textContent || "");
+}
+
+/** Read a date answer ("2026-12-20", "20/12/2026", "Immediately", "in 30 days", "2 weeks", "1 month notice"). */
+function indeedParseDate(answer) {
+  const text = indeedClean(answer).toLowerCase();
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12);
+  m = text.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+  if (m) {
+    // Indian answers are day-first; a first number over 12 can only be a day either way.
+    const [a, b] = [+m[1], +m[2]];
+    return b > 12 ? new Date(+m[3], a - 1, b, 12) : new Date(+m[3], b - 1, a, 12);
+  }
+  if (/immediate|asap|right away|today|now|0 days?/.test(text)) return today;
+  m = text.match(/(\d+)\s*(day|week|month)/);
+  if (m) {
+    const n = +m[1];
+    const d = new Date(today);
+    if (m[2] === "day") d.setDate(d.getDate() + n);
+    else if (m[2] === "week") d.setDate(d.getDate() + n * 7);
+    else d.setMonth(d.getMonth() + n);
+    return d;
+  }
+  const parsed = Date.parse(text);
+  return Number.isNaN(parsed) ? null : new Date(parsed);
+}
+
+/** The date written the way this field wants it (native date input, or the placeholder's order). */
+function indeedFormatDate(el, date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const [y, mo, d] = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())];
+  if (el.type === "date") return `${y}-${mo}-${d}`;
+  const ph = String(el.placeholder || "").toLowerCase();
+  const sep = (ph.match(/[/.-]/) || ["/"])[0];
+  if (/^yyyy/.test(ph)) return [y, mo, d].join(sep);
+  if (/^dd/.test(ph)) return [d, mo, y].join(sep);
+  return [mo, d, y].join(sep);
+}
+
+/** Type-and-pick field: after typing, click the closest suggestion Indeed shows. */
+function pickIndeedSuggestion(el, value) {
+  setTimeout(() => {
+    const listId = el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
+    const list = (listId && document.getElementById(listId)) || document;
+    const options = Array.from(list.querySelectorAll("[role='option']")).filter((o) => o.getBoundingClientRect().width > 0);
+    if (!options.length) return;
+    const want = indeedNorm(value);
+    const best = options.find((o) => indeedNorm(o.textContent) === want) || options.find((o) => indeedNorm(o.textContent).includes(want)) || options[0];
+    indeedPress(best);
+  }, 900);
+}
+
 /**
  * The questions on this step that still need an answer: empty text / number / textarea fields, unpicked
  * radio groups and dropdowns, required checkbox groups with nothing ticked. Prefilled fields (Indeed fills
@@ -1172,6 +1356,14 @@ function readIndeedQuestions() {
   const inputs = Array.from(root.querySelectorAll("input, textarea, select")).filter((el) => el.type !== "hidden" && el.type !== "file" && visible(el));
   const questions = [];
   const groups = new Map();
+  // File uploads (certificate, cover letter…): the input itself is usually hidden behind a styled button.
+  for (const el of root.querySelectorAll("input[type='file']")) {
+    const box = el.closest("fieldset, [role='group'], label, div");
+    if (!box || box.getBoundingClientRect().width === 0 || box.closest(`#${PANEL_ID}`) || el.files?.length) continue;
+    const label = indeedFieldLabel(el) || indeedClean(box.textContent).slice(0, 120);
+    const required = el.required || el.getAttribute("aria-required") === "true" || /\*\s*$|\brequired\b/i.test(label);
+    if (required && !/\(optional\)/i.test(label) && !indeedFileAttached(box)) questions.push({ type: "file", label, el, options: [] });
+  }
   for (const el of inputs) {
     if (el.type === "radio" || el.type === "checkbox") {
       const key = el.name || el.closest("fieldset")?.id || indeedFieldLabel(el);
@@ -1188,7 +1380,7 @@ function readIndeedQuestions() {
       if (!chosen) questions.push({ type: "select", label, el, options: Array.from(el.options).filter((o) => o.value).map((o) => ({ text: indeedClean(o.textContent), value: o.value })) });
       continue;
     }
-    if (!String(el.value || "").trim()) questions.push({ type: el.type === "number" ? "number" : el.tagName === "TEXTAREA" ? "textarea" : el.type === "date" ? "date" : "text", label, el, options: [] });
+    if (!String(el.value || "").trim()) questions.push({ type: indeedInputType(el), label, el, options: [] });
   }
   for (const g of groups.values()) {
     if (g.inputs.some((i) => i.checked)) continue;
@@ -1257,7 +1449,7 @@ async function askIndeedAnswer(question) {
   if (!indeedUserSettings) await loadIndeedUserSettings();
   const fromYears = indeedExperienceAnswer(question);
   if (fromYears) return fromYears;
-  const type = { select: "radio", radio: "radio", checkbox: "checkbox", number: "number" }[question.type] || "text";
+  const type = { select: "radio", radio: "radio", checkbox: "checkbox", number: "number", date: "date", textarea: "textarea" }[question.type] || "text";
   const options = question.options.map((o) => o.text).filter((t) => !INDEED_SKIP_OPTION.test(t));
   const response = await indeedMessage({ type: "CP_AI_ANSWER", question: question.label, questionType: type, options, skipSaved: cpForeignSalary(question.label), jobContext: { source: "indeed" } }, 25000);
   indeedSignedOut = response?.reason === "NOT_SIGNED_IN";
@@ -1304,14 +1496,30 @@ function fillIndeedQuestion(question, answer, { allowSkip = false } = {}) {
     for (const option of new Set(picked)) if (!option.el.checked) indeedPress(option.el);
     return picked.map((o) => o.text).join(", ");
   }
-  if (question.type === "date") return "";
+  if (question.type === "file") return "";
+  if (question.type === "date") {
+    const date = indeedParseDate(answer);
+    if (!date) return "";
+    const text = indeedFormatDate(question.el, date);
+    indeedSetValue(question.el, text);
+    return text;
+  }
   let value = String(answer).trim();
   if (question.type === "number") {
-    const number = (value.replace(/,/g, "").match(/-?\d+(?:\.\d+)?/) || [])[0];
+    let number = (value.replace(/,/g, "").match(/-?\d+(?:\.\d+)?/) || [])[0];
     if (!number) return "";
+    // Whole-number fields (step 1 / numeric keypad) refuse "2.5".
+    if (question.el.step === "1" || question.el.inputMode === "numeric") number = String(Math.round(Number(number)));
+    const min = question.el.min !== "" ? Number(question.el.min) : null;
+    const max = question.el.max !== "" ? Number(question.el.max) : null;
+    if (min !== null && !Number.isNaN(min) && Number(number) < min) number = String(min);
+    if (max !== null && !Number.isNaN(max) && Number(number) > max) number = String(max);
     value = number;
   }
-  indeedSetValue(question.el, value.slice(0, question.type === "textarea" ? 2000 : 300));
+  const limit = question.el.maxLength > 0 ? question.el.maxLength : question.type === "textarea" ? 2000 : 300;
+  value = value.slice(0, limit);
+  indeedSetValue(question.el, value);
+  if (question.type === "combobox") pickIndeedSuggestion(question.el, value);
   return value;
 }
 
@@ -1348,7 +1556,7 @@ function askIndeedInSidebar(question, suggestion) {
     else panel.appendChild(card);
   }
   const choice = ["radio", "select", "checkbox"].includes(question.type);
-  const kind = { radio: "Pick one", select: "Pick one", checkbox: "Pick one or more", number: "Number", textarea: "Text", date: "Date" }[question.type] || "Text";
+  const kind = { radio: "Pick one", select: "Pick one", checkbox: "Pick one or more", number: "Number", textarea: "Long text", date: "Date", combobox: "Type & pick" }[question.type] || "Text";
   const picked = new Set();
   return new Promise((resolve) => {
     let done = false;
@@ -1396,7 +1604,7 @@ function askIndeedInSidebar(question, suggestion) {
     const submit = (value) => {
       const answer = indeedClean(value);
       if (!answer) return show("Type or pick an answer first.");
-      const entered = question.type === "date" ? (indeedSetValue(question.el, answer), answer) : fillIndeedQuestion(question, answer, { allowSkip: true });
+      const entered = fillIndeedQuestion(question, answer, { allowSkip: true });
       if (!entered) return show(`"${answer}" doesn't fit this question.`);
       saveIndeedAnswer(question, entered);
       addIndeedFeed(ICONS.check, `You answered: ${indeedEscape(entered)} (saved to your answer bank)`);
@@ -1455,7 +1663,7 @@ async function runIndeedForm(run) {
     }
     if (!ready.ok) {
       if (ready.problem === "challenge") {
-        pauseIndeedRun("Indeed is asking you to verify you're human. Solve it on the page, then press <strong>Resume</strong>; the form continues from here.");
+        pauseIndeedRun("Indeed is asking you to verify you're human. Tick the box on the page, then press <strong>Done</strong>; the form continues from here.");
         return "";
       }
       if (ready.problem === "login") {
@@ -1469,8 +1677,24 @@ async function runIndeedForm(run) {
     const heading = indeedClean(indeedFormRoot().querySelector("h1, h2")?.textContent);
     setIndeedStatus(`Form step ${step + 1}`);
 
-    // Answer what this step still needs.
-    for (const question of readIndeedQuestions()) {
+    // Answer what this step still needs. A few passes: answering one can reveal another (nested dropdowns, "If yes…").
+    const asked = new Set();
+    for (let pass = 0; pass < 3; pass += 1) {
+    const fresh = readIndeedQuestions().filter((q) => !asked.has(`${q.type}|${q.label}`));
+    if (!fresh.length) break;
+    for (const question of fresh) {
+      asked.add(`${question.type}|${question.label}`);
+      if (question.type === "file") {
+        const unfocusFile = focusIndeedQuestion(question);
+        addIndeedFeed(ICONS.alert, `Indeed wants a file: "<strong>${indeedEscape(question.label)}</strong>". Attach it on the form; the run continues by itself.`);
+        setIndeedStatus("Attach the file on the form");
+        setIndeedWait("Waiting for your file", 180000);
+        const attached = await indeedWaitWhileBusy(() => (readIndeedQuestions().some((q) => q.type === "file" && q.label === question.label) ? null : "attached"), { baseMs: 180000, maxMs: 180000, busy: () => false, everyMs: 1000 });
+        unfocusFile();
+        if (!attached) return `"${question.label}" needs a file and none was attached in 3 minutes.`;
+        addIndeedFeed(ICONS.check, "File attached.");
+        continue;
+      }
       addIndeedFeed(ICONS.edit, `Indeed asks: <strong>${indeedEscape(question.label)}</strong>`);
       const unfocus = focusIndeedQuestion(question);
       const reading = indeedRandom([1200, 2500]);
@@ -1498,6 +1722,7 @@ async function runIndeedForm(run) {
       }
       await indeedSleep(indeedRandom([400, 900]));
       unfocus();
+    }
     }
 
     // Read the step like a person, then move on.
@@ -1545,7 +1770,7 @@ async function indeedRunTick() {
     setIndeedStatus("Offline…");
     return setIndeedWait("Waiting for the internet connection", 60000);
   }
-  if (problem === "challenge") return pauseIndeedRun("Indeed is asking you to verify you're human. Solve it on the page, then press <strong>Resume</strong>.");
+  if (problem === "challenge") return pauseIndeedRun("Indeed is asking you to verify you're human. Tick the box on the page, then press <strong>Done</strong>.");
   const job = run.queue[run.index];
 
   // Indeed's confirmation page: applied.
@@ -1595,6 +1820,7 @@ async function indeedRunTick() {
     try {
       await queueIndeedPage(run);
       indeedRescannedUrl = location.href;
+      flagIndeedCards(); // "In line #2"... on the cards right away
     } finally {
       indeedBusy = false;
     }
@@ -1751,7 +1977,15 @@ function renderIndeedPanel() {
   else {
     const feed = run?.feed || [];
     html = feed.length
-      ? [...feed].reverse().map((item) => `<div class="cp-ai-card"><span class="cp-ai-icon">${item.icon}</span><span class="cp-ai-text">${item.html}</span><span class="cp-ai-time">${indeedEscape(item.time)}</span></div>`).join("")
+      ? [...feed]
+          .reverse()
+          .map((item, i) => {
+            const human = i === 0 && item.kind === "human" && run?.status === "paused";
+            const style = human ? ` style="border:2px solid #f59e0b;background:#fef3c7;color:#78350f;font-weight:600;animation:cp-human-pulse 1.4s ease-in-out infinite"` : "";
+            const extra = human ? `<br><span style="font-weight:700;color:#b45309">👉 Look for the outlined box on the page and tick it.</span><br><button type="button" class="cp-human-done" style="margin-top:6px;padding:6px 16px;border:0;border-radius:999px;background:#16a34a;color:#fff;font:700 12.5px system-ui,sans-serif;cursor:pointer">Done ✓</button>` : "";
+            return `<div class="cp-ai-card"${style}><span class="cp-ai-icon">${item.icon}</span><span class="cp-ai-text">${item.html}${extra}</span><span class="cp-ai-time">${indeedEscape(item.time)}</span></div>`;
+          })
+          .join("")
       : empty(ICONS.sparkle, "Indeed Copilot is standing by. Press <strong>Start</strong> to apply to the Easily apply jobs on this page.");
   }
   if (log && log.dataset.html !== html) {
@@ -1921,6 +2155,9 @@ function unmountIndeedPanel() {
       if (!indeedUserSettings && Date.now() - indeedSettingsTriedAt > 5000) void loadIndeedUserSettings().then(() => renderIndeedPanel());
       renderIndeedPanel();
     } else if (indeedPanel) unmountIndeedPanel();
+    const lastFeed = run?.feed?.[run.feed.length - 1];
+    if (run?.status === "paused" && lastFeed?.kind === "human" && !document.hidden) highlightIndeedChallenge();
+    else if (document.getElementById("cp-human-hint")) clearIndeedChallengeHint();
     void indeedRunTick();
   };
 

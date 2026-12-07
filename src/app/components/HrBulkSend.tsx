@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Send, X } from "lucide-react";
+import { ChevronDown, Loader2, Mail, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { CHROME_STORE_URL } from "src/lib/extension-store";
 import { isStockMessage, recruiterTemplate, type AboutMe } from "src/lib/hr-message";
@@ -29,6 +29,7 @@ type Queue = {
 type Counts = { phone: number; email: number };
 type Reply = { ok: boolean; error?: string; queue?: Queue | null; sentToday?: Counts; left?: Counts };
 type Templates = { wa: string; subject: string; email: string };
+type Mode = "both" | "phone" | "email";
 
 const STATUS: Record<ItemStatus, { label: string; tone: string }> = {
   waiting: { label: "Waiting", tone: "text-gray-500" },
@@ -43,6 +44,8 @@ const STATUS: Record<ItemStatus, { label: string; tone: string }> = {
 /** Only an email has to be asked about. A WhatsApp chat is looked at before anything is sent to it again. */
 const asks = (i: { status: ItemStatus; kind: string }) => i.status === "unsure" && i.kind === "email";
 const SAVED_KEY = "cp:hrBulkMessage";
+// Phones and tablets can't run the extension: there each contact is messaged with its own WhatsApp / Email button.
+const onPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
 function ask(type: string, payload: Record<string, unknown> = {}, timeoutMs = 3000) {
   return new Promise<Record<string, unknown> | null>((resolve) => {
@@ -103,6 +106,15 @@ export function HrBulkSend({
   const [startedHere, setStartedHere] = useState(false);
   const [text, setText] = useState<Templates | null>(null);
   const [use, setUse] = useState({ phone: true, email: true });
+  const [mode, setMode] = useState<Mode>("both"); // WhatsApp only, email only, or both
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent) => menuRef.current?.contains(e.target as Node) || setMenuOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menuOpen]);
   const onSentRef = useRef(onSent);
   onSentRef.current = onSent;
 
@@ -144,7 +156,10 @@ export function HrBulkSend({
 
   const standard = recruiterTemplate(myName, about);
 
-  const openDialog = async () => {
+  const openDialog = async (pick: Mode) => {
+    setMenuOpen(false);
+    setMode(pick);
+    setUse({ phone: pick !== "email", email: pick !== "phone" });
     setBusy(true);
     const reply = await act("status");
     if (!reply || !("queue" in reply)) {
@@ -201,20 +216,65 @@ export function HrBulkSend({
   const field = "w-full rounded-xl border border-gray-200 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400";
   const small = "rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50";
 
+  if (onPhone()) {
+    return (
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+        <ResumeButton resume={resume} />
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+          Tap <b>WhatsApp</b> or <b>Email</b> on a contact to message them from your phone. &quot;Message all&quot; (one click for everyone) works on a computer with Chrome.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="flex flex-col items-start gap-1 sm:items-end">
         <div className="flex flex-wrap items-center gap-2">
         <ResumeButton resume={resume} />
-        <button
-          type="button"
-          onClick={() => resume.ensure(() => void openDialog())}
-          disabled={busy || running || !canSend}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-        >
-          {busy && !open ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-          Message all ({plan.phone.length} WhatsApp · {plan.email.length} email)
-        </button>
+        <div ref={menuRef} className="relative inline-flex">
+          <button
+            type="button"
+            onClick={() => resume.ensure(() => void openDialog("both"))}
+            disabled={busy || running || !canSend}
+            className="inline-flex items-center gap-1.5 rounded-l-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {busy && !open ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            Message all ({plan.phone.length} WhatsApp · {plan.email.length} email)
+          </button>
+          <button
+            type="button"
+            aria-label="Send WhatsApp only or email only"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+            disabled={busy || running || !canSend}
+            className="rounded-r-xl border-l border-emerald-500 bg-emerald-600 px-2 text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+          {menuOpen && (
+            <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-60 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+              {([
+                ["both", <Send key="i" className="h-4 w-4 text-emerald-600" />, "WhatsApp + email", plan.phone.length + plan.email.length],
+                ["phone", <MessageCircle key="i" className="h-4 w-4 text-emerald-600" />, "WhatsApp only", plan.phone.length],
+                ["email", <Mail key="i" className="h-4 w-4 text-sky-600" />, "Email only", plan.email.length],
+              ] as const).map(([pick, icon, label, n]) => (
+                <button
+                  key={pick}
+                  type="button"
+                  role="menuitem"
+                  disabled={!n}
+                  onClick={() => resume.ensure(() => void openDialog(pick))}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-50 disabled:text-gray-400"
+                >
+                  {icon}
+                  <span className="flex-1">{label}</span>
+                  <span className="text-xs font-semibold text-gray-500">{n}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         </div>
         <span className="text-[11px] text-amber-700">⚠ Keep it to about 20 WhatsApp messages a day{sentToday > 0 ? ` (${sentToday} sent today)` : ""}, to protect your number.</span>
       </div>
@@ -262,23 +322,32 @@ export function HrBulkSend({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Message all contacts">
           <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-              <div className="text-sm font-bold text-gray-900">Message {chosen.length} recruiters</div>
+              <div className="text-sm font-bold text-gray-900">{mode === "phone" ? "WhatsApp" : mode === "email" ? "Email" : "Message"} {chosen.length} recruiters</div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-1 text-gray-400 hover:bg-gray-100">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 overflow-y-auto p-4">
-              <label className="flex items-center gap-2 text-xs font-bold text-gray-800">
-                <input type="checkbox" checked={use.phone} onChange={(e) => setUse({ ...use, phone: e.target.checked })} /> WhatsApp ({plan.phone.length})
-              </label>
-              <textarea rows={12} className={field} aria-label="WhatsApp message" disabled={!use.phone} value={text.wa} onChange={(e) => setText({ ...text, wa: e.target.value })} />
-              <label className="flex items-center gap-2 text-xs font-bold text-gray-800">
-                <input type="checkbox" checked={use.email} onChange={(e) => setUse({ ...use, email: e.target.checked })} /> Email ({plan.email.length})
-              </label>
-              <input className={field} aria-label="Email subject" disabled={!use.email} value={text.subject} onChange={(e) => setText({ ...text, subject: e.target.value })} />
-              <textarea rows={12} className={field} aria-label="Email message" disabled={!use.email} value={text.email} onChange={(e) => setText({ ...text, email: e.target.value })} />
-              {(text.wa !== standard || text.email !== standard) && (
-                <button type="button" onClick={() => setText({ ...text, wa: standard, email: standard })} className="text-xs font-bold text-emerald-700 underline">
+              {/* "WhatsApp only" / "Email only" show just that message; "WhatsApp + email" can still untick one. */}
+              {mode !== "email" && (
+                <>
+                  <label className="flex items-center gap-2 text-xs font-bold text-gray-800">
+                    {mode === "both" && <input type="checkbox" checked={use.phone} onChange={(e) => setUse({ ...use, phone: e.target.checked })} />} WhatsApp ({plan.phone.length})
+                  </label>
+                  <textarea rows={12} className={field} aria-label="WhatsApp message" disabled={!use.phone} value={text.wa} onChange={(e) => setText({ ...text, wa: e.target.value })} />
+                </>
+              )}
+              {mode !== "phone" && (
+                <>
+                  <label className="flex items-center gap-2 text-xs font-bold text-gray-800">
+                    {mode === "both" && <input type="checkbox" checked={use.email} onChange={(e) => setUse({ ...use, email: e.target.checked })} />} Email ({plan.email.length})
+                  </label>
+                  <input className={field} aria-label="Email subject" disabled={!use.email} value={text.subject} onChange={(e) => setText({ ...text, subject: e.target.value })} />
+                  <textarea rows={12} className={field} aria-label="Email message" disabled={!use.email} value={text.email} onChange={(e) => setText({ ...text, email: e.target.value })} />
+                </>
+              )}
+              {((use.phone && text.wa !== standard) || (use.email && text.email !== standard)) && (
+                <button type="button" onClick={() => setText({ ...text, wa: use.phone ? standard : text.wa, email: use.email ? standard : text.email })} className="text-xs font-bold text-emerald-700 underline">
                   Use the message with my details (experience, CTC, notice period…)
                 </button>
               )}
@@ -287,7 +356,7 @@ export function HrBulkSend({
                 <button type="button" onClick={resume.open} className="text-xs font-bold underline">Change</button>
               </p>
               <p className="text-[11px] text-gray-500">
-                {"{name}, {job_title} and {company}"} are filled in for each recruiter. Sent from your own WhatsApp Web and Gmail, so sign in to both and keep Chrome open: a tab opens for each
+                {"{name}, {job_title} and {company}"} are filled in for each recruiter. Sent from your own {mode === "phone" ? "WhatsApp Web, so sign in to it" : mode === "email" ? "Gmail, so sign in to it" : "WhatsApp Web and Gmail, so sign in to both"} and keep Chrome open: a tab opens for each
                 message, a few every minute.
               </p>
             </div>
