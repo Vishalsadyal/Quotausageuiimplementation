@@ -40,7 +40,6 @@ const HowItWorks = lazy(() => import('./pages/HowItWorks'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 const AutoApply = lazy(() => import('./pages/AutoApply'));
 const AutoApplyLinkedIn = lazy(() => import('./pages/AutoApplyLinkedIn'));
-const AutoApplyJobs = lazy(() => import('./pages/AutoApplyJobs'));
 const AutoApplyChromeExtension = lazy(() => import('./pages/AutoApplyChromeExtension'));
 const NaukriAutoApply = lazy(() => import('./pages/NaukriAutoApply'));
 const IndeedAutoApply = lazy(() => import('./pages/IndeedAutoApply'));
@@ -201,7 +200,7 @@ const routes = createRoutesFromElements(
       <Route path="pricing" element={<Suspense fallback={<PageLoader />}><Pricing /></Suspense>} />
       <Route path="auto-apply" element={<Suspense fallback={<PageLoader />}><AutoApply /></Suspense>} />
       <Route path="auto-apply-linkedin" element={<Suspense fallback={<PageLoader />}><AutoApplyLinkedIn /></Suspense>} />
-      <Route path="auto-apply-jobs" element={<Suspense fallback={<PageLoader />}><AutoApplyJobs /></Suspense>} />
+      <Route path="auto-apply-jobs" element={<Navigate to="/auto-apply" replace />} />
       <Route path="auto-apply-chrome-extension" element={<Suspense fallback={<PageLoader />}><AutoApplyChromeExtension /></Suspense>} />
       <Route path="naukri-auto-apply" element={<Suspense fallback={<PageLoader />}><NaukriAutoApply /></Suspense>} />
       <Route path="indeed-auto-apply" element={<Suspense fallback={<PageLoader />}><IndeedAutoApply /></Suspense>} />

@@ -17,6 +17,7 @@ import { LockedPreview } from "../../components/LockedPreview";
 import { EMPTY_JOB_FILTER, JobBadges, PostDescription, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
 import { OTHER_ROLES, matchesSearch, titleExcluded, type HrPoolFacets } from "src/lib/hr-job-filters";
 import { HrBulkSend, fillTemplate, withResume } from "../../components/HrBulkSend";
+import { HrBulkSendLocked } from "../../components/HrBulkSendLocked";
 import { recruiterTemplate, type AboutMe } from "src/lib/hr-message";
 import { ResumeDialog, useHrResume, type ResumeLinkInfo } from "../../components/HrResume";
 import { HrFilters } from "../../components/HrFilters";
@@ -126,7 +127,7 @@ function timeAgo(iso: string) {
 }
 
 function introMessage(c: HrContactRow, myName: string, about?: AboutMe) {
-  return fillTemplate(recruiterTemplate(myName, about), { id: "", kind: c.kind, value: c.value, name: c.recruiterName, company: c.company, jobTitle: c.jobTitle });
+  return fillTemplate(recruiterTemplate(myName, about), { id: "", kind: c.kind, value: c.value, name: c.recruiterName, company: c.company, jobTitle: c.jobTitle, postUrl: c.postUrl });
 }
 
 const EXCLUDE_KEY = "cp:hrExcludeTitles";
@@ -312,7 +313,7 @@ export default function HrContacts() {
     () =>
       (tab === "today" ? visibleToday : historyByDay.flatMap(([, items]) => items))
         .filter((d) => !d.sentAt && (d.contact.kind === "phone" ? d.contact.waStatus : d.contact.emailStatus) !== "invalid")
-        .map(({ id, contact: c }) => ({ id, kind: c.kind, value: c.value, name: c.recruiterName, company: c.company, jobTitle: c.jobTitle })),
+        .map(({ id, contact: c }) => ({ id, kind: c.kind, value: c.value, name: c.recruiterName, company: c.company, jobTitle: c.jobTitle, postUrl: c.postUrl })),
     [tab, visibleToday, historyByDay]
   );
 
@@ -455,8 +456,8 @@ export default function HrContacts() {
         <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
           <h2 className="text-sm font-bold text-gray-900">Settings</h2>
           <SettingRow
-            title="Share recruiters I message"
-            description="When you send a WhatsApp or email from the extension, the recruiter's name, contact and role are added to the shared HR Contacts list. Turning this off stops your future sends from being added."
+            title="Share recruiters I find or message"
+            description="When the extension finds a recruiter's WhatsApp number or email in a LinkedIn hiring post, or you message one, their name, contact and role are added to the shared HR Contacts list. Turning this off stops anything new from being added."
             checked={data.settings.shareOutreachContacts}
             busy={savingSetting === "shareOutreachContacts"}
             onChange={(v) => void saveSetting("shareOutreachContacts", v)}
@@ -581,6 +582,11 @@ function LockedView({
 
       {demo.length > 0 && (
         <div className="space-y-2">
+          {/* The Pro Connect "Message all" button, locked: shows free / Pro users that automatic sending exists. */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-gray-600">Your {demo.length} free contacts today. Message them one by one, or everyone at once with Pro Connect:</p>
+            <HrBulkSendLocked whatsapp={data.pool.onWhatsApp} email={data.pool.emails} />
+          </div>
           <HrFilters
             roles={data.rolePhrases}
             facets={facets}
@@ -597,8 +603,22 @@ function LockedView({
               ))}
             </div>
           ) : (
-            <div className="rounded-2xl border border-gray-200 bg-white px-6 py-4 text-center text-sm text-gray-500">
-              None of today&apos;s free contacts match these filters.
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-purple-200 bg-gradient-to-r from-purple-50 to-indigo-50 px-6 py-4 text-center sm:flex-row sm:justify-between sm:text-left">
+              <p className="text-sm text-gray-700">
+                None of today&apos;s free contacts match these filters.{" "}
+                <b className="text-purple-800">
+                  {(() => {
+                    const n = filteredPoolCount(data.pool, roleFilter, jobFilter);
+                    return n > 0 ? `${n.toLocaleString("en-IN")} recruiters match them on Pro Connect.` : "Pro Connect shows every recruiter hiring for your roles.";
+                  })()}
+                </b>
+              </p>
+              <Link
+                to="/dashboard/billing?plan=connect"
+                className="shrink-0 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-gray-950 shadow-sm hover:from-amber-300 hover:to-amber-400"
+              >
+                Get Pro Connect to see all →
+              </Link>
             </div>
           )}
         </div>

@@ -742,7 +742,7 @@ export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
       <h2>Helpful internal links</h2>
       <ul>
         <li><a href="/auto-apply">Free Auto Apply guide</a></li>
-        <li><a href="/auto-apply-jobs">Auto Apply Jobs strategy</a></li>
+        <li><a href="/auto-apply">Auto Apply Jobs strategy</a></li>
         <li><a href="/pricing">Pricing</a></li>
         <li><a href="/signup">Sign up free</a></li>
       </ul>

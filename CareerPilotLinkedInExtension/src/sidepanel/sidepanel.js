@@ -1,12 +1,16 @@
 // Chrome side panel: shows the copilot sidebar of its tab (src/sidepanel/bridge.js runs it in the page,
 // off-screen) and sends clicks, typing and keys back to it. The panel is set per tab and only on job sites
 // (background.js syncTabSurface), so it closes when the tab moves to another site.
-const root = document.getElementById("cp-linkedin-copilot-panel");
+// The copy of the page's panel: the Auto Apply copilot (#cp-linkedin-copilot-panel) or a LinkedIn outreach widget
+// (.cp-ow, src/sidepanel/outreach-bridge.js). It takes the page panel's id, because the outreach styles use it.
+const COPILOT_ID = "cp-linkedin-copilot-panel";
+const stage = document.getElementById("cp-sp-stage");
+let root = document.getElementById(COPILOT_ID);
 const empty = document.getElementById("cp-sp-empty");
 const emptyText = document.getElementById("cp-sp-empty-text");
-const SITES = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com\/jobs|naukri\.com|indeed\.com|upwork\.com)/i;
+const SITES = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com|naukri\.com|indeed\.com|upwork\.com)/i;
 // Classes that hide / shrink the sidebar in the page; the side panel always shows it full size.
-const PAGE_ONLY_CLASSES = ["cp-sidebar-collapsed", "cp-hidden", "cp-minimized", "cp-maximized", "cp-dragging"];
+const PAGE_ONLY_CLASSES = ["cp-sidebar-collapsed", "cp-hidden", "cp-minimized", "cp-maximized", "cp-dragging", "is-minimized", "is-maximized"];
 
 let port = null;
 let tabId = null;
@@ -17,11 +21,38 @@ let connectRun = 0; // only the newest connect() call opens a port
 const OWN_ORIGIN = chrome.runtime.getURL("");
 const fixUrls = (html) => html.replace(/chrome-extension:\/\/[a-z0-9-]+\//gi, OWN_ORIGIN);
 
-function showEmpty(text) {
+const toolsBox = document.getElementById("cp-sp-tools");
+const siteLinks = document.querySelector(".cp-sp-links");
+
+/** `tools`: on LinkedIn outside /jobs, buttons that open WhatsApp / Email outreach or comments in the tab. */
+function showEmpty(text, tools) {
   root.hidden = true;
   root.innerHTML = "";
   empty.hidden = false;
   if (text) emptyText.textContent = text;
+  const list = Array.isArray(tools) ? tools : [];
+  toolsBox.hidden = !list.length;
+  if (siteLinks) siteLinks.hidden = list.length > 0;
+  toolsBox.replaceChildren(
+    ...list.map((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cp-sp-tool";
+      const b = document.createElement("b");
+      b.textContent = t.label;
+      const s = document.createElement("span");
+      s.textContent = t.sub || "";
+      btn.append(b, s);
+      btn.addEventListener("click", () => {
+        try {
+          port?.postMessage({ type: "open-tool", tool: t.id });
+        } catch {
+          /* reconnects */
+        }
+      });
+      return btn;
+    })
+  );
 }
 
 // ---------------------------------------------------------------- render (keeps focus, typing, scroll)
@@ -65,7 +96,17 @@ function morph(from, to) {
   }
 }
 
+/** A fresh copy element when the page switches panels (copilot <-> outreach widget, or WhatsApp <-> Email). */
+function useRoot(id) {
+  if (root.id === id) return;
+  const next = document.createElement("div");
+  next.id = id;
+  stage.replaceChild(next, root);
+  root = next;
+}
+
 function render(snapshot) {
+  useRoot(snapshot.panelId || COPILOT_ID);
   empty.hidden = true;
   root.hidden = false;
   const next = document.createElement("div");
@@ -73,6 +114,7 @@ function render(snapshot) {
   const classes = String(snapshot.className || "")
     .split(/\s+/)
     .filter((c) => c && !PAGE_ONLY_CLASSES.includes(c));
+  if (snapshot.kind === "outreach") classes.push("cp-sp-mirror");
   root.className = classes.join(" ");
   morph(root, Object.assign(next, { id: root.id }));
   root.hidden = false;
@@ -99,7 +141,7 @@ function send(kind, el, extra = {}) {
   }
 }
 
-root.addEventListener("click", (e) => {
+stage.addEventListener("click", (e) => {
   const link = e.target.closest("a[href]");
   const href = link?.getAttribute("href") || "";
   e.preventDefault();
@@ -111,18 +153,18 @@ root.addEventListener("click", (e) => {
   send("click", e.target);
 });
 
-root.addEventListener("input", (e) => {
+stage.addEventListener("input", (e) => {
   const el = e.target;
   if (el.type === "checkbox" || el.type === "radio") return;
   send("value", el, { value: el.value });
 });
 
-root.addEventListener("change", (e) => {
+stage.addEventListener("change", (e) => {
   const el = e.target;
   if (el.tagName === "SELECT") send("value", el, { value: el.value });
 });
 
-root.addEventListener("keydown", (e) => {
+stage.addEventListener("keydown", (e) => {
   if (!["Enter", "Escape", "Tab", "ArrowUp", "ArrowDown"].includes(e.key)) return;
   if (e.key === "Enter" && e.target.tagName === "TEXTAREA" && e.shiftKey) return;
   if (e.key === "Enter") e.preventDefault();
@@ -147,14 +189,14 @@ async function connect() {
   }
   tabId = tab?.id ?? null;
   if (!tab || !SITES.test(tab.url || "")) {
-    showEmpty("Open LinkedIn, Naukri, Indeed or Upwork jobs in this window. The copilot shows here.");
+    showEmpty("Open LinkedIn, Naukri, Indeed or Upwork in this window. The copilot and the WhatsApp / Email outreach show here.");
     return;
   }
   const p = chrome.tabs.connect(tab.id, { name: "cp-sidepanel" });
   port = p;
   p.onMessage.addListener((msg) => {
     if (msg?.type === "snapshot") render(msg);
-    else if (msg?.type === "empty") showEmpty("The copilot shows here on the job search page. Open the search results to start.");
+    else if (msg?.type === "empty") showEmpty(msg.text || "The copilot shows here on the job search page. Open the search results to start.", msg.tools);
   });
   p.onDisconnect.addListener(() => {
     void chrome.runtime.lastError;
@@ -182,7 +224,9 @@ document.getElementById("cp-sp-account").addEventListener("click", () => {
 });
 
 document.getElementById("cp-sp-in-page").addEventListener("click", async () => {
-  await chrome.storage.local.set({ cpSidePanelMode: false });
+  // The outreach widgets have their own setting (outreach-bridge.js): only the panel shown now moves to the page.
+  const outreach = root.classList.contains("cp-sp-mirror");
+  await chrome.storage.local.set(outreach ? { cpOwSidePanelMode: false } : { cpSidePanelMode: false });
   window.close();
 });
 

@@ -9,6 +9,7 @@ import { getRazorpayKeyId } from "src/lib/payment-mode";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
 import { planAmountPaise, planYearlyPaise } from "src/lib/plans";
 import { DiscountValidationError, evaluateDiscountForOrder, planDiscountContext } from "src/lib/discounts";
+import { quoteUpgrade } from "src/lib/upsell";
 
 /**
  * POST /api/billing/order  { plan, discountCode? }  (header x-idempotency-key)
@@ -56,7 +57,10 @@ export async function POST(req: NextRequest) {
           baseRupees,
         })
       : null;
-    const amount = applied ? applied.finalRupees * 100 : listPaise;
+    // Monthly: one-time offers and credit for unused days of a lower plan (src/lib/upsell.ts).
+    const quote = yearly ? null : await quoteUpgrade(authResult.auth.user.id, body.plan, { couponFinalRupees: applied ? applied.finalRupees : null });
+    const coupon = quote ? (quote.couponUsed ? applied : null) : applied;
+    const amount = quote ? quote.finalRupees * 100 : listPaise;
     const razorpay = await getRazorpayClient();
 
     const order = await razorpay.orders.create({
@@ -70,12 +74,16 @@ export async function POST(req: NextRequest) {
         mode: "one_time",
         cycle: body.cycle,
         baseRupees: String(baseRupees),
-        ...(applied
+        ...(coupon
           ? {
-              discountCode: applied.code,
-              discountCodeId: applied.discountCodeId,
-              discountRupees: String(applied.discountRupees),
+              discountCode: coupon.code,
+              discountCodeId: coupon.discountCodeId,
+              discountRupees: String(coupon.discountRupees),
             }
+          : {}),
+        ...(quote?.offer ? { offerKey: quote.offer.key, offerRupees: String(quote.offer.rupees) } : {}),
+        ...(quote?.credit
+          ? { upgradeCreditRupees: String(quote.credit.rupees), creditFromPlan: quote.credit.fromPlan, creditDays: String(quote.credit.daysLeft) }
           : {}),
       },
     });
@@ -89,7 +97,9 @@ export async function POST(req: NextRequest) {
       cycle: body.cycle,
       baseRupees,
       finalRupees: Math.round(Number(order.amount) / 100),
-      discountCode: applied?.code || null,
+      discountCode: coupon?.code || null,
+      offer: quote?.offer || null,
+      credit: quote?.credit || null,
       keyId: await getRazorpayKeyId(),
     };
 

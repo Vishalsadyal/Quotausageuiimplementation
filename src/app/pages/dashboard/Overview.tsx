@@ -18,6 +18,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "../../context/AuthContext";
 import { PlanCard } from "../../components/PlanCard";
+import { UpsellCard } from "../../components/UpsellCard";
 import { UpgradeModal } from "../../components/upgrade-modal";
 import { DashboardPromoBanner } from "../../components/marketing/DashboardPromoBanner";
 import { useDashboardSummary, DashboardRecentItem } from "../../hooks/useDashboardSummary";
@@ -167,6 +168,8 @@ export default function Overview() {
   return (
     <div className="space-y-4">
       <DashboardPromoBanner />
+      {/* Paid users: Pro -> Pro Connect, Pro Connect -> Coach, same style as the free banner above */}
+      <UpsellCard />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       {/* Left Column: Recent Applications with Infinite Scroll */}
       <div className="lg:col-span-7 xl:col-span-7 space-y-4">

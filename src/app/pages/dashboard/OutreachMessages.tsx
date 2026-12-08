@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { AlertCircle, Check, FileText, Loader2, MessageCircle, Mail, MessageSquareText, RefreshCw, Sparkles } from "lucide-react";
 import { resumeUrl } from "src/lib/resume-version";
+import { addDetailsPlaceholders, addPostLink, fillMyDetails, missingOutreachPlaceholders, outreachTemplate, RESUME_LINK } from "src/lib/hr-message";
 
 // Auto Apply > Messages: the text the extension's WhatsApp, Email and LinkedIn comment tools send,
 // and how each tool runs. Saved on the account and handed to the extension.
@@ -71,18 +72,29 @@ const TOKENS: Record<ToolId, Array<{ token: string; sample: string }>> = {
     { token: "{job_title}", sample: "Full Stack Developer" },
     { token: "{company}", sample: "Acme Corp" },
     { token: "{phone}", sample: "919876543210" },
+    { token: "{post_link}", sample: "" },
+    { token: "{my_details}", sample: "" },
+    { token: "{resume_link}", sample: "" },
   ],
   email: [
     { token: "{name}", sample: "Priya" },
     { token: "{job_title}", sample: "Full Stack Developer" },
     { token: "{company}", sample: "Acme Corp" },
     { token: "{email}", sample: "priya@acme.com" },
+    { token: "{post_link}", sample: "" },
+    { token: "{my_details}", sample: "" },
+    { token: "{resume_link}", sample: "" },
   ],
   comment: [],
 };
 
-function fillSample(text: string, tool: ToolId) {
-  let out = text;
+// {my_details}, {resume_link} and {post_link} are filled by the extension when each message is sent (src/lib/hr-message.ts).
+const SAMPLE_POST = "https://www.linkedin.com/posts/priya-hiring-activity";
+const SAMPLE_RESUME = "https://autoapplycv.in/r/your-resume";
+type OutreachInfo = { details: string[]; resumeLink: string };
+
+function fillSample(text: string, tool: ToolId, info?: OutreachInfo | null) {
+  let out = tool === "comment" ? text : fillMyDetails(text, info?.details || ["Experience: 3 years", "Current CTC: 6 LPA", "Notice period: 30 days"], info?.resumeLink || SAMPLE_RESUME, SAMPLE_POST);
   for (const { token, sample } of TOKENS[tool]) out = out.split(token).join(sample);
   return out;
 }
@@ -96,11 +108,9 @@ function isBuiltInKeywordList(list: string[]) {
 function personalDefaults(name: string, link: string, keywords: string[]): Messages {
   const who = name.trim() || "";
   const portfolio = link.trim();
-  const sign = who ? `Best regards,\n${who}` : "Best regards";
-  const portfolioLine = portfolio ? `\n\nHere is my work, if useful:\n${portfolio}` : "";
   return {
     wa: {
-      messageTemplate: `Hi {name}!\n\nI saw your hiring post on LinkedIn about the {job_title} role.\n\nI am actively looking for new opportunities.${portfolioLine}\n\nI would love to connect and share more details.\n\n${sign}`,
+      messageTemplate: outreachTemplate(who, portfolio ? [portfolio] : []),
       targetKeywords: keywords,
       ignoreKeywords: [...DEFAULT_SKIP_KEYWORDS],
       autoSendWhatsApp: true,
@@ -114,7 +124,7 @@ function personalDefaults(name: string, link: string, keywords: string[]): Messa
     },
     email: {
       subjectTemplate: who ? `Application for {job_title} - ${who}` : "Application for {job_title}",
-      messageTemplate: `Hi {name},\n\nI saw your hiring post on LinkedIn about the {job_title} role at {company}.\n\nI am actively looking for new opportunities and would be glad to share my profile.${portfolioLine}\n\nThank you for your time.\n\n${sign}`,
+      messageTemplate: outreachTemplate(who, portfolio ? [portfolio] : []),
       targetKeywords: keywords,
       ignoreKeywords: [...DEFAULT_SKIP_KEYWORDS],
       emailClient: "gmail_web",
@@ -397,11 +407,36 @@ export default function OutreachMessages({
       return;
     }
     const url = resumeUrl(body.data.resumeLink.url, null);
+    setInfo((prev) => ({ details: prev?.details || [], resumeLink: url }));
+    // {resume_link}, not the fixed link: the extension puts in your current resume when each message is sent.
     setMessages((prev) => {
       const text = prev[group].messageTemplate;
-      return text.includes(url) ? prev : { ...prev, [group]: { ...prev[group], messageTemplate: `${text.trimEnd()}\n\nMy resume: ${url}` } };
+      if (text.includes(RESUME_LINK)) return prev;
+      const next = text.includes(url) ? text.split(url).join(RESUME_LINK) : `${text.trimEnd()}\n\nMy resume: ${RESUME_LINK}`;
+      return { ...prev, [group]: { ...prev[group], messageTemplate: next } };
     });
-    setResumeNote({ ok: true, text: "Your resume link is at the end of the message. Press Save messages to use it." });
+    setResumeNote({ ok: true, text: "Your resume link is in the message. Press Save messages to use it." });
+  };
+
+  // Older saved messages: add {my_details}, {resume_link} and {post_link} in one click.
+  const [info, setInfo] = useState<OutreachInfo | null>(null);
+  useEffect(() => {
+    fetch("/api/user/outreach-details", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => body && setInfo({ details: body.details || [], resumeLink: body.resumeLink || "" }))
+      .catch(() => {});
+  }, []);
+  const [upgraded, setUpgraded] = useState(false);
+  const addAllDetails = async (group: "wa" | "email") => {
+    setMessages((prev) => ({ ...prev, [group]: { ...prev[group], messageTemplate: addPostLink(addDetailsPlaceholders(prev[group].messageTemplate)) } }));
+    setUpgraded(true);
+    // The resume link needs to exist for {resume_link} to be filled; without it that line is left out.
+    if (!info?.resumeLink) {
+      const body = await fetch("/api/user/resume-link", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: true }) })
+        .then((res) => res.json())
+        .catch(() => null);
+      if (body?.success) setInfo((prev) => ({ details: prev?.details || [], resumeLink: resumeUrl(body.data.resumeLink.url, null) }));
+    }
   };
 
   const save = async () => {
@@ -466,6 +501,7 @@ export default function OutreachMessages({
                 onClick={() => {
                   setTool(item.id);
                   setResumeNote(null);
+                  setUpgraded(false);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
                   selected ? "border-[#01754f] bg-[#01754f] text-white" : "border-gray-400 bg-white text-gray-700 hover:bg-gray-50"
@@ -543,7 +579,7 @@ export default function OutreachMessages({
               <div className="mt-1 flex items-center justify-between text-[11px] text-gray-500">
                 <span>
                   {TOKENS[tool].length
-                    ? "Words in curly brackets are filled in for each recruiter."
+                    ? "Words in curly brackets are filled in for each recruiter: {post_link} is their LinkedIn post, {my_details} your current CTC, notice period and more, {resume_link} your resume. A line with nothing to fill is left out."
                     : "Posted exactly as written. LinkedIn allows up to 1,250 characters."}
                 </span>
                 {tool === "comment" ? <span className={textOf(tool).length > COMMENT_LIMIT - 50 ? "font-semibold text-amber-600" : ""}>{textOf(tool).length}/{COMMENT_LIMIT}</span> : null}
@@ -551,6 +587,25 @@ export default function OutreachMessages({
               {resumeNote && tool !== "comment" ? (
                 <p role="status" className={`mt-1.5 text-xs font-medium ${resumeNote.ok ? "text-emerald-700" : "text-amber-700"}`}>
                   {resumeNote.text} {resumeNote.ok ? null : <Link to="/dashboard/resume" className="font-bold underline">Open ATS Resume</Link>}
+                </p>
+              ) : null}
+              {tool !== "comment" && textOf(tool).trim() && missingOutreachPlaceholders(textOf(tool)).length ? (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                  <span className="text-xs text-amber-900">
+                    <b>Recruiters reply more when they see your details.</b> Add your CTC, notice period, resume link and the link to their post, filled in fresh for every message.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void addAllDetails(tool)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#01754f] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#015c3e]"
+                  >
+                    <Sparkles className="h-3 w-3" /> Add my details & resume
+                  </button>
+                </div>
+              ) : null}
+              {upgraded && tool !== "comment" ? (
+                <p role="status" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                  <Check className="h-3.5 w-3.5" /> Added. Check the preview below, then press Save messages.
                 </p>
               ) : null}
               {!textOf(tool).trim() ? (
@@ -565,8 +620,8 @@ export default function OutreachMessages({
               <div>
                 <div className="mb-1 text-xs font-bold text-gray-700">Preview</div>
                 <div className={`max-w-xl whitespace-pre-wrap rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] leading-relaxed text-gray-900 ${tool === "wa" ? "bg-[#d9fdd3]" : "bg-gray-100"}`}>
-                  {tool === "email" ? <div className="mb-1.5 border-b border-gray-300/60 pb-1.5 text-xs font-semibold">{fillSample(messages.email.subjectTemplate, "email") || "(no subject)"}</div> : null}
-                  {fillSample(textOf(tool), tool)}
+                  {tool === "email" ? <div className="mb-1.5 border-b border-gray-300/60 pb-1.5 text-xs font-semibold">{fillSample(messages.email.subjectTemplate, "email", info).replace(/\s*\n\s*/g, " ") || "(no subject)"}</div> : null}
+                  {fillSample(textOf(tool), tool, info)}
                 </div>
               </div>
             ) : null}

@@ -4,6 +4,11 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
+  // SEO 2026-12-09: /auto-apply and /auto-apply-jobs were near-copies competing for "auto apply (jobs)"; Google kept
+  // switching between them (and both slipped). One page now: /auto-apply.
+  async redirects() {
+    return [{ source: '/auto-apply-jobs', destination: '/auto-apply', permanent: true }];
+  },
   productionBrowserSourceMaps: false,
   experimental: {
     optimizePackageImports: [

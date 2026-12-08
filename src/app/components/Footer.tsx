@@ -106,7 +106,7 @@ const footerColumns: { title: string; links: { label: string; to: string }[] }[]
       { label: 'LinkedIn Auto Apply Bot', to: '/auto-apply-linkedin' },
       { label: 'Naukri Auto Apply', to: '/naukri-auto-apply' },
       { label: 'Indeed Auto Apply', to: '/indeed-auto-apply' },
-      { label: 'Auto Apply to Jobs', to: '/auto-apply-jobs' },
+      { label: 'Auto Apply to Jobs', to: '/auto-apply' },
       { label: 'Chrome Extension Copilot', to: '/auto-apply-chrome-extension' },
     ],
   },

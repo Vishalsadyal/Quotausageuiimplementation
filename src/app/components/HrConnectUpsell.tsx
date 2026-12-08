@@ -1,14 +1,82 @@
 import { underPerDay } from "src/lib/per-day";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, BadgeCheck, Building2, Check, Clock, Lock, Mail, MessageCircle, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, BadgeCheck, Bot, Building2, Check, Clock, Lock, Mail, MessageCircle, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import type { HrPoolFacets } from "src/lib/hr-job-filters";
+import { useUpgradePrice } from "../hooks/useUpgradePrice";
+import { useAuth } from "../context/AuthContext";
 
 // Pro Connect upgrade card for HR Contacts, in the style of the dashboard promo banner (purple gradient,
 // badges, ticks, one big button). Every number and every sample row is real (the user's own matching pool):
 // no countdown, no invented discount. HR Contacts are Pro Connect only, so the card says so plainly.
 
 const fmt = (n: number) => n.toLocaleString("en-IN");
+
+/** "₹499/month · under ₹17/day", or the user's own lower price ("₹212 for you"). */
+function ConnectPrice({ short = false }: { short?: boolean }) {
+  const q = useUpgradePrice("connect");
+  if (q && q.finalRupees < q.listRupees) return <>₹{fmt(q.finalRupees)} for you{short ? "" : ` (was ₹${fmt(q.listRupees)})`}</>;
+  return <>{short ? "₹499/month" : `₹499/month · ${underPerDay(499)}`}</>;
+}
+
+/** Why the price is lower (unused days, offer), or the per-day price. */
+function ConnectPriceNote() {
+  const q = useUpgradePrice("connect");
+  const lower = q && q.finalRupees < q.listRupees;
+  return (
+    <p className="text-center text-xs font-bold text-emerald-300">
+      {lower && q.credit
+        ? `₹${q.credit.rupees} off for your ${q.credit.daysLeft} unused days: pay only the difference`
+        : lower && q.offer
+          ? q.offer.label
+          : `That's ${underPerDay(lower ? q.finalRupees : 499)}`}
+    </p>
+  );
+}
+
+/** The slim banner's right side: the user's own price, why it is lower, and the button. */
+function SlimPriceBox({ count }: { count: number }) {
+  const { user } = useAuth();
+  const q = useUpgradePrice("connect");
+  const pro = useUpgradePrice("pro");
+  const price = q?.finalRupees ?? 499;
+  const list = q?.listRupees ?? 499;
+  const lower = price < list;
+  // Pro users already pay for Pro: the step up is what matters to them.
+  const morePerDay = user?.plan === "pro" && pro ? Math.ceil(Math.max(0, price - pro.listRupees) / 30) : 0;
+  return (
+    <div className="flex w-full shrink-0 flex-col gap-2.5 rounded-xl border border-white/15 bg-white/10 p-4 backdrop-blur-md md:w-64">
+      <div className="text-center">
+        <div className="text-[11px] font-medium text-purple-200">{lower ? "Your price" : "30 days of Pro Connect"}</div>
+        <div className="flex items-baseline justify-center gap-2">
+          <span className="text-3xl font-black text-amber-300">₹{fmt(price)}</span>
+          {lower ? <span className="text-sm text-purple-300 line-through">₹{fmt(list)}</span> : null}
+        </div>
+        <span className="mt-1 inline-block rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
+          {morePerDay > 0 ? `Only ₹${morePerDay}/day more than Pro` : underPerDay(price)}
+        </span>
+        {q?.credit ? (
+          <div className="mt-1.5 text-[11px] font-semibold text-emerald-300">₹{q.credit.rupees} off for your {q.credit.daysLeft} unused days</div>
+        ) : q?.offer ? (
+          <div className="mt-1.5 text-[11px] font-semibold text-amber-200">🎁 {q.offer.label}</div>
+        ) : null}
+      </div>
+      <Link
+        to="/dashboard/billing?plan=connect"
+        className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-3 text-sm font-black text-gray-950 shadow-lg transition-all hover:-translate-y-px hover:from-amber-300 hover:to-amber-400 hover:shadow-amber-500/25"
+      >
+        <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/40 blur-md transition-all duration-700 group-hover:left-[120%]" />
+        <Zap className="h-4 w-4 fill-gray-950" />
+        Unlock all {fmt(count)}
+        <ArrowRight className="h-4 w-4" />
+      </Link>
+      <div className="flex items-center justify-center gap-1.5 text-[10px] font-medium text-purple-200">
+        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+        <span>{lower ? "Instant UPI & card · 30 days · no auto-renewal" : "Instant UPI & card · cancel anytime"}</span>
+      </div>
+    </div>
+  );
+}
 
 type Sample = { jobTitle: string; company: string };
 
@@ -26,20 +94,33 @@ function ResetCountdown() {
     const id = window.setInterval(() => setLeft(msToIstMidnight()), 1000);
     return () => window.clearInterval(id);
   }, []);
-  const parts = [Math.floor(left / 3_600_000), Math.floor((left % 3_600_000) / 60_000), Math.floor((left % 60_000) / 1000)];
+  const parts: [number, string][] = [
+    [Math.floor(left / 3_600_000), "hrs"],
+    [Math.floor((left % 3_600_000) / 60_000), "min"],
+    [Math.floor((left % 60_000) / 1000), "sec"],
+  ];
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-black/20 px-3 py-2 ring-1 ring-white/10">
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-purple-100">
-        <Clock className="h-3.5 w-3.5 text-amber-300" /> Your free contacts refresh in
-      </span>
-      <span className="flex items-center gap-1 font-mono text-sm font-black tabular-nums text-white">
-        {parts.map((n, i) => (
-          <span key={i} className="flex items-center gap-1">
-            {i > 0 && <span className="text-purple-300">:</span>}
-            <span className="rounded-md bg-white/10 px-1.5 py-0.5">{String(n).padStart(2, "0")}</span>
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-300/30 bg-gradient-to-r from-amber-400/15 via-amber-400/5 to-transparent px-3 py-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400/20">
+          <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/20" />
+          <Clock className="relative h-3.5 w-3.5 text-amber-300" />
+        </span>
+        <span className="text-xs font-semibold leading-tight text-amber-100">Your free contacts refresh in</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        {parts.map(([value, unit], i) => (
+          <span key={unit} className="flex items-center gap-1">
+            {i > 0 ? <span className="pb-3 text-sm font-black text-amber-300/80">:</span> : null}
+            <span className="flex flex-col items-center">
+              <span className="min-w-[30px] rounded-md bg-gradient-to-b from-white to-amber-50 px-1.5 py-0.5 text-center font-mono text-sm font-black tabular-nums text-violet-900 shadow-sm">
+                {String(value).padStart(2, "0")}
+              </span>
+              <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-amber-200/80">{unit}</span>
+            </span>
           </span>
         ))}
-      </span>
+      </div>
     </div>
   );
 }
@@ -69,58 +150,71 @@ export function HrConnectUpsell({
   const rows = samples.filter((s) => s.jobTitle).slice(0, compact ? 2 : 3);
 
   if (slim) {
+    const tiles = [
+      { icon: <MessageCircle className="h-3.5 w-3.5 text-emerald-300" />, value: fmt(pool.onWhatsApp), label: "WhatsApp numbers" },
+      { icon: <Mail className="h-3.5 w-3.5 text-sky-300" />, value: fmt(pool.emails), label: "recruiter emails" },
+      { icon: <Sparkles className="h-3.5 w-3.5 text-amber-300" />, value: `+${fmt(pool.newThisWeek)}`, label: "posted this week" },
+    ];
     return (
-      <div className="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-700 via-purple-800 to-indigo-900 px-4 py-3.5 text-white shadow-lg shadow-purple-900/20">
-        <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-fuchsia-500/25 blur-3xl" />
-        <div className="relative flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0 space-y-1.5">
+      <div className="group relative overflow-hidden rounded-2xl border border-purple-400/30 bg-gradient-to-r from-violet-700 via-purple-700 to-indigo-800 p-5 text-white shadow-xl md:p-6">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-purple-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-12 -left-12 h-56 w-56 rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="relative z-10 flex flex-col items-stretch justify-between gap-5 md:flex-row md:items-center">
+          <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-300/30">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-purple-100">
+                <Lock className="h-3 w-3 text-amber-300" /> Pro Connect
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-300/30">
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 </span>
-                {fmt(pool.newThisWeek)} recruiters posted this week
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-purple-100 ring-1 ring-white/15">
-                <Lock className="h-3 w-3" /> Pro Connect
+                Live: new contacts every day
               </span>
             </div>
-            <h2 className="text-base font-black leading-snug sm:text-lg">
-              {matchingFilters !== undefined ? (
-                <>
-                  <span className="text-amber-300">{fmt(count)} recruiters</span> match these filters. You&apos;re seeing 0.
-                </>
-              ) : (
-                <>
-                  <span className="text-amber-300">{fmt(count)} recruiters</span> are hiring for {topRole || "your roles"}.
-                  {freeCount !== undefined && <> You&apos;re seeing {freeCount}.</>}
-                </>
-              )}
-            </h2>
-            <p className="text-xs text-purple-100/90">
-              Skip the job portal queue: WhatsApp or email the person who is hiring, straight from their LinkedIn post.
-            </p>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-purple-200">
-              <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3 text-emerald-300" /> {fmt(pool.onWhatsApp)} WhatsApp numbers</span>
-              <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3 text-sky-300" /> {fmt(pool.emails)} recruiter emails</span>
-              <span className="inline-flex items-center gap-1"><Sparkles className="h-3 w-3 text-amber-300" /> + unlimited auto-apply</span>
-            </p>
+            <div>
+              <h2 className="text-xl font-black leading-snug tracking-tight md:text-2xl">
+                {matchingFilters !== undefined ? (
+                  <>
+                    <span className="text-amber-300">{fmt(count)} recruiters</span> match these filters.{" "}
+                    <span className="text-purple-200">You&apos;re seeing 0.</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-amber-300">{fmt(count)} recruiters</span> are hiring for {topRole || "your roles"}.
+                    {freeCount !== undefined && <span className="text-purple-200"> You&apos;re seeing {freeCount}.</span>}
+                  </>
+                )}
+              </h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-purple-100 md:text-sm">
+                Skip the job portal queue: WhatsApp or email the person who is hiring, straight from their LinkedIn post. Includes unlimited
+                auto-apply.
+              </p>
+              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs text-purple-50">
+                <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span>
+                  <b className="text-white">Automatic sending:</b> click &quot;Message all&quot; once and your message with your resume goes to every
+                  recruiter on WhatsApp and Gmail, one by one, never twice.
+                </span>
+              </p>
+            </div>
+            <div className="max-w-2xl space-y-2">
+              <div className="grid grid-cols-3 gap-2">
+                {tiles.map((t) => (
+                  <div key={t.label} className="rounded-lg border border-white/10 bg-white/10 px-2 py-1.5 text-center">
+                    <div className="flex items-center justify-center gap-1 text-lg font-black leading-tight">
+                      {t.icon}
+                      {t.value}
+                    </div>
+                    <div className="text-[10px] leading-tight text-purple-200">{t.label}</div>
+                  </div>
+                ))}
+              </div>
+              {freeCount !== undefined ? <ResetCountdown /> : null}
+            </div>
           </div>
-          <div className="flex shrink-0 flex-col items-stretch gap-1 md:items-center">
-            <Link
-              to="/dashboard/billing"
-              className="relative inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 px-5 py-2.5 text-sm font-black text-violet-950 shadow-lg shadow-amber-500/30 transition hover:brightness-105"
-            >
-              <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/40 blur-md transition-all duration-700 group-hover:left-[120%]" />
-              <Zap className="h-4 w-4 fill-violet-950" />
-              Unlock all {fmt(count)} recruiters
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <span className="text-center text-[10px] text-purple-200">
-              ₹499/month · {underPerDay(499)} · Instant UPI
-            </span>
-          </div>
+          <SlimPriceBox count={count} />
         </div>
       </div>
     );
@@ -222,15 +316,15 @@ export function HrConnectUpsell({
             )}
 
             <Link
-              to="/dashboard/billing"
+              to="/dashboard/billing?plan=connect"
               className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 px-5 py-3 text-sm font-black text-violet-950 shadow-lg shadow-amber-500/30 transition hover:brightness-105"
             >
               <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/40 blur-md transition-all duration-700 group-hover:left-[120%]" />
               <Zap className="h-4 w-4 fill-violet-950" />
-              Unlock all {fmt(count)} · ₹499/month
+              Unlock all {fmt(count)} · <ConnectPrice short />
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <p className="text-center text-xs font-bold text-emerald-300">That&apos;s {underPerDay(499)}</p>
+            <ConnectPriceNote />
             <div className="flex items-center justify-center gap-3 text-[10px] text-purple-200">
               <span className="inline-flex items-center gap-1"><ShieldCheck className="h-3 w-3" /> Instant UPI & card</span>
               <span className="inline-flex items-center gap-1"><BadgeCheck className="h-3 w-3" /> Real recruiters only</span>

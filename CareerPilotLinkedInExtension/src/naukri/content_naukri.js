@@ -548,7 +548,7 @@ let naukriQuota = naukriRead(sessionStorage, NAUKRI_QUOTA_KEY, null);
 function setNaukriQuota(data, setAt = Date.now()) {
   if (!data) return;
   const lastApplied = Number(loadNaukriRun()?.lastAppliedAt || 0);
-  if (lastApplied && naukriQuota && !data.unlimited && data.plan !== "pro" && data.plan !== "connect" && Number(data.spendable) < 1000000 && Number(data.spendable) > Number(naukriQuota.spendable)) {
+  if (lastApplied && naukriQuota && !data.unlimited && data.plan !== "pro" && data.plan !== "connect" && data.plan !== "coach" && Number(data.spendable) < 1000000 && Number(data.spendable) > Number(naukriQuota.spendable)) {
     const freshFromPortal = Number(setAt) > lastApplied && !data._extEstimatedAt;
     if (!freshFromPortal) return;
   }
@@ -590,7 +590,7 @@ async function naukriHasHires() {
   });
   if (!cached?.portalQuota?.data || cached.portalQuota.stale) await Promise.race([refresh, naukriSleep(6000)]);
   const q = naukriQuota;
-  if (!q || q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return true;
+  if (!q || q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return true;
   const spendable = Number(q.spendable);
   return !Number.isFinite(spendable) || spendable > 0;
 }
@@ -599,7 +599,7 @@ async function naukriHasHires() {
 function naukriHiresLabel() {
   const q = naukriQuota;
   if (!q) return "checking Hires…";
-  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
+  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
   const free = Number(q.freeRemaining);
   const hires = Number(q.hireBalance);
   if (Number.isFinite(free) && Number.isFinite(hires)) {

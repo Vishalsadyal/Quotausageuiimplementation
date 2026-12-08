@@ -27,6 +27,8 @@ test("extension injects panel and run starts on mocked LinkedIn jobs search", as
       serviceWorker = await context.waitForEvent("serviceworker", { timeout: 15000 });
     }
     expect(serviceWorker).toBeTruthy();
+    // In-page sidebar (side panel mode is the default; covered by sidepanel.spec.js).
+    await serviceWorker.evaluate(() => chrome.storage.local.set({ cpSidePanelMode: false }));
 
     const html = readFixture();
     await context.route("https://www.linkedin.com/jobs/search/**", async (route) => {
@@ -43,7 +45,7 @@ test("extension injects panel and run starts on mocked LinkedIn jobs search", as
     await page.locator("#cp-start").click();
 
     await expect(page.locator("#cp-status-badge")).toHaveText(/Running|Idle|Paused/, { timeout: 10000 });
-    await expect(page.locator("#cp-log .cp-line").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("#cp-log > *").first()).toBeVisible({ timeout: 10000 });
 
     const state = await serviceWorker.evaluate(async () => {
       const out = await chrome.storage.local.get("cpState");

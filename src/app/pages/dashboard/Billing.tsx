@@ -1,4 +1,5 @@
 import { underPerDay } from "src/lib/per-day";
+import { isUnlimitedPlan } from "src/lib/plans";
 import { LoadingPanel } from "../../components/LoadingPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { trackActionFailed, trackCheckoutAbandoned } from "src/lib/posthog-client";
@@ -38,6 +39,17 @@ const PLAN_UPGRADE_DESCRIPTION = {
   connect: "Pro Connect Upgrade - ₹499",
   coach: "Coach Plan Upgrade - ₹1,849",
 } as const;
+
+// Personal monthly price from /api/billing/upgrade-quote (src/lib/upsell.ts): offer or coupon, then credit for unused days.
+type UpgradeQuote = {
+  plan: "pro" | "connect" | "coach";
+  listRupees: number;
+  credit: { fromPlan: string; daysLeft: number; rupees: number } | null;
+  offer: { key: string; rupees: number; label: string; endsAt: string | null } | null;
+  couponUsed: boolean;
+  finalRupees: number;
+};
+type TrialStatus = { eligible: boolean; applies: number; needed: number; days: number; used: boolean };
 
 type WalletSummary = {
   plan: "free" | "pro" | "coach" | "connect";
@@ -153,6 +165,72 @@ export default function Billing() {
   const [planCouponPrices, setPlanCouponPrices] = useState<PlanCouponPrices>({});
   const [planCouponBusy, setPlanCouponBusy] = useState(false);
   const [planCouponError, setPlanCouponError] = useState("");
+  const [quotes, setQuotes] = useState<Partial<Record<"pro" | "connect" | "coach", UpgradeQuote>>>({});
+  const [trial, setTrial] = useState<TrialStatus | null>(null);
+  const [startingTrial, setStartingTrial] = useState(false);
+  const [quotesReady, setQuotesReady] = useState(false);
+
+  const loadQuotes = async (coupon = "") => {
+    try {
+      const res = await fetch(`/api/billing/upgrade-quote${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ""}`, { credentials: "include" });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        setQuotes(body.data.quotes || {});
+        setTrial(body.data.trial || null);
+      }
+    } catch {
+      // the list prices still show
+    } finally {
+      setQuotesReady(true);
+    }
+  };
+  useEffect(() => {
+    void loadQuotes();
+  }, []);
+
+  /** The user's own price is lower than the list price (credit, offer or coupon). */
+  const personalQuote = (plan: "pro" | "connect" | "coach") => {
+    const q = quotes[plan];
+    return cycle === "monthly" && q && q.finalRupees < q.listRupees ? q : null;
+  };
+
+  const startTrial = async () => {
+    setStartingTrial(true);
+    try {
+      const res = await fetch("/api/billing/connect-trial", { method: "POST", credentials: "include" });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) throw new Error(body?.message || "Could not start the trial");
+      toast.success(`Pro Connect is on for ${body.data.days} days. Your Pro days are kept for afterwards.`);
+      await refreshUser();
+      await loadQuotes(planCoupon);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not start the trial");
+    } finally {
+      setStartingTrial(false);
+    }
+  };
+
+  const personalPriceBox = (plan: "pro" | "connect" | "coach") => {
+    const q = personalQuote(plan);
+    if (!q || currentPlan === plan) return null;
+    const PLAN_NAME: Record<string, string> = { pro: "Pro", connect: "Pro Connect", coach: "Coach" };
+    return (
+      <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900">
+        <div className="flex items-baseline gap-1.5">
+          <span className="font-bold">Your price:</span>
+          <span className="text-base font-black">₹{q.finalRupees.toLocaleString("en-IN")}</span>
+          <span className="line-through text-amber-700/60">₹{q.listRupees.toLocaleString("en-IN")}</span>
+        </div>
+        {q.offer ? <div>🎁 {q.offer.label}{q.offer.endsAt ? ` (ends ${new Date(q.offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})` : ""}</div> : null}
+        {q.couponUsed && planCouponPrices[plan] ? <div>🏷️ Coupon {planCouponPrices[plan]!.code}</div> : null}
+        {q.credit ? (
+          <div>
+            ✅ ₹{q.credit.rupees} off for your {q.credit.daysLeft} unused {PLAN_NAME[q.credit.fromPlan] || q.credit.fromPlan} days: you only pay the difference
+          </div>
+        ) : null}
+      </div>
+    );
+  };
 
   const applyPlanCoupon = async (codeInput = planCoupon) => {
     const code = codeInput.trim().toUpperCase();
@@ -183,6 +261,7 @@ export default function Billing() {
       setPlanCouponError(reason?.error || "This coupon can't be used on any plan");
     } else {
       toast.success(`Coupon ${code} applied`);
+      void loadQuotes(code);
     }
     setPlanCouponBusy(false);
   };
@@ -323,7 +402,9 @@ export default function Billing() {
             ? `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - 1 year (2 months free)`
             : order.discountCode
               ? `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - ₹${order.finalRupees} with ${order.discountCode}`
-              : PLAN_UPGRADE_DESCRIPTION[targetPlan],
+              : order.credit || order.offer
+                ? `${PLAN_UPGRADE_DESCRIPTION[targetPlan].split(" - ")[0]} - ₹${order.finalRupees} for 30 days`
+                : PLAN_UPGRADE_DESCRIPTION[targetPlan],
         order_id: order.orderId,
         prefill: {
           name: user?.name || "",
@@ -361,6 +442,7 @@ export default function Billing() {
             setMessage(`Your account has been upgraded to ${targetPlan.toUpperCase()}.`);
             await loadWallet();
             await refreshUser();
+            void loadQuotes();
           } catch (err) {
             trackActionFailed("plan_purchase", "payment_verification", err, { plan: targetPlan });
             tracker.failed("payment_verification", err);
@@ -480,19 +562,25 @@ export default function Billing() {
 
   // With a coupon the plan is a one-time 30-day purchase at the coupon price; otherwise it is the monthly subscription.
   // Yearly: a yearly subscription (10 months' price). Monthly: a coupon makes it a one-time 30-day payment, else a subscription.
+  // A coupon, offer or credit for unused days is a one-time payment (autopay can't carry it).
   const handlePlanUpgrade = (targetPlan: "pro" | "coach" | "connect") =>
-    cycle === "yearly" ? handlePlanSubscribe(targetPlan, "yearly") : planCouponPrices[targetPlan] ? handlePlanPayOnce(targetPlan) : handlePlanSubscribe(targetPlan);
+    cycle === "yearly"
+      ? handlePlanSubscribe(targetPlan, "yearly")
+      : planCouponPrices[targetPlan] || personalQuote(targetPlan)
+        ? handlePlanPayOnce(targetPlan)
+        : handlePlanSubscribe(targetPlan);
 
   // ?plan=pro (a plan picked at the end of onboarding) opens that plan's checkout once, after loading.
   const planFromUrlStartedRef = useRef(false);
   useEffect(() => {
-    if (loading || planFromUrlStartedRef.current) return;
+    // Waits for the user's own price too, so a credit or offer is used (a one-time payment, not autopay).
+    if (loading || !quotesReady || planFromUrlStartedRef.current) return;
     const wanted = new URLSearchParams(window.location.search).get("plan");
     if (wanted !== "pro" && wanted !== "coach" && wanted !== "connect") return;
     planFromUrlStartedRef.current = true;
     if (currentPlan !== wanted) void handlePlanUpgrade(wanted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, currentPlan]);
+  }, [loading, quotesReady, currentPlan]);
 
   const loadSubscription = async () => {
     try {
@@ -920,7 +1008,8 @@ export default function Billing() {
                 <div className="text-[10px] text-emerald-700 font-bold mt-0.5">⚡ Limited Time Launch Pricing</div>
                 {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
                 <div className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cycle === "yearly" ? underPerDay(990, 365) : underPerDay(99)}</div>
-                {couponLine("pro")}
+                {personalQuote("pro") ? null : couponLine("pro")}
+                {personalPriceBox("pro")}
               </div>
 
               <ul className="space-y-1.5 text-xs text-gray-700 mb-4">
@@ -965,13 +1054,13 @@ export default function Billing() {
                 <span>Active Plan</span>
               ) : (
                 <>
-                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹990" : planCouponPrices.pro ? `Pay once ₹${planCouponPrices.pro.finalRupees} (${planCouponPrices.pro.code})` : "Subscribe monthly"}</span>
+                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹990" : personalQuote("pro") ? `Pay once ₹${personalQuote("pro")!.finalRupees}` : planCouponPrices.pro ? `Pay once ₹${planCouponPrices.pro.finalRupees} (${planCouponPrices.pro.code})` : "Subscribe monthly"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.pro ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.pro || personalQuote("pro") ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
             </p>
           </div>
 
@@ -1009,7 +1098,8 @@ export default function Billing() {
                 </div>
                 {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
                 <div className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cycle === "yearly" ? underPerDay(4990, 365) : underPerDay(499)}</div>
-                {couponLine("connect")}
+                {personalQuote("connect") ? null : couponLine("connect")}
+                {personalPriceBox("connect")}
               </div>
 
               <ul className="space-y-1.5 text-xs text-gray-700 mb-4">
@@ -1054,14 +1144,27 @@ export default function Billing() {
                 <span>Active Plan</span>
               ) : (
                 <>
-                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹4,990" : planCouponPrices.connect ? `Pay once ₹${planCouponPrices.connect.finalRupees} (${planCouponPrices.connect.code})` : "Subscribe monthly"}</span>
+                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹4,990" : personalQuote("connect") ? `Pay once ₹${personalQuote("connect")!.finalRupees}` : planCouponPrices.connect ? `Pay once ₹${planCouponPrices.connect.finalRupees} (${planCouponPrices.connect.code})` : "Subscribe monthly"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.connect ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.connect || personalQuote("connect") ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
             </p>
+            {currentPlan === "pro" && trial?.eligible ? (
+              <button
+                onClick={() => void startTrial()}
+                disabled={startingTrial}
+                className="mt-2 w-full rounded-xl border border-emerald-600 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+              >
+                {startingTrial ? "Starting..." : `Try Pro Connect free for ${trial.days} days`}
+              </button>
+            ) : currentPlan === "pro" && trial && !trial.used && trial.applies < trial.needed ? (
+              <p className="mt-1.5 text-center text-[10px] font-semibold text-emerald-700">
+                Free {trial.days}-day trial unlocks at {trial.needed} applications ({trial.applies} so far)
+              </p>
+            ) : null}
           </div>
 
           {/* Plan 4: Coach Plan */}
@@ -1092,13 +1195,14 @@ export default function Billing() {
                 </div>
                 {cycle === "yearly" ? <div className="text-[10px] font-bold text-emerald-700 mt-0.5">2 months free · billed yearly</div> : null}
                 <div className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cycle === "yearly" ? underPerDay(18490, 365) : underPerDay(1849)}</div>
-                {couponLine("coach")}
+                {personalQuote("coach") ? null : couponLine("coach")}
+                {personalPriceBox("coach")}
               </div>
 
               <ul className="space-y-1.5 text-xs text-gray-600 mb-4">
-                <li className="flex items-start gap-2">
+                <li className="flex items-start gap-2 font-semibold text-gray-900">
                   <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
-                  <span>Everything in Pro</span>
+                  <span>Everything in Pro Connect (HR contacts, Interview Call AI, Upwork)</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
@@ -1136,11 +1240,11 @@ export default function Billing() {
               ) : currentPlan === "coach" ? (
                 <span>Active Plan</span>
               ) : (
-                <span>{cycle === "yearly" ? "Subscribe yearly · ₹18,490" : planCouponPrices.coach ? `Pay once ₹${planCouponPrices.coach.finalRupees} (${planCouponPrices.coach.code})` : "Subscribe monthly"}</span>
+                <span>{cycle === "yearly" ? "Subscribe yearly · ₹18,490" : personalQuote("coach") ? `Pay once ₹${personalQuote("coach")!.finalRupees}` : planCouponPrices.coach ? `Pay once ₹${planCouponPrices.coach.finalRupees} (${planCouponPrices.coach.code})` : "Subscribe monthly"}</span>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.coach ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.coach || personalQuote("coach") ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
             </p>
           </div>
         </div>
@@ -1171,10 +1275,10 @@ export default function Billing() {
         <div className="bg-white rounded-xl p-3.5 border border-gray-200/80 shadow-xs">
           <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Daily Applies Usage</div>
           <div className="text-lg font-bold text-gray-900 mt-1">
-            {mergedDailyUsage.used} / {currentPlan === "pro" || currentPlan === "connect" ? "∞" : mergedDailyUsage.cap}
+            {mergedDailyUsage.used} / {isUnlimitedPlan(currentPlan) ? "∞" : mergedDailyUsage.cap}
           </div>
           <div className="text-[11px] text-gray-500">
-            {currentPlan === "pro" || currentPlan === "connect" ? "Unlimited Pro Active" : `Remaining today: ${mergedDailyUsage.remaining}`}
+            {isUnlimitedPlan(currentPlan) ? "Unlimited Pro Active" : `Remaining today: ${mergedDailyUsage.remaining}`}
           </div>
         </div>
         <div className="bg-white rounded-xl p-3.5 border border-gray-200/80 shadow-xs">

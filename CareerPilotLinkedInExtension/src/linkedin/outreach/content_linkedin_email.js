@@ -187,28 +187,25 @@
   function injectFloatingWidget() {
     if (document.getElementById(WIDGET_ID)) return;
 
-    const controls = `
-      <div class="cp-ow-search">
-        <input type="text" id="cp-email-query" class="cp-ow-input" placeholder="Search hiring posts, e.g. react developer email" autocomplete="off" />
-        ${cpOwButton({ id: 'cp-email-search', label: 'Search', icon: 'search' })}
-      </div>
-      <div class="cp-ow-chips" id="cp-email-chips"></div>
-      ${cpOwQuickRow('cp-email', { start: 'Scan feed', pause: 'Pause', stop: 'Stop' })}
-      <div class="cp-ow-quick is-two">
-        ${cpOwButton({ id: 'cp-email-scroll', label: 'Full auto-scroll', icon: 'scroll', kind: 'ghost' })}
-        ${cpOwButton({ id: 'cp-email-send', label: 'Send queue', icon: 'mail', kind: 'ghost' })}
-      </div>
-      ${cpOwStats([
-        { id: 'seen', label: 'Cards seen', value: 0 },
-        { id: 'matched', label: 'Matched', value: 0 },
+    const controls = cpOwOutreachControls({
+      channel: 'email',
+      topHtml: '<div id="cp-email-setup"></div>',
+      search: { inputId: 'cp-email-query', buttonId: 'cp-email-search', chipsId: 'cp-email-chips', placeholder: 'e.g. react developer hiring email' },
+      autoId: 'cp-email-auto',
+      filtersPrefix: 'cp-email',
+      run: { startId: 'cp-email-start', pauseId: 'cp-email-pause', stopId: 'cp-email-stop' },
+      moreButtons:
+        cpOwButton({ id: 'cp-email-scroll', label: 'Scroll whole feed', icon: 'scroll', title: 'Scroll to the end of the feed and collect every email, without sending' }) +
+        cpOwButton({ id: 'cp-email-send', label: 'Send found leads', icon: 'mail', title: 'Email every lead in Pending now, one by one' }) +
+        cpOwButton({ id: 'cp-email-csv', label: 'Export CSV', icon: 'download', title: 'Export leads to CSV' }) +
+        cpOwButton({ id: 'cp-email-clear', label: 'Clear pending', icon: 'trash', title: 'Remove leads that are not emailed yet' }),
+      statsHtml: cpOwStats([
+        { id: 'seen', label: 'Posts checked', value: 0 },
+        { id: 'matched', label: 'Found', value: 0 },
         { id: 'sent', label: 'Sent', value: 0 },
         { id: 'dupes', label: 'Duplicates', value: 0 }
-      ])}
-      <div id="cp-email-setup"></div>
-      <div class="cp-ow-quick is-two">
-        ${cpOwButton({ id: 'cp-email-csv', label: 'Export CSV', icon: 'download', kind: 'ghost', title: 'Export leads to CSV' })}
-        ${cpOwButton({ id: 'cp-email-clear', label: 'Clear pending', icon: 'trash', kind: 'ghost', title: 'Remove leads that are not emailed yet' })}
-      </div>`;
+      ])
+    });
 
     const holder = document.createElement('div');
     holder.innerHTML = cpOwShell({
@@ -262,7 +259,8 @@
     // Search
     const searchInput = byId('cp-email-query');
     function performSearch(query) {
-      const q = (query || '').trim();
+      // "developer" -> "developer hiring email"; a quick-search chip already has those words.
+      const q = cpOwSearchQuery(query, 'email');
       if (!q) {
         logActivity('Type some keywords to search for.', 'warning');
         setActivityTab();
@@ -318,6 +316,15 @@
       startAutoSendingQueue();
     });
 
+    // Auto mode: scroll -> collect a batch -> send -> fold those posts -> repeat
+    byId('cp-email-auto')?.addEventListener('click', () => startAutoMode());
+
+    // "Send only to" filters (shared with the WhatsApp widget)
+    cpOwBindFilters(root, () => {
+      scanCurrentDOMForLeads();
+      scheduleRender();
+    });
+
     byId('cp-email-csv')?.addEventListener('click', exportLeadsToCSV);
     byId('cp-email-clear')?.addEventListener('click', clearPendingLeads);
 
@@ -351,17 +358,18 @@
   }
 
   function togglePause() {
-    if (!(isScanning || isFullScrolling || isAutoSending)) return;
+    if (!(isScanning || isFullScrolling || isAutoSending || isAutoMode)) return;
     isPaused = !isPaused;
     logActivity(isPaused ? 'Paused.' : 'Resumed.', 'warning');
     scheduleRender();
   }
 
   function stopAll() {
-    const wasRunning = isScanning || isFullScrolling || isAutoSending;
+    const wasRunning = isScanning || isFullScrolling || isAutoSending || isAutoMode;
     isScanning = false;
     isFullScrolling = false;
     isAutoSending = false;
+    isAutoMode = false;
     isPaused = false;
     sendingNow = null;
     if (scanInterval) {
@@ -440,7 +448,7 @@
 
   function buildPendingCards(leads) {
     if (!leads.length) {
-      return cpOwEmpty('mail', 'No recruiter emails waiting.<br>Press <b>Scan feed</b> or search hiring posts.');
+      return cpOwEmpty('mail', 'No recruiters waiting.<br><b>1</b> Search a role above, then <b>2</b> press <b>Start auto-send</b>. Emails it finds show up here.');
     }
     return leads.map((lead) => cpOwCard({
       icon: 'mail',
@@ -453,7 +461,7 @@
 
   function buildSentCards(leads) {
     if (!leads.length) {
-      return cpOwEmpty('check', 'No emails sent yet.');
+      return cpOwEmpty('check', 'No emails sent yet. Each recruiter you email shows up here.');
     }
     return leads.map((lead) => cpOwCard({
       kind: 'sent',
@@ -513,9 +521,10 @@
     return new Date(b.sortTs || 0) - new Date(a.sortTs || 0);
   }
 
+  // Leads that don't fit the "send only to" filters wait here, unsent (they come back if the filters change).
   function getPendingLeads() {
     return extractedLeads
-      .filter((l) => !isLeadSent(l))
+      .filter((l) => !isLeadSent(l) && l.status !== 'invalid' && !cpOwFilterReason(l.postSnippet || ''))
       .map((l) => ({ lead: l, sortTs: l.timestamp }))
       .sort(byNewest)
       .map((x) => x.lead);
@@ -530,14 +539,21 @@
   }
 
   function getBannerInfo() {
-    if (!(isScanning || isFullScrolling || isAutoSending)) return null;
-    const title = isPaused ? 'Paused' : (isAutoSending ? 'Sending emails' : 'Scanning');
+    if (!(isScanning || isFullScrolling || isAutoSending || isAutoMode)) return null;
+    const title = isPaused ? 'Paused' : (isAutoSending ? 'Sending emails' : isAutoMode ? `Auto mode · round ${autoRound || 1}` : 'Scanning');
     if (isAutoSending) {
       const s = sendingNow;
       return {
         title,
         main: s ? `Emailing ${s.name || s.email}` : 'Starting the send queue',
         detail: s ? `${s.index} of ${s.total} - ${s.sent} sent` : ''
+      };
+    }
+    if (isAutoMode) {
+      return {
+        title,
+        main: 'Finding recruiter emails to send to',
+        detail: `This run: ${autoMatched} matched · ${autoSentTotal} sent · ${autoFiltered} didn't fit your filters · ${getPendingLeads().length} waiting`
       };
     }
     return {
@@ -568,7 +584,7 @@
     const pending = getPendingLeads();
     const sent = getSentLeads();
     const ready = templatesReady();
-    const running = isScanning || isFullScrolling || isAutoSending;
+    const running = isScanning || isFullScrolling || isAutoSending || isAutoMode;
 
     ui.setCount('pending', pending.length);
     ui.setCount('sent', sent.length);
@@ -587,14 +603,17 @@
     // Badge + buttons
     if (isPaused && running) ui.setBadge('Paused', 'pause');
     else if (isAutoSending) ui.setBadge('Sending', 'run');
-    else if (isScanning || isFullScrolling) ui.setBadge('Scanning', 'run');
+    else if (isScanning || isFullScrolling || isAutoMode) ui.setBadge(isAutoMode ? 'Auto' : 'Scanning', 'run');
     else ui.setBadge('Idle', '');
 
-    setBtnLabel('cp-email-start', isScanning && !isPaused ? 'Scanning' : (isScanning ? 'Continue' : 'Scan feed'), isScanning && !isPaused);
+    setBtnLabel('cp-email-start', isScanning && !isPaused ? 'Scanning...' : (isScanning ? 'Continue' : 'Scan feed only'), isScanning && !isPaused);
     setBtnLabel('cp-email-pause', isPaused ? 'Resume' : 'Pause', !running);
     setBtnLabel('cp-email-stop', 'Stop', !running);
-    setBtnLabel('cp-email-scroll', isFullScrolling ? 'Stop auto-scroll' : 'Full auto-scroll');
-    setBtnLabel('cp-email-send', isAutoSending ? 'Stop sending' : `Send queue (${pending.length})`);
+    setBtnLabel('cp-email-scroll', isFullScrolling ? 'Stop scrolling' : 'Scroll whole feed');
+    setBtnLabel('cp-email-send', isAutoSending && !isAutoMode ? 'Stop sending' : `Send found leads (${pending.length})`);
+    setBtnLabel('cp-email-auto', isAutoMode ? `Stop auto-send · ${autoSentTotal} sent` : 'Start auto-send');
+    document.getElementById('cp-email-auto')?.classList.toggle('is-on', isAutoMode);
+    ui.root.classList.toggle('is-busy', running);
 
     // Setup note
     const setup = document.getElementById('cp-email-setup');
@@ -672,7 +691,7 @@
 
   // Helper to focus & highlight a LinkedIn post element
   function focusAndHighlightPost(postEl, color = '#0ea5e9') {
-    if (!postEl || (!isFullScrolling && !isScanning && !isAutoSending)) return;
+    if (!postEl || (!isFullScrolling && !isScanning && !isAutoSending && !isAutoMode)) return;
     try {
       postEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (!postEl.hasAttribute('tabindex')) {
@@ -895,6 +914,7 @@
     let newCount = 0;
 
     for (const post of postElements) {
+      if (post.getAttribute('data-cp-folded') === '1') continue; // finished and cleared by Auto mode
       const postText = getAllTextFromPost(post);
       if (!postText || postText.length < 20) continue;
 
@@ -947,6 +967,25 @@
       const author = getPostAuthor(post);
       const company = extractCompany(post, postText);
       const jobTitle = extractJobTitle(postText, matchedKeyword || 'Job Role');
+      const body = getPostBody(post, postText);
+      const details = cpOwJobDetails(body);
+
+      // 5. The user's "send only to" filters (work mode, experience, salary). The address still goes to the
+      //    HR Contacts pool: it fits someone else.
+      const filterReason = cpOwFilterReason(body, details);
+      if (filterReason) {
+        for (const email of emails) {
+          const clean = String(email || '').toLowerCase().trim();
+          if (clean && isValidEmail(clean) && !extractedLeads.some((l) => l.email === clean)) {
+            chrome.runtime.sendMessage({ type: 'CP_POOL_LEAD', payload: { kind: 'email', value: clean, lead: { urn, recruiterName: author, jobTitle, company, postSnippet: body, postUrl: getPostLink(post), location: details.location } } }).catch(() => {});
+          }
+        }
+        if (recordSkip({ id: `${skipKey}|filters`, name: author, title: jobTitle, company, reason: `Not your filters: ${filterReason}` }) && isAutoMode) autoFiltered++;
+        cpOwMarkSkippedPost(post, { label: 'Email found', reason: filterReason });
+        post.setAttribute('data-cp-done', '1');
+        continue;
+      }
+      post.querySelector(':scope > .cp-ow-skip-badge')?.remove();
 
       for (const email of emails) {
         const cleanEmail = email.toLowerCase().trim();
@@ -982,8 +1021,12 @@
           company: company,
           email: cleanEmail,
           matchedKeyword: matchedKeyword || 'Hiring Post',
-          postSnippet: getPostBody(post, postText),
+          postSnippet: body,
           postUrl: getPostLink(post),
+          location: details.location,
+          workMode: details.workMode,
+          expMin: details.expMin,
+          salaryLpa: details.salaryLpa,
           timestamp: new Date().toISOString(),
           status: isContacted ? 'sent' : 'pending'
         };
@@ -1452,6 +1495,175 @@
     isPaused = false;
     sendingNow = null;
     logActivity(`Autonomous batch outreach complete! Sent ${successCount} emails.`, 'success');
+  }
+
+  // ── AUTO MODE: scroll until a batch of emails is found, send them, fold the finished posts, repeat ──
+  let isAutoMode = false;
+  let autoRound = 0;
+  let autoSentTotal = 0;
+  let autoTried = new Set();
+  let autoMatched = 0; // new contacts found in this Auto run that fit
+  let autoFiltered = 0; // posts with a contact that did not fit the filters
+  const STOP_REASONS = ['NO_TEMPLATE', 'INSUFFICIENT_HIRES', 'NOT_SIGNED_IN', 'PORTAL_UNREACHABLE', 'RATE_LIMITED'];
+
+  function postIsDone(post) {
+    if (post.getAttribute('data-cp-done') === '1') return true;
+    const email = post.getAttribute('data-email-lead');
+    if (!email) return true; // no address (or skipped): nothing to do here
+    const lead = extractedLeads.find((l) => l.email === email);
+    return !lead || isLeadSent(lead) || lead.status === 'invalid' || Boolean(cpOwFilterReason(lead.postSnippet || ''));
+  }
+
+  function foldFinishedPosts() {
+    const folded = cpOwFoldPostsAbove(findAllPostElements(), postIsDone);
+    if (folded > 0) logActivity(`Cleared ${folded} finished post${folded === 1 ? '' : 's'} from the page to keep it fast.`, 'info');
+  }
+
+  // Auto mode moves the page through the posts it checks, one by one, so the user sees which post is being read.
+  async function walkUnseenPosts(max = 6) {
+    const unseen = findAllPostElements().filter((p) => p.getAttribute('data-cp-folded') !== '1' && !p.hasAttribute('data-cp-walked'));
+    let walked = 0;
+    for (const post of unseen.slice(0, max)) {
+      if (!isAutoMode) break;
+      while (isPaused && isAutoMode) await sleep(300);
+      post.setAttribute('data-cp-walked', '1');
+      focusAndHighlightPost(post, '#6366f1');
+      walked++;
+      if (!(await abortableSleep(900, () => isAutoMode))) break;
+      expandAllSeeMoreButtons();
+    }
+    return walked;
+  }
+
+  // One step: walk the posts not looked at yet, else load more from LinkedIn. True when there was something new.
+  async function autoScrollStep() {
+    if ((await walkUnseenPosts()) > 0) return true;
+    if (!isAutoMode) return false;
+    const prevPosts = findAllPostElements().length;
+    const prevHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+    findAndClickShowMoreButton();
+    window.scrollTo({ top: prevHeight, behavior: 'smooth' });
+    if (!(await abortableSleep(700, () => isAutoMode))) return false;
+    window.scrollBy({ top: -300, behavior: 'smooth' });
+    if (!(await abortableSleep(400, () => isAutoMode))) return false;
+    window.scrollTo({ top: document.documentElement.scrollHeight || document.body.scrollHeight, behavior: 'smooth' });
+    let waited = 0;
+    while (waited < 5000 && isAutoMode) {
+      if (!(await abortableSleep(500, () => isAutoMode))) return false;
+      waited += 500;
+      if (findAllPostElements().length > prevPosts) return true;
+    }
+    if (findAllPostElements().length > prevPosts) return true;
+    if (findAndClickShowMoreButton()) {
+      logActivity('Clicked "Show more results" on LinkedIn...', 'info');
+      await abortableSleep(4000, () => isAutoMode);
+      return findAllPostElements().length > prevPosts;
+    }
+    return false;
+  }
+
+
+  // One round: 'done' | 'stopped' | 'blocked'.
+  async function sendEmailGroup(group) {
+    for (let i = 0; i < group.length; i++) {
+      while (isPaused && isAutoMode) await sleep(300);
+      if (!isAutoMode) return 'stopped';
+      const lead = group[i];
+      if (isLeadSent(lead)) continue;
+      isAutoSending = true;
+      sendingNow = { index: i + 1, total: group.length, name: lead.recruiterName, email: lead.email, sent: autoSentTotal };
+      scheduleRender();
+      logActivity(`[${i + 1}/${group.length}] Emailing ${lead.recruiterName} (${lead.email})...`, 'info');
+      const postCard = findPostElementForLead(lead) || document.querySelector(`[data-email-lead="${lead.email}"]`);
+      if (postCard) focusAndHighlightPost(postCard, '#0ea5e9');
+      const result = await dispatchEmailOutreachAndWait(lead, postCard);
+      isAutoSending = false;
+      sendingNow = null;
+      if (result && STOP_REASONS.includes(result.reason)) {
+        logActivity(`Auto mode stopped: ${result.error || result.reason}`, 'warning');
+        return 'blocked';
+      }
+      if (isLeadSent(lead)) autoSentTotal++;
+    }
+    return 'done';
+  }
+
+  async function startAutoMode() {
+    if (isAutoMode) {
+      stopAll();
+      logActivity(`Auto mode stopped. ${autoSentTotal} email${autoSentTotal === 1 ? '' : 's'} sent · ${autoMatched} matched · ${autoFiltered} didn't fit your filters.`, 'warning');
+      return;
+    }
+    if (!templatesReady()) {
+      logActivity('Sending is off: write your email subject and message in your dashboard first.', 'warning');
+      setActivityTab();
+      scheduleRender();
+      return;
+    }
+    isScanning = false;
+    isFullScrolling = false;
+    if (scanInterval) {
+      clearInterval(scanInterval);
+      scanInterval = null;
+    }
+    isAutoSending = false;
+    isPaused = false;
+    isAutoMode = true;
+    autoRound = 0;
+    autoSentTotal = 0;
+    autoTried = new Set();
+    autoMatched = 0;
+    autoFiltered = 0;
+    const batch = cpOwBatchSize();
+    logActivity(`Auto mode on: finds ${batch} emails, sends them, clears those posts and keeps going.${cpOwFiltersActive() ? ' Only posts that fit your filters.' : ''}`, 'success');
+    setActivityTab();
+    scheduleRender();
+
+    let stagnant = 0;
+    while (isAutoMode) {
+      if (isPaused) {
+        await abortableSleep(1000, () => isAutoMode && isPaused);
+        continue;
+      }
+      expandAllSeeMoreButtons();
+      autoMatched += scanCurrentDOMForLeads();
+      const pending = getPendingLeads().reverse().filter((l) => !autoTried.has(l.id)); // oldest first: the order they were found
+      // (a lead tried once in this Auto run is not tried again: a failed send would otherwise repeat every round)
+      const feedEnded = stagnant >= 5;
+
+      if (pending.length >= batch || (feedEnded && pending.length > 0)) {
+        autoRound++;
+        const group = pending.slice(0, batch);
+        group.forEach((l) => autoTried.add(l.id));
+        logActivity(`Round ${autoRound}: emailing ${group.length} recruiter${group.length === 1 ? '' : 's'} (${autoMatched} matched, ${autoFiltered} didn't fit your filters)...`, 'info');
+        const outcome = await sendEmailGroup(group);
+        if (outcome !== 'done' || !isAutoMode) break;
+        logActivity(`Round ${autoRound} done. ${autoSentTotal} sent so far. Scrolling for the next ${batch}...`, 'success');
+        stagnant = 0; // look for more posts again after every round
+        foldFinishedPosts();
+        scheduleRender();
+        continue;
+      }
+      if (feedEnded) {
+        logActivity('Reached the end of the posts. Search another keyword to keep going.', 'success');
+        break;
+      }
+
+      logActivity(`Looking for emails: ${pending.length}/${batch} ready · ${autoMatched} matched · ${autoFiltered} didn't fit your filters · ${postsSeen} posts checked`, 'info');
+      const more = await autoScrollStep();
+      if (!isAutoMode) break;
+      stagnant = more ? 0 : stagnant + 1;
+      if (!more) logActivity(`Waiting for LinkedIn to load more posts (${stagnant}/5)...`, 'warning');
+      foldFinishedPosts();
+    }
+
+    const wasOn = isAutoMode;
+    isAutoMode = false;
+    isAutoSending = false;
+    isPaused = false;
+    sendingNow = null;
+    scheduleRender();
+    if (wasOn) logActivity(`Auto mode finished: ${autoSentTotal} email${autoSentTotal === 1 ? '' : 's'} sent in ${autoRound} round${autoRound === 1 ? '' : 's'} · ${autoMatched} matched · ${autoFiltered} didn't fit your filters.`, 'success');
   }
 
   function tryAutoLikePost(postEl) {

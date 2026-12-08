@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AutoApply CV: Auto Apply LinkedIn, Naukri, Indeed, Upwork",
-  "version": "3.15.4",
+  "version": "3.15.5",
   "short_name": "AutoApply CV",
   "description": "Free auto apply for LinkedIn Easy Apply, Naukri and Indeed, AI Upwork proposals, with WhatsApp and email outreach to recruiters.",
   "icons": {
@@ -127,7 +127,8 @@
       "css": [
         "src/linkedin/jobs/panel.css",
         "src/tester/tester.css",
-        "src/sidepanel/bridge.css"
+        "src/sidepanel/bridge.css",
+        "src/sidepanel/open-flag.css"
       ],
       "run_at": "document_idle"
     },
@@ -158,7 +159,8 @@
       "css": [
         "src/linkedin/jobs/panel.css",
         "src/tester/tester.css",
-        "src/sidepanel/bridge.css"
+        "src/sidepanel/bridge.css",
+        "src/sidepanel/open-flag.css"
       ],
       "run_at": "document_idle"
     },
@@ -172,14 +174,16 @@
         "src/linkedin/outreach/content_linkedin_wa.js",
         "src/linkedin/outreach/content_linkedin_email.js",
         "src/linkedin/outreach/content_linkedin_commenter.js",
-        "src/linkedin/outreach/content_linkedin_hr.js"
+        "src/linkedin/outreach/content_linkedin_hr.js",
+        "src/sidepanel/outreach-bridge.js"
       ],
       "css": [
         "src/linkedin/outreach/outreach_base.css",
         "src/linkedin/outreach/outreach_wa.css",
         "src/linkedin/outreach/outreach_email.css",
         "src/linkedin/outreach/outreach_comment.css",
-        "src/linkedin/outreach/panel_outreach.css"
+        "src/linkedin/outreach/panel_outreach.css",
+        "src/sidepanel/open-flag.css"
       ],
       "run_at": "document_idle"
     },
@@ -256,7 +260,8 @@
       "css": [
         "src/linkedin/jobs/panel.css",
         "src/tester/tester.css",
-        "src/sidepanel/bridge.css"
+        "src/sidepanel/bridge.css",
+        "src/sidepanel/open-flag.css"
       ],
       "run_at": "document_idle"
     },
@@ -272,7 +277,8 @@
       "css": [
         "src/linkedin/jobs/panel.css",
         "src/upwork/panel_upwork.css",
-        "src/sidepanel/bridge.css"
+        "src/sidepanel/bridge.css",
+        "src/sidepanel/open-flag.css"
       ],
       "run_at": "document_idle"
     }

@@ -158,29 +158,27 @@
   function injectFloatingWidget() {
     if (document.getElementById('li-wa-widget')) return;
 
-    const controls = `
-      <div id="li-wa-note-slot"></div>
-      <div class="cp-ow-search">
-        <input type="text" id="widget-search-query" class="cp-ow-input" placeholder="Search hiring posts, e.g. developer hiring whatsapp" />
-        ${cpOwButton({ id: 'btn-exec-search', label: 'Search', icon: 'search', kind: 'start' })}
-      </div>
-      <div class="cp-ow-chips" id="li-wa-chips"></div>
-      ${cpOwQuickRow('wa', { start: 'Scan feed', pause: 'Pause', stop: 'Stop' })}
-      <div class="cp-ow-quick is-two">
-        ${cpOwButton({ id: 'btn-deep-scroll', label: 'Full auto-scroll', icon: 'scroll', title: 'Scroll to the end of the feed and collect every lead' })}
-        ${cpOwButton({ id: 'btn-auto-send-all', label: 'Auto-send', icon: 'chat', title: 'Message every pending lead on WhatsApp, one by one' })}
-      </div>
-      ${cpOwStats([
-        { id: 'seen', label: 'Cards seen', value: 0 },
-        { id: 'matched', label: 'Matched', value: 0 },
-        { id: 'sent', label: 'Sent', value: 0 },
-        { id: 'dupes', label: 'Duplicates', value: 0 }
-      ])}
-      <div class="cp-ow-chips cp-ow-wa-tools">
+    const controls = cpOwOutreachControls({
+      channel: 'wa',
+      topHtml: '<div id="li-wa-note-slot"></div>',
+      search: { inputId: 'widget-search-query', buttonId: 'btn-exec-search', chipsId: 'li-wa-chips', placeholder: 'e.g. react developer hiring whatsapp' },
+      autoId: 'btn-auto-mode',
+      filtersPrefix: 'wa',
+      run: { startId: 'wa-start', pauseId: 'wa-pause', stopId: 'wa-stop' },
+      moreButtons:
+        cpOwButton({ id: 'btn-deep-scroll', label: 'Scroll whole feed', icon: 'scroll', title: 'Scroll to the end of the feed and collect every number, without sending' }) +
+        cpOwButton({ id: 'btn-auto-send-all', label: 'Send found leads', icon: 'chat', title: 'Message every lead in Pending now, one by one' }),
+      moreChips: `
         <button type="button" class="cp-ow-chip" id="li-wa-chip-contacted" title="Keep posts you already messaged visible in the feed">Show contacted posts</button>
         <button type="button" class="cp-ow-chip" id="btn-export-csv" title="Download your leads as a CSV file">Export CSV</button>
-        <button type="button" class="cp-ow-chip" id="btn-clear-leads" title="Clear all leads and contact history">Clear all</button>
-      </div>`;
+        <button type="button" class="cp-ow-chip" id="btn-clear-leads" title="Clear all leads and contact history">Clear all</button>`,
+      statsHtml: cpOwStats([
+        { id: 'seen', label: 'Posts checked', value: 0 },
+        { id: 'matched', label: 'Found', value: 0 },
+        { id: 'sent', label: 'Sent', value: 0 },
+        { id: 'dupes', label: 'Duplicates', value: 0 }
+      ])
+    });
 
     const holder = document.createElement('div');
     holder.innerHTML = cpOwShell({
@@ -255,9 +253,10 @@
   }
 
   function performSearch(query) {
-    const q = (query || '').trim();
+    // "developer" -> "developer hiring whatsapp"; a quick-search chip already has those words.
+    const q = cpOwSearchQuery(query, 'wa');
     if (!q) {
-      logTerminal('Type what you want to search for first.', 'warning');
+      logTerminal('Type a role to search for first, e.g. react developer.', 'warning');
       $wa('#widget-search-query')?.focus();
       return;
     }
@@ -304,6 +303,16 @@
 
     // Auto-send queue
     $wa('#btn-auto-send-all')?.addEventListener('click', () => startAutoSendingQueue());
+
+    // Auto mode: scroll -> collect a batch -> send -> fold those posts -> repeat
+    $wa('#btn-auto-mode')?.addEventListener('click', () => startAutoMode());
+
+    // "Send only to" filters (shared with the Email widget)
+    cpOwBindFilters(widgetRoot, () => {
+      updateUi();
+      scanCurrentDOMForLeads();
+      renderLeadsList();
+    });
 
     // Only quick toggle kept in the widget; every other option is edited in the dashboard.
     $wa('#li-wa-chip-contacted')?.addEventListener('click', async () => {
@@ -392,11 +401,12 @@
   }
 
   function isBusy() {
-    return isScanning || isFullScrolling || isAutoSending;
+    return isScanning || isFullScrolling || isAutoSending || isAutoMode;
   }
 
+  // Leads that don't fit the "send only to" filters wait here, unsent (they come back if the filters change).
   function pendingLeadList() {
-    return extractedLeads.filter((l) => l.status !== 'sent' && l.status !== 'invalid' && !contactedPhones.has(l.cleanPhone));
+    return extractedLeads.filter((l) => l.status !== 'sent' && l.status !== 'invalid' && !contactedPhones.has(l.cleanPhone) && !cpOwFilterReason(l.postSnippet || ''));
   }
 
   function leadTime(lead) {
@@ -466,11 +476,14 @@
     if (!isBusy()) return '';
     let title = 'Scanning feed';
     if (isAutoSending) title = 'Sending messages';
+    else if (isAutoMode) title = `Auto mode · round ${autoRound || 1}`;
     else if (isFullScrolling) title = 'Scrolling the feed';
     if (isPaused) title = 'Paused';
     const latest = activityLog[0];
     const main = latest ? latest.text : 'Working...';
-    const detail = `${extractedLeads.length} matched, ${extractedLeads.filter((l) => l.status === 'sent').length} sent` + (sendProgress && isAutoSending ? `, lead ${sendProgress}` : '');
+    const detail = isAutoMode
+      ? `This run: ${autoMatched} matched · ${autoSentTotal} sent · ${autoFiltered} didn't fit your filters · ${pendingLeadList().length} waiting` + (sendProgress && isAutoSending ? ` · lead ${sendProgress}` : '')
+      : `${extractedLeads.length} matched, ${extractedLeads.filter((l) => l.status === 'sent').length} sent` + (sendProgress && isAutoSending ? `, lead ${sendProgress}` : '');
     return cpOwBanner({ title, main, detail }) + (isPaused ? '' : cpOwWorking(isAutoSending ? 'Sending on WhatsApp' : 'Looking for phone numbers'));
   }
 
@@ -481,7 +494,7 @@
     const busy = isBusy();
     if (busy && isPaused) ui.setBadge('Paused', 'pause');
     else if (isAutoSending) ui.setBadge('Sending', 'run');
-    else if (isScanning || isFullScrolling) ui.setBadge('Scanning', 'run');
+    else if (isScanning || isFullScrolling || isAutoMode) ui.setBadge(isAutoMode ? 'Auto' : 'Scanning', 'run');
     else ui.setBadge('Idle', '');
 
     const start = $wa('#wa-start');
@@ -491,15 +504,21 @@
     const send = $wa('#btn-auto-send-all');
     if (start) {
       start.disabled = isScanning;
-      setButtonLabel(start, isScanning ? 'Scanning' : 'Scan feed');
+      setButtonLabel(start, isScanning ? 'Scanning...' : 'Scan feed only');
     }
     if (pause) {
       pause.disabled = !busy;
       setButtonLabel(pause, isPaused ? 'Resume' : 'Pause');
     }
     if (stop) stop.disabled = !busy;
-    if (deep) setButtonLabel(deep, isFullScrolling ? 'Stop scroll' : 'Full auto-scroll');
-    if (send) setButtonLabel(send, isAutoSending ? (sendProgress ? `Stop sending (${sendProgress})` : 'Stop sending') : 'Auto-send');
+    if (deep) setButtonLabel(deep, isFullScrolling ? 'Stop scrolling' : 'Scroll whole feed');
+    if (send) setButtonLabel(send, isAutoSending && !isAutoMode ? (sendProgress ? `Stop sending (${sendProgress})` : 'Stop sending') : `Send found leads (${pendingLeadList().length})`);
+    const auto = $wa('#btn-auto-mode');
+    if (auto) {
+      setButtonLabel(auto, isAutoMode ? `Stop auto-send · ${autoSentTotal} sent` : 'Start auto-send');
+      auto.classList.toggle('is-on', isAutoMode);
+    }
+    widgetRoot?.classList.toggle('is-busy', busy);
   }
 
   function setStat(id, value) {
@@ -538,12 +557,12 @@
       items = newestFirst(pendingLeadList());
       html = items.map(pendingCardHtml).join('');
       firstKey = items[0] ? items[0].id : '';
-      if (!items.length) html = cpOwEmpty('search', 'No leads waiting. Scan the feed or search for hiring posts that mention a phone number.');
+      if (!items.length) html = cpOwEmpty('search', 'No recruiters waiting.<br><b>1</b> Search a role above, then <b>2</b> press <b>Start auto-send</b>. Numbers it finds show up here.');
     } else if (tab === 'sent') {
       items = newestFirst(extractedLeads.filter((l) => l.status === 'sent'));
       html = items.map(sentCardHtml).join('');
       firstKey = items[0] ? items[0].id : '';
-      if (!items.length) html = cpOwEmpty('chat', 'No messages sent yet.');
+      if (!items.length) html = cpOwEmpty('chat', 'No messages sent yet. Each recruiter you message shows up here.');
     } else if (tab === 'skipped') {
       items = skippedList.slice().sort((a, b) => (new Date(b.ts).getTime() || 0) - (new Date(a.ts).getTime() || 0));
       html = items.map(skippedCardHtml).join('');
@@ -603,6 +622,7 @@
     isScanning = false;
     isFullScrolling = false;
     isAutoSending = false;
+    isAutoMode = false;
     isPaused = false;
     sendProgress = '';
     updateUi();
@@ -650,7 +670,7 @@
 
   // Helper to focus & highlight a LinkedIn post element
   function focusAndHighlightPost(postEl, color = '#25D366') {
-    if (!postEl || (!isFullScrolling && !isScanning && !isAutoSending)) return;
+    if (!postEl || (!isFullScrolling && !isScanning && !isAutoSending && !isAutoMode)) return;
     try {
       postEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (!postEl.hasAttribute('tabindex')) {
@@ -914,6 +934,7 @@
     let sessionDupes = 0;
 
     for (const post of postElements) {
+      if (post.getAttribute('data-cp-folded') === '1') continue; // finished and cleared by Auto mode
       const postText = getAllTextFromPost(post).trim();
       if (!postText) continue;
 
@@ -952,6 +973,25 @@
       const author = getPostAuthor(post);
       const company = extractCompany(post, postText);
       const jobTitle = extractJobTitle(postText, matchedKeyword || 'Job Role');
+      const body = getPostBody(post, postText);
+      const details = cpOwJobDetails(body);
+
+      // 5. The user's "send only to" filters (work mode, experience, salary). The number still goes to the
+      //    HR Contacts pool: it fits someone else.
+      const filterReason = cpOwFilterReason(body, details);
+      if (filterReason) {
+        for (const phone of phones) {
+          const clean = cleanPhoneNumber(phone);
+          if (clean && clean.length >= 10 && !extractedLeads.some((l) => l.cleanPhone === clean)) {
+            chrome.runtime.sendMessage({ type: 'CP_POOL_LEAD', payload: { kind: 'phone', value: clean, lead: { urn, recruiterName: author, jobTitle, company, postSnippet: body, postUrl: getPostLink(post), location: details.location } } }).catch(() => {});
+          }
+        }
+        if (recordSkip({ keyBase: stablePostKey(post, postText), name: author, title: jobTitle, company, reason: `Not your filters: ${filterReason}` }) && isAutoMode) autoFiltered++;
+        cpOwMarkSkippedPost(post, { label: 'WhatsApp found', reason: filterReason });
+        post.setAttribute('data-cp-done', '1');
+        continue;
+      }
+      post.querySelector(':scope > .cp-ow-skip-badge')?.remove();
 
       for (const phone of phones) {
         const cleanPhone = cleanPhoneNumber(phone);
@@ -983,8 +1023,12 @@
           phone: phone,
           cleanPhone: cleanPhone,
           matchedKeyword: matchedKeyword || 'Hiring Post',
-          postSnippet: getPostBody(post, postText),
+          postSnippet: body,
           postUrl: getPostLink(post),
+          location: details.location,
+          workMode: details.workMode,
+          expMin: details.expMin,
+          salaryLpa: details.salaryLpa,
           timestamp: new Date().toISOString(),
           status: isContacted ? 'sent' : 'pending'
         };
@@ -1560,11 +1604,24 @@
     updateUi();
     logTerminal(`Starting Single-Tab Auto-Outreach to ${pendingLeads.length} recruiter(s)...`, 'success');
 
+    const outcome = await runSendQueue(pendingLeads);
+    if (outcome === 'blocked') return;
+
+    isAutoSending = false;
+    isPaused = false;
+    sendProgress = '';
+    updateUi();
+    renderLeadsList();
+    if (outcome === 'done') logTerminal('Auto-Outreach queue completed! All leads processed one by one.', 'success');
+  }
+
+  // Sends to `pendingLeads` one by one. 'done' | 'stopped' (by the user) | 'blocked' (out of Hires, signed out...).
+  async function runSendQueue(pendingLeads) {
     for (let i = 0; i < pendingLeads.length; i++) {
       while (isPaused && isAutoSending) await sleep(500);
       if (!isAutoSending) {
         logTerminal('Auto-sending stopped by user.', 'warning');
-        break;
+        return 'stopped';
       }
 
       const lead = pendingLeads[i];
@@ -1589,16 +1646,156 @@
       // Out of Hires / signed out / portal down: every next lead would be refused too.
       if (result && OUTREACH_STOP_REASONS.includes(result.reason)) {
         stopAutoSendingQueue();
-        return;
+        isAutoMode = false;
+        return 'blocked';
       }
+      if (contactedPhones.has(lead.cleanPhone)) autoSentTotal++;
+    }
+    return 'done';
+  }
+
+  // ── AUTO MODE: scroll until a batch of numbers is found, send to them, fold the finished posts, repeat ──
+  let isAutoMode = false;
+  let autoRound = 0;
+  let autoSentTotal = 0;
+  let autoTried = new Set();
+  let autoMatched = 0; // new contacts found in this Auto run that fit
+  let autoFiltered = 0; // posts with a contact that did not fit the filters
+
+  // A post is finished when it has no lead waiting to be sent.
+  function postIsDone(post) {
+    if (post.getAttribute('data-cp-done') === '1') return true;
+    const phone = post.getAttribute('data-wa-lead-phone');
+    if (!phone) return true; // no number (or skipped): nothing to do here
+    const lead = extractedLeads.find((l) => l.cleanPhone === phone);
+    return !lead || lead.status === 'sent' || lead.status === 'invalid' || contactedPhones.has(phone) || Boolean(cpOwFilterReason(lead.postSnippet || ''));
+  }
+
+  function foldFinishedPosts() {
+    const folded = cpOwFoldPostsAbove(findAllPostElements(), postIsDone);
+    if (folded > 0) logTerminal(`Cleared ${folded} finished post${folded === 1 ? '' : 's'} from the page to keep it fast.`, 'info');
+  }
+
+  // One scroll step: true when new posts came in.
+  // Auto mode moves the page through the posts it checks, one by one, so the user sees which post is being read.
+  async function walkUnseenPosts(max = 6) {
+    const unseen = findAllPostElements().filter((p) => p.getAttribute('data-cp-folded') !== '1' && !p.hasAttribute('data-cp-walked'));
+    let walked = 0;
+    for (const post of unseen.slice(0, max)) {
+      if (!isAutoMode) break;
+      while (isPaused && isAutoMode) await sleep(300);
+      post.setAttribute('data-cp-walked', '1');
+      focusAndHighlightPost(post, '#6366f1');
+      walked++;
+      if (!(await abortableSleep(900, () => isAutoMode))) break;
+      expandAllSeeMoreButtons();
+    }
+    return walked;
+  }
+
+  // One step: walk the posts not looked at yet, else load more from LinkedIn. True when there was something new.
+  async function autoScrollStep() {
+    if ((await walkUnseenPosts()) > 0) return true;
+    if (!isAutoMode) return false;
+    const prevPosts = findAllPostElements().length;
+    const prevHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+    findAndClickShowMoreButton();
+    window.scrollTo({ top: prevHeight, behavior: 'smooth' });
+    if (!(await abortableSleep(700, () => isAutoMode))) return false;
+    window.scrollBy({ top: -300, behavior: 'smooth' });
+    if (!(await abortableSleep(400, () => isAutoMode))) return false;
+    window.scrollTo({ top: document.documentElement.scrollHeight || document.body.scrollHeight, behavior: 'smooth' });
+    let waited = 0;
+    while (waited < 5000 && isAutoMode) {
+      if (!(await abortableSleep(500, () => isAutoMode))) return false;
+      waited += 500;
+      if (findAllPostElements().length > prevPosts) return true;
+    }
+    if (findAllPostElements().length > prevPosts) return true;
+    if (findAndClickShowMoreButton()) {
+      logTerminal('Clicked "Show more results" on LinkedIn...', 'info');
+      await abortableSleep(4000, () => isAutoMode);
+      return findAllPostElements().length > prevPosts;
+    }
+    return false;
+  }
+
+
+  async function startAutoMode() {
+    if (isAutoMode) {
+      stopEverything();
+      logTerminal(`Auto mode stopped. ${autoSentTotal} message${autoSentTotal === 1 ? '' : 's'} sent · ${autoMatched} matched · ${autoFiltered} didn't fit your filters.`, 'warning');
+      return;
+    }
+    if (blockedByEmptyMessage()) return;
+    isScanning = false;
+    isFullScrolling = false;
+    isAutoSending = false;
+    isPaused = false;
+    isAutoMode = true;
+    autoRound = 0;
+    autoSentTotal = 0;
+    autoTried = new Set();
+    autoMatched = 0;
+    autoFiltered = 0;
+    const batch = cpOwBatchSize();
+    logTerminal(`Auto mode on: finds ${batch} numbers, sends to them, clears those posts and keeps going.${cpOwFiltersActive() ? ' Only posts that fit your filters.' : ''}`, 'success');
+    if (ui) ui.setTab('activity');
+    updateUi();
+
+    let stagnant = 0;
+    while (isAutoMode) {
+      if (isPaused) {
+        await abortableSleep(1000, () => isAutoMode && isPaused);
+        continue;
+      }
+      expandAllSeeMoreButtons();
+      const fresh = scanCurrentDOMForLeads();
+      autoMatched += fresh;
+      if (fresh > 0) renderLeadsList();
+      const pending = newestFirst(pendingLeadList()).reverse().filter((l) => !autoTried.has(l.id)); // oldest first: the order they were found
+      // (a lead tried once in this Auto run is not tried again: a failed send would otherwise repeat every round)
+      const feedEnded = stagnant >= 5;
+
+      if (pending.length >= batch || (feedEnded && pending.length > 0)) {
+        autoRound++;
+        const group = pending.slice(0, batch);
+        group.forEach((l) => autoTried.add(l.id));
+        logTerminal(`Round ${autoRound}: sending to ${group.length} recruiter${group.length === 1 ? '' : 's'} (${autoMatched} matched, ${autoFiltered} didn't fit your filters)...`, 'info');
+        isAutoSending = true;
+        sendProgress = '';
+        updateUi();
+        const outcome = await runSendQueue(group);
+        isAutoSending = false;
+        sendProgress = '';
+        if (outcome !== 'done' || !isAutoMode) break;
+        logTerminal(`Round ${autoRound} done. ${autoSentTotal} sent so far. Scrolling for the next ${batch}...`, 'success');
+        stagnant = 0; // look for more posts again after every round
+        foldFinishedPosts();
+        renderLeadsList();
+        continue;
+      }
+      if (feedEnded) {
+        logTerminal('Reached the end of the posts. Search another keyword to keep going.', 'success');
+        break;
+      }
+
+      logTerminal(`Looking for numbers: ${pending.length}/${batch} ready · ${autoMatched} matched · ${autoFiltered} didn't fit your filters · ${postsSeenCount} posts checked`, 'info');
+      const more = await autoScrollStep();
+      if (!isAutoMode) break;
+      stagnant = more ? 0 : stagnant + 1;
+      if (!more) logTerminal(`Waiting for LinkedIn to load more posts (${stagnant}/5)...`, 'warning');
+      foldFinishedPosts();
     }
 
+    const wasOn = isAutoMode;
+    isAutoMode = false;
     isAutoSending = false;
     isPaused = false;
     sendProgress = '';
     updateUi();
     renderLeadsList();
-    logTerminal('Auto-Outreach queue completed! All leads processed one by one.', 'success');
+    if (wasOn) logTerminal(`Auto mode finished: ${autoSentTotal} message${autoSentTotal === 1 ? '' : 's'} sent in ${autoRound} round${autoRound === 1 ? '' : 's'} · ${autoMatched} matched · ${autoFiltered} didn't fit your filters.`, 'success');
   }
 
   function stopAutoSendingQueue() {

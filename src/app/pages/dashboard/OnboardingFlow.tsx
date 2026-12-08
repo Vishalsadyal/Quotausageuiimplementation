@@ -1,4 +1,4 @@
-import { isStockMessage, messageDetails, recruiterTemplate } from "src/lib/hr-message";
+import { fillMyDetails, isStockMessage, messageDetails, outreachTemplate } from "src/lib/hr-message";
 import { currencyOfPlace } from "src/lib/salary-money";
 import { excludeWordsForExperience, experienceLevelsFor, levelExcludeWords } from "src/lib/experience-match";
 import { underPerDay } from "src/lib/per-day";
@@ -749,6 +749,7 @@ export default function OnboardingFlow(props: Props) {
 
   // The message to recruiters, written from the answers given so far. A message the user wrote or edited is kept.
   const autoMessageRef = useRef("");
+  const detailsPreviewRef = useRef<string[]>([]);
   useEffect(() => {
     if (step !== 23 || !extrasLoaded) return;
     const name = profile.fullName.trim();
@@ -762,13 +763,21 @@ export default function OnboardingFlow(props: Props) {
       ["cp_pref_work_mode", preferences.workMode],
       ["cp_pref_job_types", preferences.jobTypes.join(", ")],
     ]);
-    const text = recruiterTemplate(name, {
-      details: messageDetails(answers, profile.city, !home || home === "INR", true),
-      contact: [profile.phone, profile.email, profile.linkedinUrl, profile.portfolioUrl].map((v) => String(v || "").trim()).filter(Boolean),
-    });
+    // The details, resume and post link stay placeholders: the extension fills them in when each message is sent,
+    // so a later change of CTC or notice period is used (src/lib/hr-message.ts). The preview shows them filled.
+    detailsPreviewRef.current = messageDetails(answers, profile.city, !home || home === "INR", true);
+    const text = outreachTemplate(
+      name,
+      [profile.phone, profile.email, profile.linkedinUrl, profile.portfolioUrl].map((v) => String(v || "").trim()).filter(Boolean)
+    );
     const previous = autoMessageRef.current;
     autoMessageRef.current = text;
-    const fresh = (current: string) => (!current.trim() || current === previous || isStockMessage(current) ? text : current);
+    // Our own earlier defaults (with the details written in) are replaced too: the new one keeps them current.
+    const ours = (current: string) =>
+      current.startsWith("Hi {name},\n\nI saw your post about the {job_title} role at {company} and I'd like to apply.") &&
+      !current.includes("{my_details}") &&
+      /\n• (Current CTC|Expected CTC \(ETC\)|Notice period):/.test(current);
+    const fresh = (current: string) => (!current.trim() || current === previous || isStockMessage(current) || ours(current) ? text : current);
     setMessages((m) => ({
       wa: fresh(m.wa),
       emailSubject: m.emailSubject || (name ? `Application for {job_title} - ${name}` : "Application for {job_title}"),
@@ -1534,7 +1543,7 @@ export default function OnboardingFlow(props: Props) {
       break;
     case 23:
       title = "Your message to recruiters";
-      hint = "Written from your details. {name} (the recruiter), {job_title} and {company} are filled in for each post.";
+      hint = "{name} (the recruiter), {job_title}, {company} and {post_link} (their post) are filled in for each post. {my_details} and {resume_link} become your current details and resume when it is sent, so they never go out of date.";
       optional = true;
       body = (
         // WhatsApp and Email side by side (one row), stacked on phones.
@@ -1939,7 +1948,7 @@ export default function OnboardingFlow(props: Props) {
                 countries: isRemote ? [] : preferences.preferredCountries,
                 salary: Number(preferences.salaryMin || 0),
               }}
-              messagePreview={messages.wa
+              messagePreview={fillMyDetails(messages.wa, detailsPreviewRef.current, "https://autoapplycv.in/r/your-resume", "https://www.linkedin.com/posts/ananya-hiring")
                 .replace(/\{name\}/g, "Ananya")
                 .replace(/\{job_title\}/g, preferences.searchTerms[0] || "Frontend Developer")
                 .replace(/\{company\}/g, "a company")}

@@ -15,6 +15,8 @@ async function getServiceWorker(context) {
   if (!serviceWorker) {
     serviceWorker = await context.waitForEvent("serviceworker", { timeout: 15000 });
   }
+  // In-page sidebar (side panel mode is the default; covered by sidepanel.spec.js).
+  await serviceWorker.evaluate(() => chrome.storage.local.set({ cpSidePanelMode: false }));
   return serviceWorker;
 }
 

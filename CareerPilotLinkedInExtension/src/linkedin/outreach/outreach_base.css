@@ -250,3 +250,107 @@
   15% { opacity: 1; }
   100% { opacity: 0; transform: translateY(-16px); }
 }
+
+/* "Send only to" filters + Auto mode (outreach_ui.js cpOwFiltersHtml) */
+.cp-ow .cp-ow-controls, .cp-ow .cp-ow-tabs, .cp-ow .cp-ow-foot { flex-shrink: 0; }
+.cp-ow .cp-ow-body { overflow-y: auto; }
+.cp-ow .cp-ow-filterbox {
+  border: 1px solid var(--cp-border); border-radius: 8px; background: rgba(255, 255, 255, 0.85);
+}
+.cp-ow .cp-ow-filterbox.is-on { border-color: rgba(99, 102, 241, 0.35); background: rgba(99, 102, 241, 0.05); }
+.cp-ow .cp-ow-filterbox > summary {
+  list-style: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: pointer; user-select: none;
+}
+.cp-ow .cp-ow-filterbox > summary::-webkit-details-marker { display: none; }
+.cp-ow .cp-ow-filterbox-title { flex-shrink: 0; font-size: 11px; font-weight: 800; color: #334155; }
+.cp-ow .cp-ow-filterbox-sum {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; font-weight: 600; color: var(--cp-muted); text-align: right;
+}
+.cp-ow .cp-ow-filterbox.is-on .cp-ow-filterbox-sum { color: var(--cp-primary); }
+.cp-ow .cp-ow-filterbox-chev {
+  flex-shrink: 0; width: 6px; height: 6px; margin: 0 2px 3px 2px;
+  border-right: 1.5px solid #64748b; border-bottom: 1.5px solid #64748b; transform: rotate(45deg); transition: transform 0.15s ease;
+}
+.cp-ow .cp-ow-filterbox[open] .cp-ow-filterbox-chev { transform: rotate(-135deg); margin-bottom: -2px; }
+.cp-ow .cp-ow-filters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 6px; padding: 2px 8px 4px; }
+.cp-ow .cp-ow-filter { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-ow .cp-ow-filter > span { font-size: 9.5px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+.cp-ow .cp-ow-select {
+  width: 100%; min-width: 0; height: 26px; padding: 2px 6px; border-radius: 7px; border: 1px solid #cbd5e1;
+  background: #fff; color: var(--cp-text); font-size: 11.5px; outline: none; cursor: pointer;
+}
+.cp-ow .cp-ow-select:focus { border-color: #818cf8; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15); }
+.cp-ow .cp-ow-filter-hint { padding: 0 8px 7px; font-size: 10.5px; line-height: 1.35; color: var(--cp-muted); }
+.cp-ow .cp-ow-auto { display: grid; grid-template-columns: 1fr; }
+.cp-ow .cp-ow-auto .cp-ow-btn { padding-top: 7px; padding-bottom: 7px; font-size: 12px; font-weight: 800; }
+
+/* ── WhatsApp / Email layout: steps, the big Start button, run bar, More tools (cpOwOutreachControls) ── */
+.cp-ow .cp-ow-step {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px;
+  border: 1px solid var(--cp-border); background: rgba(255, 255, 255, 0.7);
+}
+.cp-ow .cp-ow-step.is-main { border-color: rgba(99, 102, 241, 0.28); background: linear-gradient(180deg, rgba(99, 102, 241, 0.07), rgba(255, 255, 255, 0.85)); }
+.cp-ow .cp-ow-step-head { display: grid; grid-template-columns: 18px 1fr; column-gap: 7px; align-items: center; }
+.cp-ow .cp-ow-step-head > b {
+  width: 18px; height: 18px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  background: var(--cp-gradient); color: #fff; font-size: 10.5px; font-weight: 800;
+}
+.cp-ow .cp-ow-step-head > span { font-size: 12.5px; font-weight: 800; color: #0f172a; line-height: 1.2; }
+.cp-ow .cp-ow-step-head > em { font-style: normal; font-size: 10.5px; color: var(--cp-muted); line-height: 1.3; }
+.cp-ow .cp-ow-go {
+  width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  background: var(--cp-gradient); color: #fff; font-size: 13.5px; font-weight: 800; letter-spacing: 0.01em;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.32); transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+.cp-ow .cp-ow-go svg { width: 14px; height: 14px; }
+.cp-ow .cp-ow-go:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4); }
+.cp-ow .cp-ow-go.is-on { background: #0f172a; box-shadow: none; }
+.cp-ow .cp-ow-go-sub { font-size: 10.5px; line-height: 1.35; color: var(--cp-muted); text-align: center; }
+.cp-ow .cp-ow-runbar { display: none; grid-template-columns: 1fr 1fr; gap: 5px; }
+.cp-ow.is-busy .cp-ow-runbar { display: grid; }
+.cp-ow.is-busy .cp-ow-go-sub { display: none; }
+.cp-ow .cp-ow-more { border: 1px solid var(--cp-border); border-radius: 8px; background: rgba(255, 255, 255, 0.7); }
+.cp-ow .cp-ow-more > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; user-select: none; }
+.cp-ow .cp-ow-more > summary::-webkit-details-marker { display: none; }
+.cp-ow .cp-ow-more > summary > span { font-size: 11px; font-weight: 800; color: #334155; }
+.cp-ow .cp-ow-more > summary > em { flex: 1; font-style: normal; font-size: 10.5px; color: var(--cp-muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-ow .cp-ow-more > summary > i {
+  flex-shrink: 0; width: 6px; height: 6px; margin: 0 2px 3px; border-right: 1.5px solid #64748b; border-bottom: 1.5px solid #64748b;
+  transform: rotate(45deg); transition: transform 0.15s ease;
+}
+.cp-ow .cp-ow-more[open] > summary > i { transform: rotate(-135deg); margin-bottom: -2px; }
+.cp-ow .cp-ow-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 0 8px 6px; }
+.cp-ow .cp-ow-more-grid .cp-ow-btn:last-child:nth-child(odd) { grid-column: span 2; }
+.cp-ow .cp-ow-more-chips { padding: 0 8px 8px; }
+.cp-ow .cp-ow-go.is-on svg { display: none; }
+.cp-ow .cp-ow-go.is-on::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: #f87171; }
+
+/* Side panel mode (src/sidepanel/outreach-bridge.js): the widget runs off-screen and Chrome's side panel shows it.
+   This is the default from the first paint, so the widget never flashes in the page; only html.cp-ow-inpage
+   (no side panel in this browser, a private window, "Show in the page instead", or a /jobs tab) shows it here.
+   The side panel's own copy (.cp-sp-mirror) is never hidden. */
+html:not(.cp-ow-inpage) .cp-ow.is-visible:not(.cp-sp-mirror) {
+  transform: translateX(120vw) !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  box-shadow: none !important;
+}
+.cp-ow .cp-ow-to-sidepanel {
+  border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 999px; padding: 2px 8px; cursor: pointer;
+  background: rgba(99, 102, 241, 0.08); color: var(--cp-primary); font-size: 10.5px; font-weight: 800; white-space: nowrap;
+}
+.cp-ow .cp-ow-to-sidepanel:hover { background: rgba(99, 102, 241, 0.16); }
+
+/* Step 1: "Edit keywords" link, the "Searches LinkedIn for" line, and the quick-search chips with a visible scroll bar. */
+.cp-ow .cp-ow-step-head { grid-template-columns: 18px 1fr auto; }
+.cp-ow .cp-ow-step-link { font-size: 10.5px; font-weight: 700; color: var(--cp-primary); text-decoration: none; white-space: nowrap; }
+.cp-ow .cp-ow-step-link:hover { text-decoration: underline; }
+.cp-ow .cp-ow-search-preview { font-size: 10.5px; color: var(--cp-muted); margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-ow .cp-ow-search-preview[hidden] { display: none; }
+.cp-ow .cp-ow-chips.cp-ow-chips-scroll { padding-bottom: 5px; scrollbar-width: thin; scrollbar-color: #c7d2fe transparent; }
+.cp-ow .cp-ow-chips.cp-ow-chips-scroll::-webkit-scrollbar { display: block; height: 5px; }
+.cp-ow .cp-ow-chips.cp-ow-chips-scroll::-webkit-scrollbar-thumb { background: #c7d2fe; border-radius: 999px; }
+.cp-ow .cp-ow-chips.cp-ow-chips-scroll::-webkit-scrollbar-thumb:hover { background: #a5b4fc; }
+.cp-ow .cp-ow-chips.cp-ow-chips-scroll::-webkit-scrollbar-track { background: transparent; }

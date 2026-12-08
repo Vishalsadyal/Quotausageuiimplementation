@@ -91,6 +91,7 @@ export async function syncTeamCandidatePro(userId: string, team: Pick<Team, "sta
       planExpiresAt: until,
       // Timed Pro already: keep where it falls back to. Free: back to free.
       planAfterExpiry: user.plan === "pro" ? user.planAfterExpiry : null,
+      ...(user.plan === "pro" ? {} : { planAfterExpiryUntil: null }),
     },
   });
   return "granted" as const;

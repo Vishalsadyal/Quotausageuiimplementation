@@ -221,9 +221,11 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     ],
   },
   "/auto-apply": {
-    title: "Auto Apply for Jobs - Free AI Auto Apply Tool | AutoApply CV",
+    // SEO 2026-12-09: the one page for "auto apply" / "auto apply jobs" / "automatically apply to jobs"
+    // (/auto-apply-jobs redirects here, next.config.mjs).
+    title: "Auto Apply Jobs Free: Automatically Apply to Jobs | AutoApply CV",
     description:
-      "Free auto apply tool for LinkedIn, Naukri and Indeed jobs, with reusable answers, quality checks and tracking, so no application is wasted.",
+      "Auto apply to jobs free on LinkedIn Easy Apply, Naukri and Indeed. AI fills each form from your saved answers, skips bad fits and tracks every application.",
     index: true,
     structuredData: [
       {
@@ -525,9 +527,10 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   },
   "/careers": {
     title: "Careers at AutoApply CV: Engineering and Growth Roles",
+    // Not in search: it was shown for "auto apply jobs" in place of the product pages (GSC 2026-12).
     description:
       "Build job search automation for India at AutoApply CV. Open roles: frontend engineer (React + TypeScript), automation engineer and product growth analyst.",
-    index: true,
+    index: false,
   },
   "/contact": {
     title: "Contact AutoApply CV: Support, Billing and Partnerships",

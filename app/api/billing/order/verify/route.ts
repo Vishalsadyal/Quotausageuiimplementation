@@ -77,6 +77,9 @@ export async function POST(req: NextRequest) {
     const finalRupees = Math.round(Number(order.amount) / 100);
     const discountRupees = Math.max(0, Math.floor(Number(notes.discountRupees || 0)));
     const baseRupees = Math.max(finalRupees, Math.floor(Number(notes.baseRupees || 0)) || finalRupees + discountRupees);
+    // Set by the order route (src/lib/upsell.ts): unused days of the lower plan were taken off this price.
+    const upgradeCreditRupees = Math.max(0, Math.floor(Number(notes.upgradeCreditRupees || 0)));
+    const offerKey = notes.offerKey || null;
     const serializablePayment = JSON.parse(JSON.stringify(payment)) as Prisma.InputJsonValue;
     const now = new Date();
 
@@ -96,12 +99,15 @@ export async function POST(req: NextRequest) {
             discountRupees,
             finalRupees,
             discountCode: notes.discountCode || null,
+            offerKey,
+            upgradeCreditRupees,
             payment: serializablePayment,
           } as Prisma.InputJsonValue,
           processedAt: now,
         },
       });
-      const activated = await activatePurchasedPlan(tx, userId, plan, now, yearly ? YEAR_DAYS : undefined);
+      // Credited days are used up; otherwise a lower timed plan is paused and comes back afterwards.
+      const activated = await activatePurchasedPlan(tx, userId, plan, now, yearly ? YEAR_DAYS : undefined, upgradeCreditRupees > 0);
       const periodEnd = activated.planExpiresAt || new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
       await tx.subscription.upsert({
         where: { userId },
@@ -149,7 +155,7 @@ export async function POST(req: NextRequest) {
       action: "billing.plan_purchased",
       targetType: "payment",
       targetId: body.razorpay_payment_id,
-      metadataJson: { plan, cycle: yearly ? "yearly" : "monthly", finalRupees, discountCode: notes.discountCode || null, expiresAt: activation.planExpiresAt?.toISOString() || null },
+      metadataJson: { plan, cycle: yearly ? "yearly" : "monthly", finalRupees, discountCode: notes.discountCode || null, offerKey, upgradeCreditRupees, expiresAt: activation.planExpiresAt?.toISOString() || null },
     }).catch(() => null);
 
     return ok("Payment verified and plan activated", {

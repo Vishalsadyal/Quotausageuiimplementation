@@ -99,8 +99,10 @@ test("LinkedIn card tags explain skips; sidebar clicks stay in the sidebar", asy
       panel.classList.remove("cp-sidebar-collapsed", "cp-hidden");
       const input = document.createElement("input");
       input.id = "cp-test-input";
-      panel.appendChild(input);
+      panel.prepend(input); // top: the panel is exactly the window height, its bottom edge is the window edge
     });
+    // The sidebar slides in (0.3 s transform) after the collapsed class is removed: click once it is in place.
+    await expect.poll(async () => (await page.locator("#cp-test-input").boundingBox())?.x ?? 9999, { timeout: 5000 }).toBeLessThan(1440 - 300);
     await page.locator("#cp-test-input").click({ force: true });
     expect(await page.evaluate(() => window.__outside)).toEqual([]);
     // Outside the sidebar the page still hears clicks.

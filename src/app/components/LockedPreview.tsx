@@ -2,6 +2,7 @@ import { underPerDay } from "src/lib/per-day";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Lock } from "lucide-react";
+import { useUpgradePrice } from "../hooks/useUpgradePrice";
 
 // A paid page shown blurred behind an upgrade card, so people can see what they would get.
 // The blur is only visual: pass sample data as children, never the real paid content.
@@ -9,8 +10,8 @@ export function LockedPreview({
   title,
   description,
   children,
-  cta = "Upgrade to Pro Connect · ₹499/month",
-  to = "/dashboard/billing",
+  cta,
+  to = "/dashboard/billing?plan=connect",
   card,
   bare = false,
 }: {
@@ -25,6 +26,10 @@ export function LockedPreview({
   bare?: boolean;
 }) {
   const previewRef = useRef<HTMLDivElement | null>(null);
+  // Default button: the user's own Pro Connect price (credit for unused days, offers).
+  const quote = useUpgradePrice("connect");
+  const lower = !cta && quote && quote.finalRupees < quote.listRupees ? quote : null;
+  const buttonText = cta || (lower ? `Upgrade to Pro Connect · ₹${lower.finalRupees} for you` : "Upgrade to Pro Connect · ₹499/month");
 
   // inert: nothing under the blur can be clicked, focused with Tab, or read by screen readers.
   useEffect(() => {
@@ -55,9 +60,15 @@ export function LockedPreview({
             to={to}
             className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-emerald-700"
           >
-            {cta}
+            {buttonText}
           </Link>
-          {cta.includes("₹499") && <p className="mt-2 text-xs font-bold text-emerald-700">That&apos;s {underPerDay(499)}</p>}
+          {lower ? (
+            <p className="mt-2 text-xs font-bold text-emerald-700">
+              {lower.credit ? `₹${lower.credit.rupees} off for your ${lower.credit.daysLeft} unused days: pay only the difference` : lower.offer?.label}
+            </p>
+          ) : buttonText.includes("₹499") ? (
+            <p className="mt-2 text-xs font-bold text-emerald-700">That&apos;s {underPerDay(499)}</p>
+          ) : null}
         </div>
         )}
       </div>

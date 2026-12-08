@@ -801,7 +801,7 @@
     if (plan) userPlan = plan;
     return userPlan;
   }
-  const planLocked = () => Boolean(userPlan) && userPlan !== "connect";
+  const planLocked = () => Boolean(userPlan) && userPlan !== "connect" && userPlan !== "coach";
 
   async function startWatching() {
     await loadSettings();

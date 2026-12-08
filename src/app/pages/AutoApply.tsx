@@ -5,7 +5,7 @@ export default function AutoApply() {
     <MarketingInfoPage
       showScreens
       eyebrow="Free Auto Apply CV Platform"
-      title="Free Auto Apply CV | Automated Job Application System"
+      title="Auto Apply Jobs Free: Automatically Apply to Jobs on LinkedIn, Naukri & Indeed"
       description="Automate your job search on LinkedIn, Naukri and Indeed from one Chrome extension. AutoApply CV is a free auto apply tool combining AI resume tailoring, automated screening question answers, recruiter outreach, and real-time job application tracking."
       metrics={[
         { label: "Cost", value: "100% Free", note: "Daily auto apply credits included" },
@@ -26,6 +26,8 @@ export default function AutoApply() {
             "ATS Resume Tailoring: Automatically adjusts resume keywords to match what recruiters search for.",
             "Complete Pipeline Tracking: View all applied, skipped, and interviewed roles in one central hub.",
           ],
+          // Descriptive anchor: "naukri auto apply" should rank /naukri-auto-apply, not this page or the homepage.
+          link: { label: "Naukri auto apply: how the extension applies on Naukri", to: "/naukri-auto-apply" },
         },
         {
           title: "Auto Apply with Quality-First Guardrails",

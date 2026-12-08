@@ -557,6 +557,7 @@ async function chargeOutreachViaPortal(channel, rawTargetId, contact = null, sou
       if (res.ok && body?.success) {
         setPreferredPortalOrigin(origin, { resetFailures: true });
         void storeHiresBalance({ spendable: body.data?.spendable });
+        noteChargedBalance(body.data?.spendable);
         return { ok: true, charged: Number(body.data?.charged || 0), alreadyCharged: Boolean(body.data?.alreadyCharged), remaining: body.data?.spendable };
       }
       if (res.status === 402) {
@@ -652,6 +653,25 @@ let outreachStatus = { at: 0, answer: null };
 function outreachStatusShared() {
   if (!outreachStatus.answer || Date.now() - outreachStatus.at > 60 * 1000) outreachStatus = { at: Date.now(), answer: checkOutreachAllowance() };
   return outreachStatus.answer;
+}
+
+// Before each send in a batch: a balance seen in the last minute with room for this message is enough (the charge
+// itself still checks on the server and refuses with 402). Saves one call per message, ~1 in 9 of all site traffic.
+async function outreachAllowanceForSend() {
+  const fresh = outreachStatus.answer && Date.now() - outreachStatus.at <= 60 * 1000 ? await outreachStatus.answer : null;
+  if (fresh?.allowed && (fresh.unlimited || Number(fresh.spendable) >= 2)) return fresh;
+  outreachStatus = { at: Date.now(), answer: checkOutreachAllowance() };
+  return outreachStatus.answer;
+}
+
+// A successful charge tells the new balance: keep the shared answer in step instead of asking again.
+function noteChargedBalance(remaining) {
+  const prev = outreachStatus.answer;
+  if (!prev || remaining === undefined || remaining === null) return;
+  outreachStatus = {
+    at: Date.now(),
+    answer: Promise.resolve(prev).then((a) => (a?.allowed && !a.unlimited ? { ...a, spendable: Number(remaining), allowed: Number(remaining) > 0, ok: Number(remaining) > 0 } : a))
+  };
 }
 
 function getPortalOrigin() {
@@ -2549,26 +2569,37 @@ async function takeOutreachOrigin(outreachTabId) {
   return entry;
 }
 
-async function returnToTab(tabId) {
+// Brings the origin tab back. The window is only raised when the user is still looking at the window the
+// WhatsApp / Gmail tab was in: someone who moved to another window or app keeps working there undisturbed.
+async function returnToTab(tabId, outreachWindowId) {
   if (!tabId) return false;
   try {
     const tab = await chrome.tabs.get(tabId); // throws when the LinkedIn tab was closed
-    await chrome.tabs.update(tab.id, { active: true });
-    if (typeof tab.windowId === "number") await chrome.windows.update(tab.windowId, { focused: true });
+    const focusedWin = await chrome.windows.getLastFocused().catch(() => null);
+    const userIsHere =
+      Boolean(focusedWin?.focused) &&
+      (focusedWin.id === tab.windowId || (typeof outreachWindowId === "number" && focusedWin.id === outreachWindowId));
+    if (tab.windowId === outreachWindowId || userIsHere) await chrome.tabs.update(tab.id, { active: true });
+    if (userIsHere && typeof tab.windowId === "number" && focusedWin.id !== tab.windowId) {
+      await chrome.windows.update(tab.windowId, { focused: true });
+    }
     return true;
   } catch {
     return false;
   }
 }
 
-async function returnFromOutreachTab(outreachTabId) {
+async function returnFromOutreachTab(outreachTabId, outreachWindowId) {
   const origin = await takeOutreachOrigin(outreachTabId);
-  if (origin) await returnToTab(origin.originTabId);
+  if (!origin) return;
+  let windowId = outreachWindowId;
+  if (typeof windowId !== "number") windowId = (await chrome.tabs.get(outreachTabId).catch(() => null))?.windowId;
+  await returnToTab(origin.originTabId, windowId);
 }
 
 // Closed by the extension after sending, by the Cancel button, or by the user: the result is the same.
-chrome.tabs.onRemoved.addListener((tabId) => {
-  void returnFromOutreachTab(tabId);
+chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
+  void returnFromOutreachTab(tabId, removeInfo?.windowId);
 });
 
 let activeOutreachTask = null;
@@ -2597,6 +2628,71 @@ function cleanPhoneNumber(raw) {
     digits = '91' + digits.substring(1);
   }
   return digits;
+}
+
+// ── HR Contacts pool: every recruiter contact the WhatsApp / Email widgets find (sent or not, filtered or not) ──
+// Queued here and sent to /api/user/hr-contacts/collect in batches of up to 25, never the same value twice.
+// The server keeps only what users who share their contacts found (src/lib/hr-contacts.ts).
+const POOL_QUEUE_KEY = "cpPoolQueue";
+const POOL_DONE_KEY = "cpPoolDone";
+const POOL_BATCH = 25;
+let poolFlushTimer = null;
+let poolFlushing = false;
+
+// One at a time: two leads found in the same scan must not overwrite each other's queue write.
+let poolChain = Promise.resolve();
+function queueForPool(kind, rawValue, lead) {
+  poolChain = poolChain.then(() => queueForPoolNow(kind, rawValue, lead)).catch(() => {});
+  return poolChain;
+}
+
+async function queueForPoolNow(kind, rawValue, lead) {
+  const value = kind === "phone" ? String(rawValue || "").replace(/\D/g, "") : String(rawValue || "").trim().toLowerCase();
+  if (kind === "phone" ? value.length < 10 : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return;
+  const data = await chrome.storage.local.get([POOL_QUEUE_KEY, POOL_DONE_KEY]);
+  const done = data[POOL_DONE_KEY] || [];
+  const queue = data[POOL_QUEUE_KEY] || [];
+  if (done.includes(value) || queue.some((q) => q.value === value)) return;
+  queue.push({ kind, value, contact: { ...outreachContactFrom(lead), location: String(lead?.location || "").slice(0, 120) } });
+  await chrome.storage.local.set({ [POOL_QUEUE_KEY]: queue.slice(-200) });
+  if (queue.length >= 10) void flushPoolQueue();
+  else if (!poolFlushTimer) poolFlushTimer = setTimeout(() => { poolFlushTimer = null; void flushPoolQueue(); }, 60000);
+}
+
+async function flushPoolQueue() {
+  if (poolFlushing) return;
+  poolFlushing = true;
+  try {
+    const data = await chrome.storage.local.get([POOL_QUEUE_KEY, POOL_DONE_KEY]);
+    const queue = data[POOL_QUEUE_KEY] || [];
+    if (!queue.length || (await portalLoggedOutPaused())) return;
+    const batch = queue.slice(0, POOL_BATCH);
+    const settings = await getSettings();
+    for (const origin of await portalTargetOrigins(settings)) {
+      try {
+        const res = await portalFetch(`${origin}/api/user/hr-contacts/collect`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...portalAuthHeaders(settings) },
+          credentials: "include",
+          body: JSON.stringify({ leads: batch })
+        });
+        // 400 = something in the batch the server will never take: drop it rather than retry forever.
+        if (res.ok || res.status === 400) {
+          const sent = new Set(batch.map((b) => b.value));
+          const now = await chrome.storage.local.get([POOL_QUEUE_KEY, POOL_DONE_KEY]);
+          await chrome.storage.local.set({
+            [POOL_QUEUE_KEY]: (now[POOL_QUEUE_KEY] || []).filter((q) => !sent.has(q.value)),
+            [POOL_DONE_KEY]: [...(now[POOL_DONE_KEY] || []), ...sent].slice(-3000)
+          });
+          return;
+        }
+      } catch {
+        // try the next origin
+      }
+    }
+  } finally {
+    poolFlushing = false;
+  }
 }
 
 async function saveLeadToStorage(lead) {
@@ -2657,6 +2753,53 @@ function outreachJobTitle(lead) {
   return cleanOutreachTitle(lead.jobTitle) || cleanOutreachTitle(lead.matchedKeyword) || "open position";
 }
 
+// {my_details}, {resume_link} and {post_link} in the LinkedIn WhatsApp / email messages. The user's details and resume
+// link come from the dashboard (/api/user/outreach-details) and are kept for 3 hours, so a changed CTC or notice
+// period is used soon without a call per message. A placeholder with nothing to fill removes its whole line.
+const OUTREACH_DETAILS_KEY = "cpOutreachDetails";
+const OUTREACH_DETAILS_TTL_MS = 3 * 60 * 60 * 1000;
+
+async function getOutreachDetails() {
+  const { [OUTREACH_DETAILS_KEY]: cached } = await chrome.storage.local.get(OUTREACH_DETAILS_KEY);
+  if (cached && Date.now() - Number(cached.at || 0) < OUTREACH_DETAILS_TTL_MS) return cached;
+  const settings = await getSettings().catch(() => null);
+  for (const origin of await portalTargetOrigins(settings)) {
+    try {
+      const res = await portalFetch(`${origin}/api/user/outreach-details`, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "include",
+        headers: portalAuthHeaders(settings),
+        signal: AbortSignal.timeout(8000),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) continue;
+      const fresh = {
+        at: Date.now(),
+        details: Array.isArray(body.data?.details) ? body.data.details.map(String).slice(0, 12) : [],
+        resumeLink: String(body.data?.resumeLink || ""),
+      };
+      await chrome.storage.local.set({ [OUTREACH_DETAILS_KEY]: fresh });
+      return fresh;
+    } catch {
+      // try the next address
+    }
+  }
+  return cached || { at: 0, details: [], resumeLink: "" }; // offline: the last known details, else the lines drop out
+}
+
+function fillOutreachExtras(text, info, lead) {
+  const dropLine = (t, token) => t.split("\n").filter((line) => !line.includes(token)).join("\n");
+  let out = String(text || "");
+  if (!/\{(my_details|resume_link|post_link)\}/.test(out)) return out;
+  const details = (info?.details || []).map((line) => `• ${line}`).join("\n");
+  out = details ? out.split("{my_details}").join(details) : dropLine(out, "{my_details}");
+  out = info?.resumeLink ? out.split("{resume_link}").join(info.resumeLink) : dropLine(out, "{resume_link}");
+  const post = String(lead?.postUrl || "").trim();
+  out = /^https:\/\/(www\.)?linkedin\.com\//i.test(post) ? out.split("{post_link}").join(post) : dropLine(out, "{post_link}");
+  return out.replace(/\n{3,}/g, "\n\n");
+}
+
 async function handleDispatchWhatsApp(lead, sender) {
   const { waSettings, contactedPhones = [] } = await chrome.storage.local.get(['waSettings', 'contactedPhones']);
   const settings = waSettings || DEFAULT_WA_SETTINGS;
@@ -2673,6 +2816,7 @@ async function handleDispatchWhatsApp(lead, sender) {
   text = text.replace(/{job_title}/g, () => outreachJobTitle(lead));
   text = text.replace(/{company}/g, lead.company || 'your team');
   text = text.replace(/{phone}/g, cleanPhone);
+  if (/\{(my_details|resume_link|post_link)\}/.test(text)) text = fillOutreachExtras(text, await getOutreachDetails(), lead);
 
   const shouldAutoSend = lead.autoSend !== undefined ? Boolean(lead.autoSend) : (settings.autoSendWhatsApp !== false);
   const shouldAutoClose = lead.autoClose !== undefined ? Boolean(lead.autoClose) : (settings.autoCloseTab !== false);
@@ -2843,6 +2987,9 @@ async function handleDispatchEmail(payload, sender) {
   body = body.replace(/{job_title}/g, () => outreachJobTitle(lead));
   body = body.replace(/{company}/g, lead.company || 'your team');
   body = body.replace(/{email}/g, cleanEmail);
+  if (/\{(my_details|resume_link|post_link)\}/.test(body)) body = fillOutreachExtras(body, await getOutreachDetails(), lead);
+  // The subject is one line: {post_link} may be used there, the details and resume belong in the body.
+  subject = fillOutreachExtras(subject, { details: [], resumeLink: "" }, lead).replace(/\s*\n\s*/g, " ").trim();
 
   // Strict single-tab policy: close any prior Email outreach tab before opening next
   if (activeEmailOutreachTask && activeEmailOutreachTask.tabId) {
@@ -3389,7 +3536,8 @@ async function lookupLinkedInGeo(rawName) {
 
 const POPUP_PATH = "src/ui/popup.html";
 const SIDE_PANEL_PATH = "src/sidepanel/sidepanel.html";
-const JOB_SITE_RE = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com\/jobs|naukri\.com|indeed\.com|upwork\.com)(\/|$|\?|#)/i;
+// All of LinkedIn, not only /jobs: the WhatsApp / Email outreach widgets use the side panel too (src/sidepanel/outreach-bridge.js).
+const JOB_SITE_RE = /^https:\/\/([a-z0-9-]+\.)*(linkedin\.com|naukri\.com|indeed\.com|upwork\.com)(\/|$|\?|#)/i;
 const isJobSite = (url) => JOB_SITE_RE.test(String(url || ""));
 
 async function syncTabSurface(tabId, url) {
@@ -3898,6 +4046,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === "CP_SAVE_OUTREACH_SETTINGS") {
+      await chrome.storage.local.remove(OUTREACH_DETAILS_KEY); // new messages: read the details again
       sendResponse({ ok: true, settings: await saveOutreachSettings(message.settings || {}) });
       return;
     }
@@ -4403,7 +4552,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     // ── WhatsApp Outreach Message Handlers ──
     if (message.type === "DISPATCH_WHATSAPP_MESSAGE") {
-      const allowance = await checkOutreachAllowance();
+      const allowance = await outreachAllowanceForSend();
       if (!allowance.allowed) {
         sendResponse({ success: false, reason: allowance.reason, error: allowance.error, topUpUrl: allowance.topUpUrl });
         return;
@@ -4484,7 +4633,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
+    // A contact found in a post the user's filters skipped: not a lead to send, still a contact for the pool.
+    if (message.type === "CP_POOL_LEAD") {
+      const p = message.payload || {};
+      await queueForPool(p.kind === "email" ? "email" : "phone", p.value, p.lead);
+      sendResponse({ success: true });
+      return;
+    }
+
     if (message.type === "SAVE_LEAD") {
+      void queueForPool("phone", message.payload?.cleanPhone || message.payload?.phone, message.payload);
       const result = await saveLeadToStorage(message.payload);
       sendResponse(result);
       return;
@@ -4520,7 +4678,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
       } else {
-        const allowance = await checkOutreachAllowance();
+        const allowance = await outreachAllowanceForSend();
         if (!allowance.allowed) {
           sendResponse({ success: false, reason: allowance.reason, error: allowance.error, topUpUrl: allowance.topUpUrl });
           return;
@@ -4578,6 +4736,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === "SAVE_EMAIL_LEAD") {
+      void queueForPool("email", message.payload?.email, message.payload);
       const result = await saveEmailLeadToStorage(message.payload);
       sendResponse(result);
       return;
@@ -4920,7 +5079,8 @@ async function cwTeamAccess(fresh = false) {
       if (res.status === 404) continue; // not this dashboard
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        result = { hasTeam: Boolean(json.data?.hasTeam), teamName: json.data?.teamName || null, role: json.data?.role || null, checkedAt: Date.now() };
+        // signedIn: the dashboard answered for a logged-in account (hasTeam false then really means "no team").
+        result = { hasTeam: Boolean(json.data?.hasTeam), teamName: json.data?.teamName || null, role: json.data?.role || null, signedIn: true, checkedAt: Date.now() };
         if (result.hasTeam) break;
       }
     } catch {
@@ -5157,7 +5317,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       else if (message.action === "team") {
         // Side panel: show Campaign mode only to agency owners / staff (cached 10 min).
-        sendResponse({ ok: true, team: await cwTeamAccess(Boolean(message.fresh)), worker: await cwGet() });
+        const team = await cwTeamAccess(Boolean(message.fresh));
+        // A worker left on (e.g. from testing) on an account that is signed in and has no team can never run:
+        // switch it off, so the side panel stops showing "Campaign mode · Log in needed". A logged-out agency
+        // worker (signedIn false) stays on.
+        const w = await cwGet();
+        if (w.enabled && !team.hasTeam && (team.signedIn || /no team/i.test(String(w.message || "")))) await cwSetEnabled(false);
+        sendResponse({ ok: true, team, worker: await cwGet() });
         return;
       }
       else if (message.action === "stop") await cwSetEnabled(false);
@@ -5459,9 +5625,14 @@ async function hrqTick() {
     next.kind === "phone"
       ? `https://web.whatsapp.com/send?phone=${next.value}&text=${encodeURIComponent(next.text)}&app_absent=0&cp_auto_send=1&cp_auto_close=1${next.checked ? "&cp_verify=1" : ""}`
       : `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(next.value)}&su=${encodeURIComponent(next.subject)}&body=${encodeURIComponent(next.text)}`;
-  // Active: WhatsApp Web only takes text in the focused tab. The tab the user was on comes back afterwards.
-  const [before] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-  const tab = await chrome.tabs.create({ url, active: true }).catch(() => null);
+  // Active: WhatsApp Web only takes text in the active tab. It opens in the dashboard's window, so a user
+  // working in another Chrome window is not interrupted. The dashboard tab comes back afterwards.
+  const dashWin = typeof q.windowId === "number" ? await chrome.windows.get(q.windowId).catch(() => null) : null;
+  const useDashWin = dashWin && dashWin.state !== "minimized";
+  const [before] = await chrome.tabs
+    .query(useDashWin ? { active: true, windowId: dashWin.id } : { active: true, lastFocusedWindow: true })
+    .catch(() => []);
+  const tab = await chrome.tabs.create(useDashWin ? { url, active: true, windowId: dashWin.id } : { url, active: true }).catch(() => null);
   if (!tab?.id) return hrqPause(q, "Chrome could not open a new tab. Open a Chrome window, then press Resume.");
   next.status = "sending";
   q.current = { id: next.id, tabId: tab.id, startedAt: Date.now(), started: false };
@@ -5500,13 +5671,14 @@ async function hrqAction(message, sender) {
     const userId = String(message.userId || "").slice(0, 60);
     for (const item of items) if (item.kind === "phone" && q?.items.some((i) => i.value === item.value && (i.status === "unsure" || i.checked))) item.checked = true;
     const unsure = q && q.userId === userId ? q.items.filter((i) => i.status === "unsure" && !seen.has(i.value)) : [];
-    q = { userId, origin, status: "running", reason: "", current: null, nextAt: 0, items: [...items, ...unsure] };
+    q = { userId, origin, windowId: sender?.tab?.windowId, status: "running", reason: "", current: null, nextAt: 0, items: [...items, ...unsure] };
     await hrqSave(q);
     await hrqTick();
     return "";
   }
   if (!q) return "";
   if (message.action === "resume") {
+    if (typeof sender?.tab?.windowId === "number") q.windowId = sender.tab.windowId;
     q.status = "running";
     q.reason = "";
     await hrqSave(q);

@@ -19,6 +19,7 @@ const EXTENSION_WRITE_PATHS = new Set([
   "/api/user/outreach/charge", // 1 Hire per WhatsApp / email / comment
   "/api/user/hr-contacts/sent", // ids of HR contacts messaged by the one-click queue
   "/api/user/hr-contacts/wa-status", // "on WhatsApp" result of a real send
+  "/api/user/hr-contacts/collect", // leads the outreach widgets found (sent or not) for the HR Contacts pool
   "/api/extension/tester-report", // tester mode: applied / failed results with the step log
   "/api/extension/campaign-worker", // campaign automatic mode: claim / heartbeat / release a task
 ]);

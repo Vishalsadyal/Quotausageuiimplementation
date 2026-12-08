@@ -6,7 +6,7 @@ import { Check, ChevronLeft, ChevronRight, Copy, Loader2, MessageCircle, Refresh
 // "Send on WhatsApp" opens wa.me with the message filled in and marks it sent, so the person
 // leaves the list and isn't messaged again for the same reason.
 
-type Reason = "plan_ending" | "team_plan_ending" | "plan_expired" | "never_applied" | "onboarding_stuck" | "upgrade" | "coach_upsell";
+type Reason = "plan_ending" | "team_plan_ending" | "plan_expired" | "never_applied" | "onboarding_stuck" | "upgrade" | "connect_upsell" | "coach_upsell";
 type ReasonTab = { id: Reason; title: string; hint: string; pending: number; sent: number };
 type Item = {
   userId: string;

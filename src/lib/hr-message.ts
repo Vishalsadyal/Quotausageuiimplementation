@@ -53,7 +53,9 @@ export function recruiterTemplate(myName: string, about?: AboutMe) {
   const details = [myName && `Name: ${myName}`, "Role: {job_title}", ...(about?.details || [])].filter(Boolean);
   return [
     "Hi {name},",
-    "I saw your post about the {job_title} role at {company} and I'd like to apply. Here are my details:",
+    // {post_link} on its own line: dropped when the post link isn't known (fillTemplate in HrBulkSend).
+    "I saw your post about the {job_title} role at {company} and I'd like to apply.\nYour post: {post_link}",
+    "Here are my details:",
     details.map((line) => `• ${line}`).join("\n"),
     "If my profile fits, I'd be glad to talk. I can share anything else you need.",
     ["Thanks,", myName, ...(about?.contact || [])].filter(Boolean).join("\n"),
@@ -64,3 +66,101 @@ export function recruiterTemplate(myName: string, about?: AboutMe) {
 export const isStockMessage = (text: string) =>
   /^Hi \{name\}[!,]\s+I saw your hiring post on LinkedIn about the \{job_title\} role( at \{company\})?\.\s+I am actively looking for new opportunities[^]*(share more details|Thank you for your time)\.\s+Best regards/.test(text) ||
   /^Hi \{name\},\s+I saw your post about the \{job_title\} role at \{company\} and I'd love to be considered\. I think my experience is a strong fit\.\s+Thanks,/.test(text);
+
+// ---------------------------------------------------------------- LinkedIn outreach placeholders
+// {my_details}, {resume_link} and {post_link} in the WhatsApp / email messages (Auto Apply > Messages) are filled in
+// when each message is sent: the extension reads the user's current details and resume link from
+// /api/user/outreach-details (so a changed CTC or notice period is never sent out of date) and {post_link} is the
+// LinkedIn post the recruiter wrote. A placeholder with nothing to fill drops its whole line, so keep each on its own line.
+
+export const MY_DETAILS = "{my_details}";
+export const RESUME_LINK = "{resume_link}";
+export const POST_LINK = "{post_link}";
+
+/** "• Experience: 3 years\n• Current CTC: 6 LPA ...", the block {my_details} becomes. */
+export const detailsBlock = (details: string[]) => details.map((line) => `• ${line}`).join("\n");
+
+/**
+ * Fills {my_details}, {resume_link} and {post_link}; a placeholder with no value removes the whole line it is on.
+ * `undefined` leaves that placeholder for a later step (e.g. withResume picks a resume version per recruiter).
+ */
+export function fillMyDetails(text: string, details: string[] | undefined, resumeLink?: string, postLink?: string) {
+  const dropLine = (t: string, token: string) => t.split("\n").filter((line) => !line.includes(token)).join("\n");
+  const fill = (t: string, token: string, value: string | undefined) =>
+    value === undefined ? t : value ? t.split(token).join(value) : dropLine(t, token);
+  let out = fill(text, MY_DETAILS, details === undefined ? undefined : detailsBlock(details));
+  out = fill(out, RESUME_LINK, resumeLink);
+  out = fill(out, POST_LINK, postLink === undefined ? undefined : /^https:\/\/(www\.)?linkedin\.com\//i.test(postLink) ? postLink : "");
+  return out.replace(/\n{3,}/g, "\n\n");
+}
+
+/** The default LinkedIn outreach message: like recruiterTemplate, but the details and resume stay placeholders. */
+export function outreachTemplate(myName: string, contact: string[] = []) {
+  return [
+    "Hi {name},",
+    `I saw your post about the {job_title} role at {company} and I'd like to apply.\nYour post: ${POST_LINK}`,
+    "Here are my details:",
+    [myName && `• Name: ${myName}`, "• Role: {job_title}", MY_DETAILS].filter(Boolean).join("\n"),
+    `My resume: ${RESUME_LINK}`,
+    "If my profile fits, I'd be glad to talk. I can share anything else you need.",
+    ["Thanks,", myName, ...contact].filter(Boolean).join("\n"),
+  ].join("\n\n");
+}
+
+/**
+ * An older message without the placeholders, updated in one click: a detail block we wrote earlier ("• Current CTC: ..."
+ * lines) becomes {my_details}, a fixed resume link becomes {resume_link}, and whatever is still missing is added.
+ */
+const SIGN_OFF = /^(thanks|thank you|best regards|regards|warm regards|best|sincerely)\b/i;
+
+export function addDetailsPlaceholders(text: string) {
+  const lines = text.split("\n");
+  const DETAIL_LINE = /^•\s*(Experience|Key skills|Current CTC|Expected CTC|Notice period|Current location|Work mode|Job type):/i;
+  const out: string[] = [];
+  let placed = text.includes(MY_DETAILS);
+  for (const line of lines) {
+    if (DETAIL_LINE.test(line.trim())) {
+      if (!placed) {
+        out.push(MY_DETAILS);
+        placed = true;
+      }
+      continue;
+    }
+    out.push(line);
+  }
+  let result = out.join("\n");
+  // A fixed resume link from the old "Add my resume" button: /r/<slug>/<version>.
+  if (!result.includes(RESUME_LINK)) result = result.replace(/https?:\/\/\S+\/r\/[a-z0-9-]+(\/[a-z0-9-]+)*/i, RESUME_LINK);
+  const signOff = (parts: string[]) => parts.findIndex((p, i) => i > 0 && SIGN_OFF.test(p.trim()));
+  if (!placed) {
+    // After the first two paragraphs, but always before the sign-off.
+    const parts = result.split("\n\n");
+    const sign = signOff(parts);
+    parts.splice(Math.min(2, sign > 0 ? sign : parts.length), 0, `My details:\n${MY_DETAILS}`);
+    result = parts.join("\n\n");
+  }
+  if (!result.includes(RESUME_LINK)) {
+    const parts = result.split("\n\n");
+    const sign = signOff(parts);
+    parts.splice(sign > 0 ? sign : parts.length, 0, `My resume: ${RESUME_LINK}`);
+    result = parts.join("\n\n");
+  }
+  return result;
+}
+
+/** Adds "Your post: {post_link}" under the line that mentions the post (else after the greeting), once. */
+export function addPostLink(text: string) {
+  if (text.includes(POST_LINK)) return text;
+  const parts = text.split("\n\n");
+  const at = parts.findIndex((p, i) => i > 0 && /\bpost\b/i.test(p));
+  if (at < 0) {
+    parts.splice(Math.min(1, parts.length), 0, `I'm writing about your LinkedIn post: ${POST_LINK}`);
+    return parts.join("\n\n");
+  }
+  parts[at] = `${parts[at]}\nYour post: ${POST_LINK}`;
+  return parts.join("\n\n");
+}
+
+/** True when a WhatsApp / email message is missing any of the three placeholders. */
+export const missingOutreachPlaceholders = (text: string) =>
+  [MY_DETAILS, RESUME_LINK, POST_LINK].filter((token) => !text.includes(token));

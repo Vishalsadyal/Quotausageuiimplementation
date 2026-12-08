@@ -392,3 +392,319 @@ function cpOwDownloadCsv(filename, headers, rows) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+// ── Job details from a hiring post + the "send only to" filters + Auto mode helpers ─────────────────────────────
+// The same rules as the HR Contacts filters on the site (src/lib/hr-job-details.ts), so what the widget sends to
+// and what HR Contacts shows agree. Rules only, no AI calls.
+
+/** "remote" | "hybrid" | "onsite" | "" (not stated). */
+function cpOwWorkMode(text) {
+  const t = String(text || "").toLowerCase();
+  if (/\bhybrid\b/.test(t)) return "hybrid";
+  const remote = /\b(remote|work\s*from\s*home|wfh|fully\s+remote|remote\s*-?\s*first)\b/.test(t) && !/\bnot\s+remote\b|\bno\s+remote\b/.test(t);
+  const onsite = /\b(on-?site|onsite|work\s*from\s*office|wfo|in-?office|office\s+based|on\s+site)\b/.test(t);
+  if (remote && onsite) return "hybrid";
+  if (remote) return "remote";
+  if (onsite) return "onsite";
+  return "";
+}
+
+/** { min, max } years asked for; min null when the post doesn't say. */
+function cpOwExperience(text) {
+  const t = String(text || "").toLowerCase().replace(/–|—/g, "-");
+  const Y = "(?:\\+?\\s*)(?:yrs?|years?|yoe)";
+  const range = t.match(new RegExp(`\\b(\\d{1,2}(?:\\.\\d)?)\\s*(?:-|to)\\s*(\\d{1,2}(?:\\.\\d)?)\\s*${Y}`));
+  if (range) {
+    const a = Math.floor(Number(range[1]));
+    const b = Math.ceil(Number(range[2]));
+    if (a <= b && b <= 40) return { min: a, max: b };
+  }
+  const plus = t.match(/\b(\d{1,2})\s*\+\s*(?:yrs?|years?|yoe)/);
+  if (plus && Number(plus[1]) <= 40) return { min: Number(plus[1]), max: null };
+  const single =
+    t.match(new RegExp(`(?:experience|exp|minimum|min\\.?|at\\s+least)\\s*[:\\-]?\\s*(?:of\\s+)?(\\d{1,2})\\s*${Y}`)) ||
+    t.match(new RegExp(`\\b(\\d{1,2})\\s*${Y}\\s*(?:of\\s+)?(?:experience|exp)`));
+  if (single && Number(single[1]) <= 40) return { min: Number(single[1]), max: null };
+  if (/\b(freshers?|entry[-\s]level|0\s*years?|graduates?\s+20\d\d|20\d\d\s+(?:grads?|graduates?|pass\s*outs?|batch))\b/.test(t)) return { min: 0, max: 1 };
+  return { min: null, max: null };
+}
+
+/** Highest yearly pay the post mentions, in lakhs (LPA); null when it gives none. "6-10 LPA", "upto 8 lakhs", "₹40,000/month". */
+function cpOwSalaryLpa(text) {
+  const t = String(text || "").toLowerCase().replace(/–|—/g, "-");
+  const values = [];
+  for (const m of t.matchAll(/(\d{1,3}(?:\.\d{1,2})?)\s*(?:(?:-|to)\s*(\d{1,3}(?:\.\d{1,2})?)\s*)?(?:lpa|lakhs?|lacs?|l\.?p\.?a\.?|l\b)/g)) {
+    const n = Number(m[2] || m[1]);
+    if (n > 0 && n <= 300) values.push(n);
+  }
+  for (const m of t.matchAll(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d{4,6})\s*(?:\/-)?\s*(?:-\s*(?:₹|rs\.?)?\s*(\d{1,3}(?:,\d{2,3})+|\d{4,6})\s*)?(?:\/-)?\s*(?:per\s+month|\/\s*month|\/\s*m\b|p\.?m\.?\b|monthly|a\s+month)/g)) {
+    const n = Number(String(m[2] || m[1]).replace(/,/g, ""));
+    if (n >= 3000 && n <= 2500000) values.push(Math.round((n * 12) / 10000) / 10);
+  }
+  for (const m of t.matchAll(/(?:ctc|salary|package)[^.\n]{0,25}?(?:₹|rs\.?|inr)?\s*(\d{1,2}(?:,\d{2}){2},\d{3}|\d{6,8})(?!\s*(?:\/|per|p\.?m|month))/g)) {
+    const n = Number(m[1].replace(/,/g, ""));
+    if (n >= 100000 && n <= 30000000) values.push(Math.round(n / 10000) / 10);
+  }
+  return values.length ? Math.max(...values) : null;
+}
+
+/** Location from the post ("📍 Pune", "Location: Bengaluru"), else "". Shared rules with the site, shorter list. */
+function cpOwLocation(text) {
+  const CITIES = [
+    [/\b(bangalore|bengaluru|blr)\b/i, "Bengaluru"], [/\b(mumbai|navi mumbai|thane)\b/i, "Mumbai"], [/\bpune\b/i, "Pune"],
+    [/\b(hyderabad|secunderabad)\b/i, "Hyderabad"], [/\bchennai\b/i, "Chennai"], [/\b(gurgaon|gurugram)\b/i, "Gurugram"],
+    [/\bnoida\b/i, "Noida"], [/\b(new delhi|delhi ncr|delhi)\b/i, "Delhi"], [/\b(kolkata|calcutta)\b/i, "Kolkata"],
+    [/\bahmedabad\b/i, "Ahmedabad"], [/\bjaipur\b/i, "Jaipur"], [/\b(chandigarh|mohali|panchkula)\b/i, "Chandigarh"],
+    [/\bindore\b/i, "Indore"], [/\b(kochi|cochin)\b/i, "Kochi"], [/\bcoimbatore\b/i, "Coimbatore"], [/\blucknow\b/i, "Lucknow"],
+  ];
+  const s = String(text || "");
+  const labelled = s.match(/(?:📍|\blocation|\bjob\s+location|\bwork\s+location|\bbased\s+in)\s*[:\-–]?\s*([A-Za-z][A-Za-z .,/&()-]{1,60})/i);
+  const found = [];
+  const scan = (part) => { for (const [re, name] of CITIES) if (re.test(part) && !found.includes(name)) found.push(name); };
+  if (labelled) scan(labelled[1]);
+  if (!found.length) scan(s);
+  return found.slice(0, 3).join(", ");
+}
+
+/** Everything the filters and the HR Contacts pool use, read once per post. */
+function cpOwJobDetails(text) {
+  const exp = cpOwExperience(text);
+  return { workMode: cpOwWorkMode(text), expMin: exp.min, expMax: exp.max, salaryLpa: cpOwSalaryLpa(text), location: cpOwLocation(text) };
+}
+
+// The user's "send only to" choices, shared by the WhatsApp and Email widgets (chrome.storage.local cpOwPostFilters).
+const CP_OW_FILTERS_KEY = "cpOwPostFilters";
+const CP_OW_FILTER_DEFAULTS = { workMode: "any", myYears: "any", minLpa: "any", batch: "10" };
+let cpOwFilters = { ...CP_OW_FILTER_DEFAULTS };
+const cpOwFilterListeners = new Set();
+
+const CP_OW_FILTER_FIELDS = [
+  { key: "workMode", label: "Work mode", options: [["any", "Any work mode"], ["remote", "Remote only"], ["hybrid", "Hybrid or remote"], ["onsite", "On-site / office"]] },
+  { key: "myYears", label: "My experience", options: [["any", "Any experience"], ["0", "Fresher"], ...[1, 2, 3, 4, 5, 6, 8, 10, 12, 15].map((n) => [String(n), `${n} year${n === 1 ? "" : "s"}`])] },
+  { key: "minLpa", label: "Min salary", options: [["any", "Any salary"], ...[3, 5, 8, 10, 15, 20, 30].map((n) => [String(n), `${n}+ LPA`])] },
+  { key: "batch", label: "Auto: send every", options: [["5", "5 found"], ["10", "10 found"], ["20", "20 found"]] },
+];
+
+/**
+ * Why a post doesn't fit the user's filters ("not remote", "asks 5+ years"), or "" when it fits.
+ * A post that says nothing about salary or experience is kept: most hiring posts don't say.
+ */
+function cpOwFilterReason(text, details) {
+  const d = details || cpOwJobDetails(text);
+  const f = cpOwFilters;
+  if (f.workMode === "remote" && d.workMode !== "remote") return d.workMode ? `${d.workMode === "onsite" ? "on-site" : d.workMode}, not remote` : "work mode not stated (remote only)";
+  if (f.workMode === "hybrid" && d.workMode !== "hybrid" && d.workMode !== "remote") return d.workMode ? "on-site, not hybrid / remote" : "work mode not stated (hybrid / remote only)";
+  if (f.workMode === "onsite" && d.workMode === "remote") return "remote, not on-site";
+  if (f.myYears !== "any" && d.expMin !== null) {
+    const mine = Number(f.myYears);
+    if (d.expMin > mine + 1) return `asks ${d.expMin}+ years, you have ${mine}`;
+    if (d.expMax !== null && mine >= 3 && d.expMax < mine - 3) return `for ${d.expMin}-${d.expMax} years, you have ${mine}`;
+  }
+  if (f.minLpa !== "any" && d.salaryLpa !== null && d.salaryLpa < Number(f.minLpa)) return `pays up to ${d.salaryLpa} LPA, you want ${f.minLpa}+`;
+  return "";
+}
+
+function cpOwFiltersActive() {
+  return cpOwFilters.workMode !== "any" || cpOwFilters.myYears !== "any" || cpOwFilters.minLpa !== "any";
+}
+
+function cpOwBatchSize() {
+  return Math.max(1, Number(cpOwFilters.batch) || 10);
+}
+
+/** The "Send only to" row: one line showing the current choices, the dropdowns open under it. Ids are `${prefix}-f-${key}`. */
+function cpOwFiltersHtml(prefix) {
+  const selects = CP_OW_FILTER_FIELDS.map(
+    (f) => `<label class="cp-ow-filter"><span>${cpOwEscape(f.label)}</span><select id="${cpOwEscape(prefix)}-f-${f.key}" data-filter="${f.key}" class="cp-ow-select">${f.options
+      .map(([v, l]) => `<option value="${cpOwEscape(v)}">${cpOwEscape(l)}</option>`)
+      .join("")}</select></label>`
+  ).join("");
+  return `<details class="cp-ow-filterbox" data-filterbox>
+    <summary><span class="cp-ow-filterbox-title">Send only to</span><span class="cp-ow-filterbox-sum" data-filters-summary></span><span class="cp-ow-filterbox-chev" aria-hidden="true"></span></summary>
+    <div class="cp-ow-filters">${selects}</div>
+    <div class="cp-ow-filter-hint" data-filters-hint></div>
+  </details>`;
+}
+
+/** "Remote · Fresher · 8+ LPA · 10 per round" */
+function cpOwFiltersSummary() {
+  const label = (key) => {
+    const field = CP_OW_FILTER_FIELDS.find((f) => f.key === key);
+    const hit = field && field.options.find(([v]) => v === String(cpOwFilters[key]));
+    return hit ? hit[1] : "";
+  };
+  const parts = [];
+  if (cpOwFilters.workMode !== "any") parts.push(label("workMode").replace(/ only$/, ""));
+  if (cpOwFilters.myYears !== "any") parts.push(label("myYears"));
+  if (cpOwFilters.minLpa !== "any") parts.push(label("minLpa"));
+  if (!parts.length) parts.push("All hiring posts");
+  return `${parts.join(" · ")} · ${cpOwBatchSize()} per round`;
+}
+
+function cpOwFiltersHint() {
+  return cpOwFiltersActive()
+    ? "Posts that don't say the salary or experience are still sent to."
+    : "Pick a work mode, your experience or a salary to send only to posts that fit.";
+}
+
+/** Wires the dropdowns in `root`; `onChange` runs after any change (here or in the other widget). */
+function cpOwBindFilters(root, onChange) {
+  const paint = () => {
+    root.querySelectorAll("[data-filter]").forEach((el) => {
+      el.value = cpOwFilters[el.getAttribute("data-filter")] ?? "any";
+    });
+    const hint = root.querySelector("[data-filters-hint]");
+    if (hint) hint.textContent = cpOwFiltersHint();
+    const sum = root.querySelector("[data-filters-summary]");
+    if (sum) sum.textContent = cpOwFiltersSummary();
+    root.querySelector("[data-filterbox]")?.classList.toggle("is-on", cpOwFiltersActive());
+    const sub = root.querySelector("[data-auto-sub]");
+    if (sub) sub.textContent = cpOwAutoSubText();
+  };
+  root.querySelectorAll("[data-filter]").forEach((el) =>
+    el.addEventListener("change", () => {
+      cpOwFilters = { ...cpOwFilters, [el.getAttribute("data-filter")]: el.value };
+      try {
+        chrome.storage.local.set({ [CP_OW_FILTERS_KEY]: cpOwFilters });
+      } catch {
+        // extension reloaded: kept for this page only
+      }
+      cpOwFilterListeners.forEach((fn) => fn());
+    })
+  );
+  cpOwFilterListeners.add(() => {
+    paint();
+    if (typeof onChange === "function") onChange();
+  });
+  paint();
+}
+
+(function cpOwLoadFilters() {
+  try {
+    chrome.storage.local.get(CP_OW_FILTERS_KEY, (data) => {
+      cpOwFilters = { ...CP_OW_FILTER_DEFAULTS, ...((data && data[CP_OW_FILTERS_KEY]) || {}) };
+      cpOwFilterListeners.forEach((fn) => fn());
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[CP_OW_FILTERS_KEY]) return;
+      cpOwFilters = { ...CP_OW_FILTER_DEFAULTS, ...(changes[CP_OW_FILTERS_KEY].newValue || {}) };
+      cpOwFilterListeners.forEach((fn) => fn());
+    });
+  } catch {
+    // storage unavailable: defaults
+  }
+})();
+
+/**
+ * Auto mode keeps the page light: a post that is done (sent, skipped, or with no contact) and already scrolled past
+ * is folded away and its pictures / videos dropped. LinkedIn's own nodes are kept (only hidden), so its feed keeps working.
+ */
+function cpOwFoldPost(postEl) {
+  if (!postEl || postEl.getAttribute("data-cp-folded") === "1") return false;
+  try {
+    postEl.querySelectorAll("video").forEach((v) => {
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      } catch {
+        // ignore
+      }
+    });
+    postEl.querySelectorAll("img").forEach((img) => {
+      img.removeAttribute("srcset");
+      img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    });
+    postEl.style.display = "none";
+    postEl.setAttribute("data-cp-folded", "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Folds every post above the screen for which `isDone(post)` is true. Returns how many were folded. */
+function cpOwFoldPostsAbove(posts, isDone) {
+  let folded = 0;
+  for (const post of posts) {
+    if (post.getAttribute("data-cp-folded") === "1") continue;
+    const rect = post.getBoundingClientRect();
+    if (rect.bottom > -50) continue; // still on (or near) the screen
+    if (isDone(post) && cpOwFoldPost(post)) folded++;
+  }
+  return folded;
+}
+
+// ── The WhatsApp / Email panel layout: 1 Find hiring posts → 2 Send automatically, everything else under "More tools" ──
+// Ids stay the widget's own, so each widget wires its buttons as before. The Pause / Stop bar shows only while
+// something runs (the widget toggles .is-busy on its root).
+function cpOwOutreachControls({ channel, topHtml = "", search, autoId, filtersPrefix, run, moreButtons = "", moreChips = "", statsHtml = "" }) {
+  return `
+    ${topHtml}
+    <section class="cp-ow-step">
+      <div class="cp-ow-step-head"><b>1</b><span>Find hiring posts</span>
+        <a class="cp-ow-step-link" href="${CP_OW_DASHBOARD_MESSAGES_URL}" target="_blank" rel="noopener noreferrer" title="Change the roles in these quick searches (your dashboard, Auto Apply > Messages)">Edit keywords</a>
+      </div>
+      <div class="cp-ow-search">
+        <input type="text" id="${search.inputId}" class="cp-ow-input" placeholder="Type a role, e.g. react developer" autocomplete="off" data-search-channel="${channel}" />
+        ${cpOwButton({ id: search.buttonId, label: "Search", icon: "search" })}
+      </div>
+      <div class="cp-ow-search-preview" data-search-preview hidden></div>
+      <div class="cp-ow-chips cp-ow-chips-scroll" id="${search.chipsId}"></div>
+    </section>
+    <section class="cp-ow-step is-main">
+      <div class="cp-ow-step-head"><b>2</b><span>Send automatically</span></div>
+      ${cpOwFiltersHtml(filtersPrefix)}
+      <button type="button" class="cp-ow-go" id="${autoId}">
+        ${cpOwIcon("play")}<span>Start auto-send</span>
+      </button>
+      <div class="cp-ow-runbar">
+        ${cpOwButton({ id: run.pauseId, label: "Pause", kind: "pause", icon: "pause" })}
+        ${cpOwButton({ id: run.stopId, label: "Stop", kind: "stop", icon: "stop" })}
+      </div>
+    </section>
+    ${statsHtml}
+    <details class="cp-ow-more">
+      <summary><span>More tools</span><em>Scan only, send found leads, export</em><i aria-hidden="true"></i></summary>
+      <div class="cp-ow-more-grid">
+        ${cpOwButton({ id: run.startId, label: "Scan feed only", icon: "search", title: "Collect contacts from the posts on screen without sending" })}
+        ${moreButtons}
+      </div>
+      ${moreChips ? `<div class="cp-ow-chips cp-ow-more-chips">${moreChips}</div>` : ""}
+    </details>`;
+}
+
+/** "Finds 10 recruiters, messages them one by one, then finds more." (follows the batch dropdown) */
+function cpOwAutoSubText() {
+  return `Finds ${cpOwBatchSize()} recruiters, messages them one by one, clears those posts, then finds more. You can keep working in other tabs.`;
+}
+
+
+/**
+ * What a search box turns into: the role the user typed plus the words that find hiring posts with a contact.
+ * "developer" -> "developer hiring whatsapp" (WhatsApp) / "developer hiring email" (Email). Words already there
+ * ("hiring", "whatsapp", "mail", "vacancy"...) are not added again.
+ */
+function cpOwSearchQuery(raw, channel) {
+  const q = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!q) return "";
+  const words = [q];
+  if (!/\b(hiring|hire|hires|vacanc(y|ies)|opening|openings|urgent requirement|we are looking)\b/i.test(q)) words.push("hiring");
+  if (channel === "email") {
+    if (!/\b(e-?mail|mail|gmail)\b/i.test(q)) words.push("email");
+  } else if (channel === "wa" || channel === "whatsapp") {
+    if (!/\b(whats\s*app|wa|call|contact)\b/i.test(q)) words.push("whatsapp");
+  }
+  return words.join(" ");
+}
+
+// The line under the search box: "Searches LinkedIn for: react developer hiring whatsapp" while the user types.
+document.addEventListener("input", (e) => {
+  const input = e.target instanceof HTMLInputElement && e.target.matches("[data-search-channel]") ? e.target : null;
+  if (!input) return;
+  const preview = input.closest(".cp-ow-step")?.querySelector("[data-search-preview]");
+  if (!preview) return;
+  const full = cpOwSearchQuery(input.value, input.getAttribute("data-search-channel"));
+  preview.hidden = !full;
+  preview.textContent = full ? `Searches LinkedIn for: “${full}” (newest first)` : "";
+});

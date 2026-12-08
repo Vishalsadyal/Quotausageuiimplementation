@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Loader2, Mail, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { CHROME_STORE_URL } from "src/lib/extension-store";
-import { isStockMessage, recruiterTemplate, type AboutMe } from "src/lib/hr-message";
+import { fillMyDetails, isStockMessage, recruiterTemplate, type AboutMe } from "src/lib/hr-message";
 import { ResumeButton, type HrResume } from "./HrResume";
 
 // HR Contacts "Message all": one click sends a WhatsApp or an email to every contact in view. The extension does
@@ -16,6 +16,7 @@ export type BulkContact = {
   name: string;
   company: string;
   jobTitle: string;
+  postUrl?: string; // the recruiter's LinkedIn post, for {post_link}
 };
 
 type ItemStatus = "waiting" | "sending" | "sent" | "already" | "invalid" | "limit" | "unsure";
@@ -70,8 +71,9 @@ export function withResume(text: string, url: string) {
   return url ? `${text.trimEnd()}\n\nMy resume: ${url}` : text;
 }
 
-/** Fills {name}, {job_title}, {company} (the same words the Messages page uses). */
+/** Fills {name}, {job_title}, {company}, {post_link} (the same words the Messages page uses). */
 export function fillTemplate(template: string, c: BulkContact) {
+  if (template.includes("{post_link}")) template = fillMyDetails(template, undefined, undefined, c.postUrl || "");
   const generic = !c.name || /^(recruiter|hiring manager)$/i.test(c.name);
   const name = generic ? (/dear \{name\}/i.test(template) ? "Hiring Manager" : "there") : c.name.split(" ")[0];
   return (c.jobTitle ? template : template.replace(/^• Role: \{job_title\}\n/m, ""))
@@ -198,7 +200,12 @@ export function HrBulkSend({
     } catch {
       // only a convenience
     }
-    const items = chosen.map((c) => ({ ...c, text: withResume(fillTemplate(c.kind === "phone" ? text.wa : text.email, c), resumeFor(c.id)), subject: fillTemplate(text.subject, c) }));
+    // {my_details}: the user's details now; {resume_link}: the resume version for this recruiter (withResume).
+    const items = chosen.map((c) => ({
+      ...c,
+      text: withResume(fillMyDetails(fillTemplate(c.kind === "phone" ? text.wa : text.email, c), about?.details || []), resumeFor(c.id)),
+      subject: fillTemplate(text.subject, c),
+    }));
     const reply = await act("start", { items });
     setBusy(false);
     if (!reply?.ok) {

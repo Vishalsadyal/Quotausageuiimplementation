@@ -206,3 +206,42 @@ body {
 .cp-cw-log ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 140px; overflow-y: auto; }
 .cp-cw-log li { padding: 3px 0; border-top: 1px solid #f3f4f6; color: #374151; line-height: 1.35; }
 .cp-cw-log time { color: #9ca3af; font-variant-numeric: tabular-nums; margin-right: 4px; }
+
+/* Holds the copy of the page's panel (sidepanel.js useRoot). */
+#cp-sp-stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#cp-sp-stage > [hidden] { display: none !important; }
+
+/* A LinkedIn outreach widget (WhatsApp / Email / comments): the in-page floating panel, filling the side panel. */
+.cp-ow.cp-sp-mirror {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.cp-ow.cp-sp-mirror .cp-ow-head { cursor: default; }
+/* Minimize / maximize mean nothing here (Chrome sizes the side panel). Close still closes the tool. */
+.cp-ow.cp-sp-mirror [data-act="min"], .cp-ow.cp-sp-mirror [data-act="max"] { display: none !important; }
+.cp-ow.cp-sp-mirror .cp-ow-list { max-height: none; }
+
+/* LinkedIn outside /jobs, no tool open yet: pick WhatsApp / Email outreach or comments (sidepanel.js showEmpty). */
+.cp-sp-tools { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 320px; margin-top: 4px; }
+.cp-sp-tools[hidden], .cp-sp-links[hidden] { display: none !important; }
+.cp-sp-tool {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; cursor: pointer; text-align: left;
+  border: 1px solid #c7d2fe; border-radius: 12px; background: linear-gradient(180deg, #fff, #f5f6ff); font-family: inherit;
+}
+.cp-sp-tool:hover { border-color: #6366f1; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.18); }
+.cp-sp-tool b { font-size: 13.5px; color: #312e81; }
+.cp-sp-tool span { font-size: 11.5px; color: #64748b; }

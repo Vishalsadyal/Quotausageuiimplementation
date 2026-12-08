@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     // End timed plans that ran out (also done lazily when a user is active), then deliver contacts.
     const plansExpired = await expireDuePlans();
     const day = istDay();
-    const users = await prisma.user.findMany({ where: { plan: "connect" }, select: { id: true } });
+    const users = await prisma.user.findMany({ where: { plan: { in: ["connect", "coach"] } }, select: { id: true } });
     let assigned = 0;
     let emailed = 0;
     let failed = 0;

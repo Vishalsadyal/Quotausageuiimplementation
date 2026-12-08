@@ -249,7 +249,7 @@ const INDEED_OUT_OF_HIRES_HTML = `Today's free applications are used up and you 
 function setIndeedQuota(data, setAt = Date.now()) {
   if (!data) return;
   const lastApplied = Number(loadIndeedRun()?.lastAppliedAt || 0);
-  if (lastApplied && indeedQuota && !data.unlimited && data.plan !== "pro" && data.plan !== "connect" && Number(data.spendable) < 1000000 && Number(data.spendable) > Number(indeedQuota.spendable)) {
+  if (lastApplied && indeedQuota && !data.unlimited && data.plan !== "pro" && data.plan !== "connect" && data.plan !== "coach" && Number(data.spendable) < 1000000 && Number(data.spendable) > Number(indeedQuota.spendable)) {
     if (!(Number(setAt) > lastApplied && !data._extEstimatedAt)) return;
   }
   indeedQuota = data;
@@ -258,7 +258,7 @@ function setIndeedQuota(data, setAt = Date.now()) {
 
 /** Applies left: the portal's spendable, else free applies + Hires (the same numbers the sidebar shows). */
 function indeedSpendable(q = indeedQuota) {
-  if (!q || q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return Infinity;
+  if (!q || q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return Infinity;
   const known = (v) => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v));
   if (known(q.spendable)) return Math.max(0, Number(q.spendable));
   const free = Math.max(0, Number(q.freeRemaining) || 0);
@@ -285,7 +285,7 @@ async function indeedHasHires() {
 function indeedHiresLabel() {
   const q = indeedQuota;
   if (!q) return "checking Hires…";
-  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
+  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
   const free = Number(q.freeRemaining);
   const hires = Number(q.hireBalance);
   if (Number.isFinite(free) && Number.isFinite(hires)) {

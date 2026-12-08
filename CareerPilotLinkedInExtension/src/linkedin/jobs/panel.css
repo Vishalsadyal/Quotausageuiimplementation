@@ -84,6 +84,12 @@ body:has(#cp-linkedin-copilot-panel:not(.cp-sidebar-collapsed):not(.cp-hidden)) 
 #cp-linkedin-copilot-panel[popover] {
   padding: 0;
   bottom: 0;
+  /* The UA gives popovers a 3px border on every side: with content-box that made the panel 6px taller than the
+     window and cut off its bottom row. Only the left edge has a border. */
+  box-sizing: border-box;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
 }
 #cp-linkedin-copilot-toggle[popover] {
   bottom: auto;

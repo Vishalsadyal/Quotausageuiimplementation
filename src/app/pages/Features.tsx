@@ -128,7 +128,7 @@ export default function Features() {
       ],
       image: 'https://images.unsplash.com/photo-1580894896813-652ff5aa8146?w=800',
       gradient: 'from-purple-500 to-pink-500',
-      links: [{ to: '/auto-apply-jobs', label: 'auto apply to jobs that match your filters' }]
+      links: [{ to: '/auto-apply', label: 'auto apply to jobs that match your filters' }]
     },
     {
       icon: BarChart3,

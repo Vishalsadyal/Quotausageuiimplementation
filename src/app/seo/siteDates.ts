@@ -5,7 +5,7 @@
  * Bump it whenever page content really changes. Never set a future date: Google and AI search engines treat
  * future or fake-fresh dates as manipulation and stop trusting the site's dates.
  */
-export const SITE_UPDATED_AT = "2026-11-26";
+export const SITE_UPDATED_AT = "2026-12-09";
 
 /** "26 November 2026" for people. */
 export function siteUpdatedLabel() {

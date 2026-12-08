@@ -49,9 +49,9 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         id: "open-resume",
-        target: "nav-resume",
-        title: "Open Resume",
-        body: "Your resume is how AutoApply CV learns your skills and the roles to look for. Click Resume.",
+        target: "nav-ats-resume",
+        title: "Open ATS Resume",
+        body: "Your resume is how AutoApply CV learns your skills and the roles to look for. Click ATS Resume.",
         advance: "click",
         skipIf: hasResume,
       },
@@ -63,7 +63,7 @@ export const GUIDES: Guide[] = [
         body: "Click this box and choose your resume (PDF, Word or text, up to 5 MB).",
         advance: "click",
         skipIf: hasResume,
-        fallback: "Open the Resume page from the menu to upload your resume.",
+        fallback: "Open ATS Resume from the menu to upload your resume.",
       },
       {
         id: "wait-upload",

@@ -3,13 +3,14 @@ import { prisma } from "src/lib/prisma";
 import { siteUrl, whatsAppUrl } from "src/lib/agency";
 import { autoRenewingOwners } from "src/lib/team-autorenew";
 import { ONBOARDING_TOTAL_STEPS, onboardingStepLabel } from "src/lib/onboarding";
+import { COACH_FIRST_OFF_RUPEES, CONNECT_TRIAL_DAYS, CONNECT_TRIAL_MIN_APPLIES } from "src/lib/upsell";
 
 // Admin > Follow-ups: who to message on WhatsApp today, and why. The admin sends each message by
 // hand (wa.me link) and it is recorded in WhatsAppFollowUp, so nobody gets the same message twice.
 // Each person's key says what the message is about; a new plan end date is a new key, so renewal
 // reminders come back every cycle while the others are sent once.
 
-export const FOLLOW_UP_REASONS = ["plan_ending", "team_plan_ending", "plan_expired", "never_applied", "onboarding_stuck", "upgrade", "coach_upsell"] as const;
+export const FOLLOW_UP_REASONS = ["plan_ending", "team_plan_ending", "plan_expired", "never_applied", "onboarding_stuck", "upgrade", "connect_upsell", "coach_upsell"] as const;
 export type FollowUpReason = (typeof FOLLOW_UP_REASONS)[number];
 
 export const FOLLOW_UP_LABELS: Record<FollowUpReason, { title: string; hint: string }> = {
@@ -19,7 +20,8 @@ export const FOLLOW_UP_LABELS: Record<FollowUpReason, { title: string; hint: str
   never_applied: { title: "Never applied", hint: "Finished onboarding 1-30 days ago, no applications yet" },
   onboarding_stuck: { title: "Onboarding left", hint: "Signed up or stopped in onboarding 2 h - 14 days ago" },
   upgrade: { title: "Ready to upgrade", hint: "Free users with 3+ applications" },
-  coach_upsell: { title: "Coach upsell", hint: "Pro / Pro Connect users with 10+ applications" },
+  connect_upsell: { title: "Pro Connect upsell", hint: "Pro users with 10+ applications" },
+  coach_upsell: { title: "Coach upsell", hint: "Pro Connect users with 10+ applications" },
 };
 
 export type FollowUpItem = {
@@ -263,11 +265,55 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
     });
   }
 
-  if (reason === "coach_upsell") {
-    // Paid users already getting volume from auto-apply: offer 1-on-1 help to turn it into interviews.
+  if (reason === "connect_upsell") {
+    // Pro users applying a lot: the next step is messaging the recruiters (one rung up the ladder: Pro -> Pro Connect).
     const counts = await prisma.application.groupBy({
       by: ["userId"],
-      where: { status: "submitted", user: { ...notAdmin, plan: { in: ["pro", "connect"] } } },
+      where: { status: "submitted", user: { ...notAdmin, plan: "pro" } },
+      _count: { _all: true },
+      having: { userId: { _count: { gte: 10 } } },
+      orderBy: { _count: { userId: "desc" } },
+      take: 300,
+    });
+    const users = await prisma.user.findMany({ where: { id: { in: counts.map((c) => c.userId) } }, select: { ...userSelect, connectTrialAt: true } });
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return counts.flatMap((c) => {
+      const u = byId.get(c.userId);
+      if (!u) return [];
+      const n = c._count._all;
+      const trial = !u.connectTrialAt && n >= CONNECT_TRIAL_MIN_APPLIES && CONNECT_TRIAL_DAYS > 0;
+      return [
+        {
+          user: u,
+          key: "connect_upsell",
+          detail: `${n} applications on Pro${trial ? " · free trial open" : ""}`,
+          message: wa(
+            `Hi ${firstName(u.name)} 👋`,
+            "",
+            `You've applied to *${n} jobs* with AutoApply CV Pro 🎉`,
+            "",
+            "Recruiters get hundreds of applications. A direct WhatsApp or email to the person hiring gets seen much sooner. That's *Pro Connect*:",
+            "• *HR contacts* (WhatsApp + email) for your roles, new ones every day",
+            "• *One-click messages* to all of them",
+            "• *Interview Call AI* for live interview help",
+            "",
+            "Already paid for Pro? You *only pay the difference*: your unused Pro days come off the price.",
+            ...(trial ? ["", `🎁 Or try it *free for ${CONNECT_TRIAL_DAYS} days* first (your Pro days are kept).`] : []),
+            "",
+            `👉 ${site}/dashboard/billing?plan=connect`,
+            "",
+            `${SIGN_OFF}`,
+          ),
+        },
+      ];
+    });
+  }
+
+  if (reason === "coach_upsell") {
+    // Pro Connect users already getting volume: offer 1-on-1 help to turn it into interviews.
+    const counts = await prisma.application.groupBy({
+      by: ["userId"],
+      where: { status: "submitted", user: { ...notAdmin, plan: "connect" } },
       _count: { _all: true },
       having: { userId: { _count: { gte: 10 } } },
       orderBy: { _count: { userId: "desc" } },
@@ -293,9 +339,10 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
             "• 1-on-1 review of your *CV and LinkedIn profile*",
             "• *Mock interview* prep session",
             "• A dedicated *job-hunt mentor*",
-            "• Plus everything in Pro",
+            "• Plus everything in Pro Connect (HR contacts, Interview Call AI)",
+            ...(COACH_FIRST_OFF_RUPEES > 0 ? ["", `🎁 *₹${COACH_FIRST_OFF_RUPEES} off* your first Coach month, and your unused Pro Connect days come off too.`] : []),
             "",
-            `👉 Upgrade here: ${site}/dashboard/billing`,
+            `👉 Upgrade here: ${site}/dashboard/billing?plan=coach`,
             "",
             "Want to talk to a coach first? Reply here and we'll set up a call.",
             "",

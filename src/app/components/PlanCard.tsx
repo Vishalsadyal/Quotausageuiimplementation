@@ -1,4 +1,5 @@
 import { underPerDay } from "src/lib/per-day";
+import { isUnlimitedPlan } from "src/lib/plans";
 import { Link } from 'react-router';
 import { CreditCard, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -14,7 +15,7 @@ export function PlanCard() {
   const hireBalance = user?.hireBalance ?? 0;
   const outreachBonus = user?.outreachBonusHires ?? 0;
   const freeLeft = user?.plan === 'free' ? Math.max(0, dailyCap - mergedDailyUsed) : 0;
-  const isUnlimited = user?.plan === 'pro' || user?.plan === 'connect';
+  const isUnlimited = isUnlimitedPlan(user?.plan);
   const managingTeamName = user?.managedTeam?.name || '';
   const isTeamPro = Boolean(managingTeamName) && user?.plan === 'pro';
   const planText = isTeamPro ? 'Team Pro' : user?.plan || 'Free';

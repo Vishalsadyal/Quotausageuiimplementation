@@ -1,4 +1,5 @@
 import { underPerDay } from "src/lib/per-day";
+import { isUnlimitedPlan } from "src/lib/plans";
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import {
@@ -152,10 +153,10 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
   // Signup bonus usable only for WhatsApp / email recruiter messages (shown next to the Hires).
   const outreachBonus = user?.outreachBonusHires ?? 0;
   const freeLeft = user?.plan === 'free' ? Math.max(0, dailyCap - mergedDailyUsed) : 0;
-  const spendableNow = (user?.plan === 'pro' || user?.plan === 'connect') ? Number.MAX_SAFE_INTEGER : Math.max(0, hireBalance + freeLeft);
+  const spendableNow = isUnlimitedPlan(user?.plan) ? Number.MAX_SAFE_INTEGER : Math.max(0, hireBalance + freeLeft);
   const needsHires = spendableNow <= 0;
   // Free users have no paid Hires, so "0 Hires" alone read as "you got nothing": show today's free applies too.
-  const isUnlimited = user?.plan === 'pro' || user?.plan === 'connect';
+  const isUnlimited = isUnlimitedPlan(user?.plan);
   // Candidate managed by an agency team: the dashboard carries the team's name ("white label") and the plan
   // the team pays for shows as Team Pro.
   // Team name for the plan label; brand (name, colour, logo) only when the team turned white label on.
@@ -650,7 +651,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                   <span className="text-xs font-bold text-purple-700">
                     {creditLabel}
                   </span>
-                  {outreachBonus > 0 && user?.plan !== 'pro' && user?.plan !== 'connect' && (
+                  {outreachBonus > 0 && !isUnlimitedPlan(user?.plan) && (
                     <span title="Free WhatsApp / email messages to recruiters" className="text-[10px] font-bold text-emerald-700">+{outreachBonus} free msgs</span>
                   )}
                 </Link>

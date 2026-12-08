@@ -46,9 +46,9 @@ export function isUnlimitedPlan(plan: string | null | undefined) {
   return plan === "pro" || plan === "connect" || plan === "coach";
 }
 
-/** Access to HR Contacts. */
+/** Access to HR Contacts: Pro Connect, and Coach above it (Coach includes everything in Pro Connect). */
 export function hasHrContacts(plan: string | null | undefined) {
-  return plan === "connect";
+  return plan === "connect" || plan === "coach";
 }
 
 /** Access to Interview Call AI (/dashboard/interview): Pro Connect, and Coach above it. */
@@ -56,9 +56,9 @@ export function hasInterviewAi(plan: string | null | undefined) {
   return plan === "connect" || plan === "coach";
 }
 
-/** Access to the Upwork Proposal Copilot (extension src/upwork): Pro Connect. */
+/** Access to the Upwork Proposal Copilot (extension src/upwork): Pro Connect, and Coach above it. */
 export function hasUpworkCopilot(plan: string | null | undefined) {
-  return plan === "connect";
+  return plan === "connect" || plan === "coach";
 }
 
 export function isPaidPlan(plan: string | null | undefined): plan is PaidPlan {
