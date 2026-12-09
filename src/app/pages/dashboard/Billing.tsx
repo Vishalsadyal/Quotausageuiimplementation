@@ -560,15 +560,14 @@ export default function Billing() {
     }
   };
 
-  // With a coupon the plan is a one-time 30-day purchase at the coupon price; otherwise it is the monthly subscription.
-  // Yearly: a yearly subscription (10 months' price). Monthly: a coupon makes it a one-time 30-day payment, else a subscription.
-  // A coupon, offer or credit for unused days is a one-time payment (autopay can't carry it).
+  // Yearly: a yearly subscription (10 months' price). Monthly: a one-time 30-day payment (coupon, offer or credit for
+  // unused days applied by /api/billing/order), the same as onboarding. Autopay is the "Subscribe monthly" link under
+  // each plan: on 2026-12-09 only 40% paid when the main button was autopay, against 58% for one-time ₹99 in onboarding.
   const handlePlanUpgrade = (targetPlan: "pro" | "coach" | "connect") =>
-    cycle === "yearly"
-      ? handlePlanSubscribe(targetPlan, "yearly")
-      : planCouponPrices[targetPlan] || personalQuote(targetPlan)
-        ? handlePlanPayOnce(targetPlan)
-        : handlePlanSubscribe(targetPlan);
+    cycle === "yearly" ? handlePlanSubscribe(targetPlan, "yearly") : handlePlanPayOnce(targetPlan);
+  // "Prefer autopay?" link: only for a plain monthly price (a coupon, offer or credit can't be carried by autopay).
+  const canOfferAutopay = (targetPlan: "pro" | "coach" | "connect") =>
+    cycle === "monthly" && currentPlan !== targetPlan && !planCouponPrices[targetPlan] && !personalQuote(targetPlan);
 
   // ?plan=pro (a plan picked at the end of onboarding) opens that plan's checkout once, after loading.
   const planFromUrlStartedRef = useRef(false);
@@ -1054,14 +1053,25 @@ export default function Billing() {
                 <span>Active Plan</span>
               ) : (
                 <>
-                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹990" : personalQuote("pro") ? `Pay once ₹${personalQuote("pro")!.finalRupees}` : planCouponPrices.pro ? `Pay once ₹${planCouponPrices.pro.finalRupees} (${planCouponPrices.pro.code})` : "Subscribe monthly"}</span>
+                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹990" : personalQuote("pro") ? `Pay once ₹${personalQuote("pro")!.finalRupees}` : planCouponPrices.pro ? `Pay once ₹${planCouponPrices.pro.finalRupees} (${planCouponPrices.pro.code})` : "Pay once ₹99 · 30 days"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.pro || personalQuote("pro") ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : "One-time payment for 30 days. No autopay, nothing is charged again."}
             </p>
+            {canOfferAutopay("pro") ? (
+              <button
+                type="button"
+                data-testid="subscribe-pro"
+                onClick={() => void handlePlanSubscribe("pro")}
+                disabled={upgradingPlan === "pro"}
+                className="mt-1 w-full text-center text-[11px] font-semibold text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline disabled:opacity-60"
+              >
+                Prefer autopay? Subscribe monthly
+              </button>
+            ) : null}
           </div>
 
           {/* Plan 3: Pro Connect (Pro + HR Contacts) */}
@@ -1144,14 +1154,25 @@ export default function Billing() {
                 <span>Active Plan</span>
               ) : (
                 <>
-                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹4,990" : personalQuote("connect") ? `Pay once ₹${personalQuote("connect")!.finalRupees}` : planCouponPrices.connect ? `Pay once ₹${planCouponPrices.connect.finalRupees} (${planCouponPrices.connect.code})` : "Subscribe monthly"}</span>
+                  <span>{cycle === "yearly" ? "Subscribe yearly · ₹4,990" : personalQuote("connect") ? `Pay once ₹${personalQuote("connect")!.finalRupees}` : planCouponPrices.connect ? `Pay once ₹${planCouponPrices.connect.finalRupees} (${planCouponPrices.connect.code})` : "Pay once ₹499 · 30 days"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.connect || personalQuote("connect") ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : "One-time payment for 30 days. No autopay, nothing is charged again."}
             </p>
+            {canOfferAutopay("connect") ? (
+              <button
+                type="button"
+                data-testid="subscribe-connect"
+                onClick={() => void handlePlanSubscribe("connect")}
+                disabled={upgradingPlan === "connect"}
+                className="mt-1 w-full text-center text-[11px] font-semibold text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline disabled:opacity-60"
+              >
+                Prefer autopay? Subscribe monthly
+              </button>
+            ) : null}
             {currentPlan === "pro" && trial?.eligible ? (
               <button
                 onClick={() => void startTrial()}
@@ -1240,12 +1261,23 @@ export default function Billing() {
               ) : currentPlan === "coach" ? (
                 <span>Active Plan</span>
               ) : (
-                <span>{cycle === "yearly" ? "Subscribe yearly · ₹18,490" : personalQuote("coach") ? `Pay once ₹${personalQuote("coach")!.finalRupees}` : planCouponPrices.coach ? `Pay once ₹${planCouponPrices.coach.finalRupees} (${planCouponPrices.coach.code})` : "Subscribe monthly"}</span>
+                <span>{cycle === "yearly" ? "Subscribe yearly · ₹18,490" : personalQuote("coach") ? `Pay once ₹${personalQuote("coach")!.finalRupees}` : planCouponPrices.coach ? `Pay once ₹${planCouponPrices.coach.finalRupees} (${planCouponPrices.coach.code})` : "Pay once ₹1,849 · 30 days"}</span>
               )}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-gray-500">
-              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : planCouponPrices.coach || personalQuote("coach") ? "One-time payment for 30 days, no auto-renewal." : "Renews monthly. Cancel anytime, you keep access until the period ends."}
+              {cycle === "yearly" ? "Renews yearly. Cancel anytime, you keep access until the year ends." : "One-time payment for 30 days. No autopay, nothing is charged again."}
             </p>
+            {canOfferAutopay("coach") ? (
+              <button
+                type="button"
+                data-testid="subscribe-coach"
+                onClick={() => void handlePlanSubscribe("coach")}
+                disabled={upgradingPlan === "coach"}
+                className="mt-1 w-full text-center text-[11px] font-semibold text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline disabled:opacity-60"
+              >
+                Prefer autopay? Subscribe monthly
+              </button>
+            ) : null}
           </div>
         </div>
         )}
