@@ -4,12 +4,15 @@ import { ShieldCheck, Wrench } from 'lucide-react';
 // Database maintenance notice: a full card with a live countdown on the login page (sign-in options are
 // hidden meanwhile) and a slim bar on the dashboard. It needs no server call (the database is what is
 // down) and disappears by itself when the countdown reaches zero.
-// NEXT_PUBLIC_MAINTENANCE_UNTIL (ISO time) changes the end time without a code change; "off" hides it.
-const DEFAULT_UNTIL = '2026-12-01T00:00:00Z';
+// NEXT_PUBLIC_MAINTENANCE_UNTIL (ISO time) changes the end time without a code change; "off" hides it;
+// "on" shows it with no end time ("we'll be back soon", no countdown) until it is switched off.
+// 2026-12-09: on (Neon quota exceeded again, end time unknown). Set back to 'off' once the database is up.
+const DEFAULT_UNTIL = 'on';
 
 function maintenanceUntil(): number {
   const raw = String(process.env.NEXT_PUBLIC_MAINTENANCE_UNTIL || DEFAULT_UNTIL).trim();
   if (raw === 'off') return 0;
+  if (raw === 'on') return Number.POSITIVE_INFINITY;
   const ms = Date.parse(raw);
   return Number.isFinite(ms) ? ms : 0;
 }
@@ -26,7 +29,8 @@ export function useMaintenance() {
     return () => window.clearInterval(t);
   }, [active]);
 
-  return { active, msLeft: active ? until - now : 0, until };
+  const openEnded = until === Number.POSITIVE_INFINITY;
+  return { active, msLeft: active && !openEnded ? until - now : 0, until, openEnded };
 }
 
 function parts(ms: number) {
@@ -54,8 +58,29 @@ function backAtIst(until: number) {
 
 /** Login page: replaces the sign-in options until the site is back. */
 export function MaintenanceCard() {
-  const { active, msLeft, until } = useMaintenance();
+  const { active, msLeft, until, openEnded } = useMaintenance();
   if (!active) return null;
+  if (openEnded) {
+    return (
+      <div role="status" className="text-center">
+        <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+          <span className="absolute inset-0 animate-ping rounded-2xl bg-purple-400/30" />
+          <span className="relative flex h-16 w-16 items-center justify-center rounded-2xl gradient-primary shadow-premium">
+            <Wrench className="h-8 w-8 text-white" />
+          </span>
+        </div>
+        <h2 className="text-2xl font-bold text-gray-900">We're under maintenance</h2>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-gray-600">
+          AutoApply CV is down for maintenance right now. Sign in and sign up are paused. We'll be back soon, please
+          check again in a little while.
+        </p>
+        <div className="mt-5 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-left text-sm text-green-800">
+          <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <span>Your account, plan, saved answers and applications are safe. Nothing is lost.</span>
+        </div>
+      </div>
+    );
+  }
   const { hours, minutes, seconds } = parts(msLeft);
   const tiles = [
     { value: pad(hours), label: 'Hours' },
@@ -101,9 +126,21 @@ export function MaintenanceCard() {
 
 /** Dashboard: slim bar with the same live countdown. */
 export default function MaintenanceBanner({ className = '' }: { className?: string }) {
-  const { active, msLeft, until } = useMaintenance();
+  const { active, msLeft, until, openEnded } = useMaintenance();
   if (!active) return null;
   const { hours, minutes, seconds } = parts(msLeft);
+  if (openEnded) {
+    return (
+      <div role="status" className={`flex items-center gap-3 rounded-2xl border border-purple-200 bg-gradient-to-r from-purple-50 via-white to-blue-50 px-4 py-3 text-sm text-gray-800 shadow-sm ${className}`}>
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl gradient-primary">
+          <Wrench className="h-4 w-4 text-white" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <b>We're under maintenance.</b> Applying and syncing may not work right now. We'll be back soon. Your data is safe.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -4,8 +4,10 @@ import { motion } from 'motion/react';
 import { Building2, Mail, Lock, User, Phone, Eye, EyeOff, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { trackAuthSucceeded, trackFormFailed } from 'src/lib/posthog-client';
+import { MaintenanceCard, useMaintenance } from '../components/MaintenanceBanner';
 
 export default function Signup() {
+  const maintenance = useMaintenance();
   const [name, setName] = useState('');
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState(() => searchParams.get('email') || '');
@@ -101,6 +103,10 @@ export default function Signup() {
             transition={{ duration: 0.6 }}
           >
             <div className="glass rounded-3xl shadow-premium-lg p-6 lg:p-7 border-2 border-white">
+              {maintenance.active ? (
+                <MaintenanceCard />
+              ) : (
+              <>
               <div className="text-center mb-4">
                 <h2 className="text-2xl font-bold text-gray-900">Create Account</h2>
                 <p className="mt-1 text-sm text-gray-500">Free to start. No card needed.</p>
@@ -262,6 +268,8 @@ export default function Signup() {
                   Sign in
                 </Link>
               </p>
+              </>
+              )}
 
 
               {/* Back to Home */}
