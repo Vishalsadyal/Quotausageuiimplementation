@@ -121,8 +121,12 @@
     return merged;
   }
 
+  function expandAllSeeMoreButtons() {
+    cpOwExpandSeeMore();
+  }
+
   function templatesReady() {
-    return Boolean((settings.subjectTemplate || '').trim() && (settings.messageTemplate || '').trim());
+    return cpOwHasOwnText(settings.subjectTemplate) && cpOwHasOwnText(settings.messageTemplate);
   }
 
   // Load storage
@@ -239,16 +243,18 @@
     render();
   }
 
+  document.addEventListener('cp-ow-titles', () => renderChips());
+
   function renderChips() {
     const box = document.getElementById('cp-email-chips');
     if (!box) return;
-    const keywords = (settings.targetKeywords || []).map((k) => String(k).trim()).filter(Boolean).slice(0, 6);
+    const keywords = cpOwChipKeywords(settings.targetKeywords);
     const chips = keywords
       .map((k) => `<button type="button" class="cp-ow-chip" data-q="${cpOwEscape(`${k} hiring email`)}">${cpOwEscape(k)}</button>`)
       .join('');
     const toggle = `<button type="button" class="cp-ow-chip${settings.showAlreadyContacted ? ' is-on' : ''}" id="cp-email-contacted" title="Show posts from recruiters you already emailed">Show contacted posts</button>`;
     const hint = keywords.length === 0
-      ? '<div class="cp-ow-hint">Quick searches come from your keywords. Add them in your dashboard (Auto Apply > Messages).</div>'
+      ? '<div class="cp-ow-hint">Add your job titles in the dashboard (Auto Apply > Preferences) to get one-click searches here.</div>'
       : '';
     box.innerHTML = chips + toggle + hint;
   }
@@ -1149,7 +1155,10 @@
     let match;
     const obfRegex = new RegExp(OBFUSCATED_EMAIL_REGEX);
     while ((match = obfRegex.exec(fullText)) !== null) {
-      if (match[1] && match[2] && match[3]) {
+      // Plain "at" + a real "." is normal English ("resume at jobs.neha@x.org" gave "resume@jobs.neha"):
+      // only a bracketed [at]/(at) or a spelled-out "dot" makes it a hidden email.
+      const disguised = /\[at\]|\(at\)/i.test(match[0]) || /\[dot\]|\(dot\)|\bdot\b/i.test(match[0]);
+      if (disguised && match[1] && match[2] && match[3]) {
         const assembled = `${match[1].trim()}@${match[2].trim()}.${match[3].trim()}`.replace(/\s+/g, '');
         if (isValidEmail(assembled)) {
           results.add(assembled.toLowerCase());
@@ -1577,6 +1586,9 @@
       const postCard = findPostElementForLead(lead) || document.querySelector(`[data-email-lead="${lead.email}"]`);
       if (postCard) focusAndHighlightPost(postCard, '#0ea5e9');
       const result = await dispatchEmailOutreachAndWait(lead, postCard);
+      // Only a send refused before Gmail opened may be tried again: once the tab opened, the email may
+      // have gone out without us hearing back, and a retry would email the same recruiter twice.
+      lead.cpRetryable = !result || result.success === false;
       isAutoSending = false;
       sendingNow = null;
       if (result && STOP_REASONS.includes(result.reason)) {
@@ -1636,8 +1648,19 @@
         const group = pending.slice(0, batch);
         group.forEach((l) => autoTried.add(l.id));
         logActivity(`Round ${autoRound}: emailing ${group.length} recruiter${group.length === 1 ? '' : 's'} (${autoMatched} matched, ${autoFiltered} didn't fit your filters)...`, 'info');
-        const outcome = await sendEmailGroup(group);
+        const sentBefore = autoSentTotal;
+        let outcome = await sendEmailGroup(group);
+        // Finish this round before looking for more: emails that didn't go out get one more try.
+        const unsent = group.filter((l) => !isLeadSent(l) && l.status !== 'invalid' && l.cpRetryable);
+        if (outcome === 'done' && isAutoMode && unsent.length) {
+          logActivity(`${unsent.length} email${unsent.length === 1 ? '' : 's'} didn't go through. Trying ${unsent.length === 1 ? 'it' : 'them'} once more before the next round...`, 'warning');
+          outcome = await sendEmailGroup(unsent);
+        }
         if (outcome !== 'done' || !isAutoMode) break;
+        if (autoSentTotal === sentBefore) {
+          logActivity(`None of the ${group.length} emails in round ${autoRound} went out, so Auto mode stopped. Check the errors above (is Gmail signed in?), then start Auto again.`, 'error');
+          break;
+        }
         logActivity(`Round ${autoRound} done. ${autoSentTotal} sent so far. Scrolling for the next ${batch}...`, 'success');
         stagnant = 0; // look for more posts again after every round
         foldFinishedPosts();

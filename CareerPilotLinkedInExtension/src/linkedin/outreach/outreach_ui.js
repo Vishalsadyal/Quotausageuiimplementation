@@ -205,6 +205,35 @@ function cpOwStats(items) {
 }
 
 /** The line that points to where the messages and options are edited. */
+// Expand "...see more" on posts so numbers/emails below the fold are in the text. Used by WhatsApp and Email.
+function cpOwExpandSeeMore() {
+  const seeMoreButtons = document.querySelectorAll(
+    'button.feed-shared-inline-show-more-text__see-more-less-toggle, ' +
+    'button.inline-show-more-text__button, ' +
+    'button[aria-label*="see more" i], ' +
+    'button[aria-label*="Show more" i], ' +
+    'button.feed-shared-see-more, ' +
+    'button[data-control-name="more_control"]'
+  );
+
+  for (const btn of seeMoreButtons) {
+    if (btn.offsetParent !== null && !btn.hasAttribute('data-wa-expanded')) {
+      try {
+        btn.setAttribute('data-wa-expanded', 'true');
+        btn.click();
+      } catch (e) {}
+    }
+  }
+}
+
+// A message the user saved in the dashboard. The old built-in starter text (it carried this portfolio link)
+// counts as no message: the background refuses to send it. Same rule as stripBuiltInOutreachText in background.js.
+const CP_OW_OLD_STARTER_RE = /parveen-portfolio-xi\.vercel\.app|^Application for \{job_title\} - Parveen$/i;
+function cpOwHasOwnText(text) {
+  const t = String(text || "").trim();
+  return t.length > 0 && !CP_OW_OLD_STARTER_RE.test(t);
+}
+
 function cpOwDashboardNote(text = "Your message and options are edited in your dashboard.", warn = false) {
   return `<div class="cp-ow-note${warn ? " is-warn" : ""}"><span>${cpOwEscape(text)}</span><a href="${CP_OW_DASHBOARD_MESSAGES_URL}" target="_blank" rel="noopener noreferrer">Edit messages</a></div>`;
 }
@@ -679,6 +708,38 @@ function cpOwAutoSubText() {
   return `Finds ${cpOwBatchSize()} recruiters, messages them one by one, clears those posts, then finds more. You can keep working in other tabs.`;
 }
 
+
+/**
+ * Quick-search chips: the outreach keywords saved in Auto Apply > Messages, else the user's job titles from Auto Apply
+ * (cpSettings.searchTerms, synced with the rest of the profile). Users who never opened Messages had no chips at all.
+ * The widgets re-render on the "cp-ow-titles" event once the titles are read or change.
+ */
+let cpOwJobTitles = [];
+(function cpOwLoadJobTitles() {
+  const apply = (cpSettings) => {
+    const list = Array.isArray(cpSettings?.searchTerms) ? cpSettings.searchTerms : String(cpSettings?.searchTerms || "").split(/[,\n;|]+/);
+    const next = [...new Set(list.map((t) => String(t || "").trim()).filter((t) => t && t.length <= 60))];
+    if (next.join("|") === cpOwJobTitles.join("|")) return;
+    cpOwJobTitles = next;
+    document.dispatchEvent(new CustomEvent("cp-ow-titles"));
+  };
+  try {
+    chrome.storage.local.get("cpSettings", (data) => {
+      void chrome.runtime.lastError;
+      apply(data && data.cpSettings);
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.cpSettings) apply(changes.cpSettings.newValue);
+    });
+  } catch {
+    // extension reloaded: the page needs a refresh
+  }
+})();
+
+function cpOwChipKeywords(targetKeywords, max = 8) {
+  const own = (Array.isArray(targetKeywords) ? targetKeywords : []).map((k) => String(k || "").trim()).filter(Boolean);
+  return (own.length ? own : cpOwJobTitles).slice(0, max);
+}
 
 /**
  * What a search box turns into: the role the user typed plus the words that find hiring posts with a contact.

@@ -101,8 +101,9 @@ test("Search adds 'hiring whatsapp', filters skip on-site posts, every number go
     await expect(page.locator(".cp-ow-skip-badge")).toContainText(/not remote/i);
     const leads = (await sw.evaluate(() => chrome.storage.local.get("waLeads"))).waLeads || [];
     expect(leads.some((l) => String(l.cleanPhone).includes("9123456780"))).toBe(false);
-    const priya = leads.find((l) => String(l.cleanPhone).includes("9876543210"));
-    expect(priya.workMode).toBe("remote");
+    await expect
+      .poll(async () => ((await sw.evaluate(() => chrome.storage.local.get("waLeads"))).waLeads || []).find((l) => String(l.cleanPhone).includes("9876543210"))?.workMode, { timeout: 10000 })
+      .toBe("remote");
 
     // Both numbers (the filtered one too) wait in the queue for /api/user/hr-contacts/collect, with the post details.
     await expect
@@ -146,6 +147,100 @@ test("Email outreach: search adds 'hiring email', the address is found and queue
     await page.locator("#cp-email-query").fill("php developer");
     await page.locator("#cp-email-search").click();
     await expect.poll(() => searches.map((u) => decodeURIComponent(u)).find((u) => u.includes("keywords=php")) || "", { timeout: 15000 }).toContain("keywords=php developer hiring email");
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+// A user who never opened Auto Apply > Messages has no outreach keywords: the quick searches use their job titles.
+test("Quick-search chips fall back to the Auto Apply job titles", async () => {
+  test.setTimeout(90000);
+  const { context, sw } = await launch("cp-ow-chips-");
+  try {
+    await sw.evaluate(() => chrome.storage.local.set({ cpOwSidePanelMode: false, waSettings: { targetKeywords: [] }, emailSettings: { targetKeywords: [] } }));
+    await sw.evaluate(() => new Promise((r) => setTimeout(r, 3000))); // first-install defaults are written first
+    await sw.evaluate(async () => {
+      const { cpSettings } = await chrome.storage.local.get("cpSettings");
+      await chrome.storage.local.set({ cpSettings: { ...(cpSettings || {}), searchTerms: ["PLC Programmer", "SCADA Engineer"] } });
+    });
+    const page = await context.newPage();
+    await page.goto("https://www.linkedin.com/search/results/content/?keywords=plc#autoapply-module=whatsapp");
+    await expect(page.locator("#li-wa-chips .cp-ow-chip").first()).toHaveText("PLC Programmer", { timeout: 20000 });
+    await expect(page.locator('#li-wa-chips .cp-ow-chip[data-q="SCADA Engineer hiring whatsapp"]')).toHaveCount(1);
+    await page.goto("https://www.linkedin.com/search/results/content/?keywords=plc#autoapply-module=email");
+    await expect(page.locator('#cp-email-chips .cp-ow-chip[data-q="PLC Programmer hiring email"]')).toHaveCount(1, { timeout: 20000 });
+    // Keywords saved in Messages win over the job titles.
+    await sw.evaluate(() => chrome.storage.local.set({ waSettings: { targetKeywords: ["Automation Engineer"] } }));
+    await page.goto("https://www.linkedin.com/search/results/content/?keywords=plc#autoapply-module=whatsapp");
+    await expect(page.locator("#li-wa-chips .cp-ow-chip").first()).toHaveText("Automation Engineer", { timeout: 20000 });
+    await expect(page.locator("#li-wa-chips .cp-ow-chip")).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Saved message: the user's own text (even with the name Parveen) is kept; no message stops sending up front", async () => {
+  test.setTimeout(120000);
+  const { context, sw } = await launch("cp-ow-msg-");
+  try {
+    // Only the old starter text (with its portfolio link) counts as "no message".
+    const kept = await sw.evaluate(() => stripBuiltInOutreachText("wa", { messageTemplate: "Hi {name}, I'm Parveen, a React developer." }).messageTemplate);
+    expect(kept).toContain("I'm Parveen");
+    const oldStarter = await sw.evaluate(() => stripBuiltInOutreachText("email", { subjectTemplate: "Application for {job_title} - Parveen", messageTemplate: "See https://parveen-portfolio-xi.vercel.app/" }));
+    expect(oldStarter.subjectTemplate).toBe("");
+    expect(oldStarter.messageTemplate).toBe("");
+
+    await sw.evaluate(() => new Promise((r) => setTimeout(r, 3000))); // first-install defaults are written first
+    await sw.evaluate(() => chrome.storage.local.set({ cpOwSidePanelMode: false, waSettings: { messageTemplate: "", targetKeywords: [] } }));
+
+    // No message: the background refuses with NO_TEMPLATE, so a batch stops instead of failing lead after lead.
+    const extensionId = new URL(sw.url()).host;
+    const extPage = await context.newPage();
+    await extPage.goto(`chrome-extension://${extensionId}/src/sidepanel/sidepanel.html`);
+    const res = await extPage.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ type: "DISPATCH_WHATSAPP_MESSAGE", payload: { phone: "9876543210", recruiterName: "Priya" } }, r)));
+    expect(res.success).toBe(false);
+    expect(res.reason).toBe("NO_TEMPLATE");
+
+    // Auto mode does not start; the widget asks for a message in the dashboard.
+    const page = await context.newPage();
+    await page.goto("https://www.linkedin.com/search/results/content/?keywords=react#autoapply-module=whatsapp");
+    const widget = page.locator("#li-wa-widget");
+    await expect(widget).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("#li-wa-note-slot")).toContainText("Write your WhatsApp message in your dashboard first", { timeout: 10000 });
+    await page.locator("#btn-auto-mode").click();
+    await expect(widget).toContainText("Sending is off until you save a message there", { timeout: 10000 });
+    await expect(widget).not.toContainText("Auto mode on");
+
+    // Saving a message (the dashboard sync writes waSettings) turns sending back on, name and all.
+    await sw.evaluate(() => chrome.storage.local.set({ waSettings: { messageTemplate: "Hi {name}, I'm Parveen. Interested in {job_title}.", targetKeywords: [] } }));
+    await expect(page.locator("#li-wa-note-slot")).toBeEmpty({ timeout: 10000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test("Email Auto mode starts its rounds, and 'resume at name@x.org' is one email (not a fake 'resume@name')", async () => {
+  test.setTimeout(120000);
+  const { context, sw } = await launch("cp-ow-eauto-");
+  const errors = [];
+  try {
+    await sw.evaluate(() => new Promise((r) => setTimeout(r, 3000))); // first-install defaults are written first
+    await sw.evaluate(() => chrome.storage.local.set({
+      cpOwSidePanelMode: false,
+      cpOwPostFilters: { workMode: "any", myYears: "any", minLpa: "any", batch: "5" },
+      emailSettings: { subjectTemplate: "Application for {job_title}", messageTemplate: "Hello {name}", targetKeywords: [] },
+    }));
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto("https://www.linkedin.com/search/results/content/?keywords=node#autoapply-module=email");
+    await expect(page.locator("#cp-email-auto")).toBeVisible({ timeout: 20000 });
+    await page.locator("#cp-email-auto").click();
+    // It used to crash right here (expandAllSeeMoreButtons was missing in the email script) and sit on "Working...".
+    await expect(page.locator("body")).toContainText("Looking for emails", { timeout: 20000 });
+    const emails = ((await sw.evaluate(() => chrome.storage.local.get("emailLeads"))).emailLeads || []).map((l) => l.email);
+    expect(emails).toContain("jobs.neha@example.org");
+    expect(emails.filter((e) => !e.endsWith("@example.org"))).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

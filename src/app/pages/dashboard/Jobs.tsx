@@ -57,7 +57,7 @@ import { JOBS_SECTIONS, jobsSectionFromSlug, jobsSectionPath, SHOW_INDEED_SWITCH
 import OutreachMessages from "./OutreachMessages";
 import { useAuth } from "../../context/AuthContext";
 import { hasHrContacts, hasInterviewAi, hasUpworkCopilot, PLAN_LABEL, type UserPlanName } from "src/lib/plans";
-import { ExtensionInstallGuide, type ExtensionInstallGuideStep } from "../../components/ExtensionInstallGuide";
+import { useGuide } from "../../components/guide/LiveGuide";
 import { getExtensionProviderConfig } from "src/lib/extension-providers";
 import {
   answerTypeFromFormField,
@@ -922,9 +922,6 @@ export default function Jobs() {
   const checkExtensionButtonRef = useRef<HTMLButtonElement | null>(null);
   const storeLinkButtonRef = useRef<HTMLAnchorElement | null>(null);
   const syncProfileButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [installGuideOpen, setInstallGuideOpen] = useState(false);
-  const [installGuideStepIndex, setInstallGuideStepIndex] = useState(0);
-  const [installGuideCompletedIds, setInstallGuideCompletedIds] = useState<string[]>([]);
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [siteScreeningAnswers, setSiteScreeningAnswers] = useState<Record<string, string>>({});
   const [siteQuestionLabels, setSiteQuestionLabels] = useState<Record<string, string>>({});
@@ -1021,9 +1018,6 @@ export default function Jobs() {
   const [showUpwork] = useState(() => upworkBetaEnabled());
   // Upwork is a Pro Connect feature (admins always, for support).
   const canUseUpwork = !UPWORK_REQUIRES_PRO_CONNECT || hasUpworkCopilot(user?.plan) || user?.role === "admin";
-  const installedPackageName = linkedInInstalled
-    ? formatExtensionPackageName(linkedInInstalledVersion || "")
-    : "";
   const [criteria, setCriteria] = useState({
     keywords: "",
     location: "",
@@ -1552,40 +1546,6 @@ export default function Jobs() {
     return isRemoteWorkModeSelected(workModeAnswer);
   }, [answerDrafts, extensionStatus.screeningAnswers, siteScreeningAnswers]);
 
-  const installGuideSteps = useMemo<ExtensionInstallGuideStep[]>(
-    () => [
-      {
-        id: "install-store",
-        title: "Install from Chrome Web Store",
-        body: "Open the AutoApply CV LinkedIn Copilot page on the Chrome Web Store and click Add to Chrome.",
-        note: extensionStoreUrl
-          ? "The extension installs automatically after you confirm the permission prompt."
-          : "You can also search for 'AutoApply CV LinkedIn Copilot' on the Chrome Web Store.",
-        actionLabel: "Open Chrome Web Store",
-        targetRef: storeLinkButtonRef,
-      },
-      {
-        id: "pin-extension",
-        title: "Pin extension",
-        body: "Click the puzzle piece icon in Chrome's toolbar, find AutoApply CV LinkedIn Extension, and pin it for easy access.",
-        image: "/Install guide/Pin extension.png",
-        imageAlt: "Chrome toolbar showing the extensions menu with pin option",
-        targetRef: checkExtensionButtonRef,
-      },
-      {
-        id: "verify-install",
-        title: "Check extension",
-        body: "After the extension is installed, click the extension icon, make sure you are signed in to LinkedIn, then come back here and click Check Extension.",
-        note: installedPackageName
-          ? `Detected right now: ${installedPackageName}. If this is the new version, click Step done.`
-          : "If detection still fails, refresh this page and click Check Extension again, then click Step done.",
-        actionLabel: checkingExtension ? "Checking..." : "Check extension",
-        actionDisabled: checkingExtension,
-        targetRef: checkExtensionButtonRef,
-      },
-    ],
-    [checkingExtension, extensionStoreUrl, installedPackageName],
-  );
 
   const saveAnswerToSite = async (
     questionKey: string,
@@ -1916,18 +1876,31 @@ export default function Jobs() {
   // not in answerDrafts yet, because state updates land after this call.
   const syncProfileToExtension = async (overrides: Record<string, string> = {}): Promise<boolean> => {
     if (typeof window === "undefined") return false;
-    if (!extensionStatus.installed) {
-      setError("Extension not detected. Install/reload extension first.");
-      return false;
+    let ext = extensionStatus;
+    if (!ext.installed) {
+      // The saved status can be old (extension reloaded, its worker asleep): ask the extension again before refusing.
+      setSyncingSettings(true);
+      const snap = await collectExtensionBridgeSnapshot({
+        timeoutMs: EXT_BRIDGE_PING_TIMEOUT_MS,
+        settleMs: 300,
+        requestIdPrefix: "cp_sync_check",
+        fresh: true,
+      }).catch(() => null);
+      if (!snap?.installed) {
+        setSyncingSettings(false);
+        setError("Extension not detected. Install the extension (or reload it in chrome://extensions), refresh this page, then click Sync again.");
+        return false;
+      }
+      ext = { ...ext, installed: true, screeningAnswers: snap.screeningAnswers || {}, accountEmail: snap.accountEmail };
     }
     try {
       setSyncingSettings(true);
       setError("");
 
-      const extensionOwner = extensionStatus.accountEmail;
+      const extensionOwner = ext.accountEmail;
       const extensionIsOtherAccount = Boolean(extensionOwner && userEmailRef.current && extensionOwner !== userEmailRef.current);
       const mergedAnswers: Record<string, string> = {
-        ...(extensionIsOtherAccount ? {} : extensionStatus.screeningAnswers || {}),
+        ...(extensionIsOtherAccount ? {} : ext.screeningAnswers || {}),
         ...siteScreeningAnswers,
       };
       const draftsNow: Record<string, string> = { ...answerDrafts, ...overrides };
@@ -2167,6 +2140,33 @@ export default function Jobs() {
     } finally {
       setSyncingSettings(false);
     }
+  };
+
+  // The header "Sync" button: spinner while it runs, then "Synced" on the button and what the extension confirmed.
+  const [syncedFlash, setSyncedFlash] = useState(false);
+  // Held for at least a second, so a fast sync (or a quick "not detected") still shows the click was taken.
+  const [syncClickBusy, setSyncClickBusy] = useState(false);
+  const syncedFlashTimerRef = useRef<number | null>(null);
+  const handleSyncClick = async () => {
+    if (syncingSettings || syncClickBusy) return;
+    setSyncClickBusy(true);
+    setSyncedFlash(false);
+    setAiAutoFillSuccess("");
+    const startedAt = Date.now();
+    const ok = await syncProfileToExtension();
+    const left = 1000 - (Date.now() - startedAt);
+    if (left > 0) await new Promise((resolve) => window.setTimeout(resolve, left));
+    setSyncClickBusy(false);
+    if (!ok) return;
+    const confirmation = lastSyncConfirmationRef.current;
+    setAiAutoFillSuccess(
+      confirmation && !confirmation.confirmed
+        ? `Synced, but the extension stored something different: ${confirmation.mismatches.join("; ")}. Reload the extension and sync again.`
+        : `Synced to the extension${confirmation?.summary?.length ? `: ${confirmation.summary.join(" · ")}` : "."}`,
+    );
+    setSyncedFlash(true);
+    if (syncedFlashTimerRef.current) window.clearTimeout(syncedFlashTimerRef.current);
+    syncedFlashTimerRef.current = window.setTimeout(() => setSyncedFlash(false), 4000);
   };
 
   // What a Preferences filter currently holds: edited value, else the saved one, else its default.
@@ -2726,90 +2726,13 @@ export default function Jobs() {
     }
   };
 
-  const openExtensionStore = () => {
-    if (typeof window === "undefined") return;
-    setError("");
-    setInstallMessage("");
-    if (!extensionStoreUrl) {
-      setError("Chrome Web Store URL is not configured yet.");
-      return;
-    }
-    const opened = window.open(extensionStoreUrl, "_blank", "noopener,noreferrer");
-    if (opened) {
-      opened.opener = null;
-    }
-    setInstallMessage("Opening the Chrome Web Store. Click Add to Chrome to install the extension.");
-  };
-
-  const openLinkedInJobsTab = () => {
-    if (typeof window === "undefined") return;
-    // The extension (dashboard-bridge.js) marks the tab this opens, so LinkedIn shows the "Open AutoApply CV" bubble.
-    window.postMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, window.location.origin);
-    const opened = window.open("https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800#autoapply-open=1", "_blank", "noopener,noreferrer");
-    if (opened) {
-      opened.opener = null;
-    }
-  };
-
+  // "Guide" buttons: the live guide (src/lib/guides.ts) that points at the real buttons on the page,
+  // not the old step-by-step install modal.
+  const { start: startGuide } = useGuide();
   const openInstallGuide = () => {
     setError("");
     setInstallMessage("");
-    setInstallGuideCompletedIds([]);
-    setInstallGuideStepIndex(0);
-    setInstallGuideOpen(true);
-  };
-
-  const closeInstallGuide = () => {
-    setInstallGuideOpen(false);
-  };
-
-  const jumpToInstallGuideStep = (index: number) => {
-    setInstallGuideStepIndex(Math.max(0, Math.min(installGuideSteps.length - 1, index)));
-  };
-
-  const previousInstallGuideStep = () => {
-    setInstallGuideStepIndex((prev) => Math.max(0, prev - 1));
-  };
-
-  const nextInstallGuideStep = () => {
-    setInstallGuideStepIndex((prev) => Math.min(installGuideSteps.length - 1, prev + 1));
-  };
-
-  const markInstallGuideStepDone = () => {
-    const currentStep = installGuideSteps[installGuideStepIndex];
-    if (!currentStep) return;
-
-    setInstallGuideCompletedIds((prev) => (prev.includes(currentStep.id) ? prev : [...prev, currentStep.id]));
-
-    if (currentStep.id === "verify-install") {
-      void checkExtensionStatus();
-    }
-
-    if (installGuideStepIndex >= installGuideSteps.length - 1) {
-      setInstallGuideOpen(false);
-      setInstallMessage("Guided install completed. If the extension does not appear yet, refresh this page and check again.");
-      return;
-    }
-
-    setInstallGuideStepIndex((prev) => Math.min(installGuideSteps.length - 1, prev + 1));
-  };
-
-  const runInstallGuideStepAction = (step: ExtensionInstallGuideStep) => {
-    if (step.id === "install-store") {
-      openExtensionStore();
-      return;
-    }
-    if (step.id === "verify-install") {
-      void checkExtensionStatus();
-      return;
-    }
-    if (step.id === "sync-profile") {
-      void syncProfileToExtension();
-      return;
-    }
-    if (step.id === "open-linkedin-jobs") {
-      openLinkedInJobsTab();
-    }
+    startGuide("first-run");
   };
 
   useEffect(() => {
@@ -3334,24 +3257,23 @@ export default function Jobs() {
             )}
 
             {/* Opening LinkedIn / Indeed jobs is done from the copilot cards below. */}
-            <button
-              type="button"
-              onClick={() => void autoFillAllWithAI()}
-              disabled={isAutoFillingAI}
-              className="px-2.5 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-60"
-            >
-              {isAutoFillingAI ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-              <span>{isAutoFillingAI ? "Filling..." : "Auto-Fill Answers"}</span>
-            </button>
 
             <button
               type="button"
-              onClick={() => void syncProfileToExtension()}
+              onClick={() => void handleSyncClick()}
+              disabled={syncingSettings || syncClickBusy}
+              aria-busy={syncingSettings || syncClickBusy}
               title="Send your profile, filters and saved answers to the extension"
-              className="px-2.5 py-1.5 bg-white hover:bg-purple-50 text-purple-700 border border-purple-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+              className={`px-2.5 py-1.5 border rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all active:scale-95 disabled:cursor-wait ${
+                syncingSettings || syncClickBusy
+                  ? "bg-purple-50 text-purple-700 border-purple-300 ring-2 ring-purple-200 animate-pulse"
+                  : syncedFlash
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-white hover:bg-purple-50 text-purple-700 border-purple-200"
+              }`}
             >
-              <Link2 className="w-3.5 h-3.5" />
-              <span>Sync</span>
+              {syncingSettings || syncClickBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : syncedFlash ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+              <span>{syncingSettings || syncClickBusy ? "Syncing..." : syncedFlash ? "Synced" : "Sync"}</span>
             </button>
 
             <button
@@ -4886,21 +4808,6 @@ export default function Jobs() {
         />
       )}
 
-      {/* Guide Modal */}
-      {showLinkedIn ? (
-        <ExtensionInstallGuide
-          open={installGuideOpen}
-          steps={installGuideSteps}
-          currentStepIndex={installGuideStepIndex}
-          completedStepIds={installGuideCompletedIds}
-          onClose={closeInstallGuide}
-          onNext={nextInstallGuideStep}
-          onPrevious={previousInstallGuideStep}
-          onStepDone={markInstallGuideStepDone}
-          onJumpToStep={jumpToInstallGuideStep}
-          onStepAction={runInstallGuideStepAction}
-        />
-      ) : null}
 
     </div>
   );

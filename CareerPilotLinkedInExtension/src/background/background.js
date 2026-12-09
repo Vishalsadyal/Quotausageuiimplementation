@@ -2487,10 +2487,13 @@ const OUTREACH_DEFAULTS = { wa: DEFAULT_WA_SETTINGS, email: DEFAULT_EMAIL_SETTIN
 const OUTREACH_STORAGE_KEYS = { wa: "waSettings", email: "emailSettings", comment: "autoCommentSettings" };
 const OUTREACH_TEXT_FIELDS = { wa: ["messageTemplate"], email: ["subjectTemplate", "messageTemplate"], comment: ["commentText"] };
 
+const OLD_STARTER_TEXT_RE = /parveen-portfolio-xi\.vercel\.app|^Application for \{job_title\} - Parveen$/i;
 function stripBuiltInOutreachText(kind, settings) {
   const next = { ...settings };
   for (const field of OUTREACH_TEXT_FIELDS[kind]) {
-    if (/parveen/i.test(String(next[field] || ""))) next[field] = "";
+    // Only the old built-in starter text (it always carried this portfolio link). Matching the bare name also deleted
+    // real users' own messages that contain "Parveen", so they were told to write a message again after every save.
+    if (OLD_STARTER_TEXT_RE.test(String(next[field] || ""))) next[field] = "";
   }
   return next;
 }
@@ -2604,6 +2607,15 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
 
 let activeOutreachTask = null;
 let activeEmailOutreachTask = null;
+
+// Gmail's compose page closes its own tab once it has accepted the email, often before content_gmail.js
+// reports EMAIL_MESSAGE_SENT. A LinkedIn email tab that closes after Send was pressed counts as sent
+// (handleEmailMessageSent clears the task, so a later report is not counted twice).
+chrome.tabs.onRemoved.addListener((tabId) => {
+  const task = activeEmailOutreachTask;
+  if (!task || task.tabId !== tabId || !task.clicked) return;
+  void handleEmailMessageSent({ email: task.email, autoClose: false });
+});
 
 let acAppState = {
   isRunning: false,
@@ -2800,6 +2812,18 @@ function fillOutreachExtras(text, info, lead) {
   return out.replace(/\n{3,}/g, "\n\n");
 }
 
+// Checked before the Hires check: no saved message means no send (and no portal call).
+const NO_WA_TEXT_ERROR = "Write your WhatsApp message in your dashboard first (Auto Apply > Messages).";
+const NO_EMAIL_TEXT_ERROR = "Write your email subject and message in your dashboard first (Auto Apply > Messages).";
+async function outreachTextMissing(kind, payload) {
+  const key = kind === "wa" ? "waSettings" : "emailSettings";
+  const stored = (await chrome.storage.local.get(key))[key] || (kind === "wa" ? DEFAULT_WA_SETTINGS : DEFAULT_EMAIL_SETTINGS);
+  const own = stripBuiltInOutreachText(kind, stored);
+  if (kind === "wa") return !String(own.messageTemplate || "").trim();
+  const p = payload || {};
+  return !String(p.subjectTemplate || own.subjectTemplate || "").trim() || !String(p.messageTemplate || own.messageTemplate || "").trim();
+}
+
 async function handleDispatchWhatsApp(lead, sender) {
   const { waSettings, contactedPhones = [] } = await chrome.storage.local.get(['waSettings', 'contactedPhones']);
   const settings = waSettings || DEFAULT_WA_SETTINGS;
@@ -2810,7 +2834,7 @@ async function handleDispatchWhatsApp(lead, sender) {
 
   let text = stripBuiltInOutreachText("wa", settings).messageTemplate || "";
   if (!text.trim()) {
-    throw new Error("Write your WhatsApp message in your dashboard first (Auto Apply > Messages).");
+    throw new Error(NO_WA_TEXT_ERROR);
   }
   text = text.replace(/{name}/g, lead.recruiterName || 'Hiring Manager');
   text = text.replace(/{job_title}/g, () => outreachJobTitle(lead));
@@ -2981,7 +3005,7 @@ async function handleDispatchEmail(payload, sender) {
 
   let body = payload?.messageTemplate || cleanEmailSettings.messageTemplate || "";
   if (!subject.trim() || !body.trim()) {
-    throw new Error("Write your email subject and message in your dashboard first (Auto Apply > Messages).");
+    throw new Error(NO_EMAIL_TEXT_ERROR);
   }
   body = body.replace(/{name}/g, lead.recruiterName || 'Hiring Manager');
   body = body.replace(/{job_title}/g, () => outreachJobTitle(lead));
@@ -4552,12 +4576,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     // ── WhatsApp Outreach Message Handlers ──
     if (message.type === "DISPATCH_WHATSAPP_MESSAGE") {
+      if (await outreachTextMissing("wa", message.payload)) {
+        sendResponse({ success: false, reason: "NO_TEMPLATE", error: NO_WA_TEXT_ERROR });
+        return;
+      }
       const allowance = await outreachAllowanceForSend();
       if (!allowance.allowed) {
         sendResponse({ success: false, reason: allowance.reason, error: allowance.error, topUpUrl: allowance.topUpUrl });
         return;
       }
-      const result = await handleDispatchWhatsApp(message.payload, sender);
+      let result;
+      try {
+        result = await handleDispatchWhatsApp(message.payload, sender);
+      } catch (error) {
+        // No message saved: every lead would be refused the same way, so the batch stops (OUTREACH_STOP_REASONS).
+        if (/write your whatsapp message/i.test(String(error?.message || ""))) {
+          sendResponse({ success: false, reason: "NO_TEMPLATE", error: error.message });
+          return;
+        }
+        throw error;
+      }
       sendResponse(result);
       return;
     }
@@ -4671,6 +4709,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     // ── Email Outreach Pro Message Handlers ──
     if (message.type === "DISPATCH_EMAIL_MESSAGE") {
+      if (await outreachTextMissing("email", message.payload)) {
+        sendResponse({ success: false, reason: "NO_TEMPLATE", error: NO_EMAIL_TEXT_ERROR });
+        return;
+      }
       if (message.payload?.client === "mailto") {
         const charge = await chargeOutreachViaPortal("email", message.payload?.lead?.email, outreachContactFrom(message.payload?.lead));
         if (!charge.ok) {
@@ -4684,12 +4726,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
       }
-      const result = await handleDispatchEmail(message.payload, sender);
+      let result;
+      try {
+        result = await handleDispatchEmail(message.payload, sender);
+      } catch (error) {
+        if (/write your email subject and message/i.test(String(error?.message || ""))) {
+          sendResponse({ success: false, reason: "NO_TEMPLATE", error: error.message });
+          return;
+        }
+        throw error;
+      }
       sendResponse(result);
       return;
     }
 
     if (message.type === "EMAIL_SEND_CLICKED") {
+      if (activeEmailOutreachTask && sender?.tab?.id && activeEmailOutreachTask.tabId === sender.tab.id) {
+        activeEmailOutreachTask.clicked = true; // see the onRemoved listener below
+      }
       await hrqRun(async () => {
         const q = await hrqGet();
         if (!sender?.tab?.id || q?.current?.tabId !== sender.tab.id) return;

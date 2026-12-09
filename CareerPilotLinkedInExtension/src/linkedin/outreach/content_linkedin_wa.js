@@ -142,7 +142,7 @@
   }
 
   function hasMessageTemplate() {
-    return String(settings.messageTemplate || '').trim().length > 0;
+    return cpOwHasOwnText(settings.messageTemplate);
   }
 
 
@@ -216,12 +216,14 @@
   }
 
   // Quick-search chips come from the keywords set in the dashboard.
+  document.addEventListener('cp-ow-titles', () => renderQuickChips());
+
   function renderQuickChips() {
     const box = $wa('#li-wa-chips');
     if (!box) return;
-    const keywords = (settings.targetKeywords || []).slice(0, 6);
+    const keywords = cpOwChipKeywords(settings.targetKeywords);
     if (keywords.length === 0) {
-      box.innerHTML = '<span class="cp-ow-hint">Search suggestions come from the keywords in your dashboard.</span>';
+      box.innerHTML = '<span class="cp-ow-hint">Add your job titles in the dashboard (Auto Apply > Preferences) to get one-click searches here.</span>';
       return;
     }
     box.innerHTML = keywords
@@ -882,23 +884,7 @@
 
   // Expand "...see more" buttons so phone numbers hidden below the fold are revealed
   function expandAllSeeMoreButtons() {
-    const seeMoreButtons = document.querySelectorAll(
-      'button.feed-shared-inline-show-more-text__see-more-less-toggle, ' +
-      'button.inline-show-more-text__button, ' +
-      'button[aria-label*="see more" i], ' +
-      'button[aria-label*="Show more" i], ' +
-      'button.feed-shared-see-more, ' +
-      'button[data-control-name="more_control"]'
-    );
-
-    for (const btn of seeMoreButtons) {
-      if (btn.offsetParent !== null && !btn.hasAttribute('data-wa-expanded')) {
-        try {
-          btn.setAttribute('data-wa-expanded', 'true');
-          btn.click();
-        } catch (e) {}
-      }
-    }
+    cpOwExpandSeeMore();
   }
 
   // Helper to extract all visible and nested text from a post card
@@ -1643,6 +1629,8 @@
 
       // Strictly open one tab at a time and wait for it to finish!
       const result = await dispatchOutreachAndWait(lead);
+      // Only a send refused before WhatsApp opened may be tried again (after that it may have gone out).
+      lead.cpRetryable = !result || result.success === false;
       // Out of Hires / signed out / portal down: every next lead would be refused too.
       if (result && OUTREACH_STOP_REASONS.includes(result.reason)) {
         stopAutoSendingQueue();
@@ -1765,10 +1753,21 @@
         isAutoSending = true;
         sendProgress = '';
         updateUi();
-        const outcome = await runSendQueue(group);
+        const sentBefore = autoSentTotal;
+        let outcome = await runSendQueue(group);
+        // Finish this round before looking for more: leads whose send failed (not "not on WhatsApp") get one more try.
+        const unsent = group.filter((l) => l.status === 'pending' && !contactedPhones.has(l.cleanPhone) && l.cpRetryable);
+        if (outcome === 'done' && isAutoMode && unsent.length) {
+          logTerminal(`${unsent.length} message${unsent.length === 1 ? '' : 's'} didn't go through. Trying ${unsent.length === 1 ? 'it' : 'them'} once more before the next round...`, 'warning');
+          outcome = await runSendQueue(unsent);
+        }
         isAutoSending = false;
         sendProgress = '';
         if (outcome !== 'done' || !isAutoMode) break;
+        if (autoSentTotal === sentBefore) {
+          logTerminal(`None of the ${group.length} messages in round ${autoRound} went out, so Auto mode stopped. Check the errors above (is WhatsApp Web signed in?), then start Auto again.`, 'error');
+          break;
+        }
         logTerminal(`Round ${autoRound} done. ${autoSentTotal} sent so far. Scrolling for the next ${batch}...`, 'success');
         stagnant = 0; // look for more posts again after every round
         foldFinishedPosts();

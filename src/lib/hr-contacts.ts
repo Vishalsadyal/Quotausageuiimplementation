@@ -149,10 +149,13 @@ export async function recordContactFromOutreach(input: {
       update: { ...freshDetails, ...experience, ...(keywords ? { keywords } : {}), lastSeenAt: now, seenCount: { increment: 1 } },
     });
 
-    const sighting = await prisma.hrContactSighting
-      .create({ data: { contactId: contact.id, userId: input.userId, jobTitle: details.jobTitle, postUrl: details.postUrl } })
-      .catch(() => null); // already found by this user
-    if (sighting && contact.seenCount > 1) {
+    // skipDuplicates: a contact this user already found is a no-op (a plain create threw + logged a
+    // "Unique constraint failed" error for every repeat find).
+    const sighting = await prisma.hrContactSighting.createMany({
+      data: [{ contactId: contact.id, userId: input.userId, jobTitle: details.jobTitle, postUrl: details.postUrl }],
+      skipDuplicates: true,
+    });
+    if (sighting.count > 0 && contact.seenCount > 1) {
       await prisma.hrContact.update({ where: { id: contact.id }, data: { contributorCount: { increment: 1 } } });
     }
 
