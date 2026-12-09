@@ -4,7 +4,9 @@
 // Reads the old database only. Tables without an "id" column or a createdAt/updatedAt column are listed, not copied.
 const { PrismaClient } = require("@prisma/client");
 
-const [oldUrl, newUrl, since] = process.argv.slice(2);
+const [oldUrl, newUrl, since, flag] = process.argv.slice(2);
+// --insert-only: add missing rows but never overwrite one (use after the site already writes to the new database).
+const INSERT_ONLY = flag === "--insert-only";
 if (!oldUrl || !newUrl || !since || Number.isNaN(Date.parse(since))) {
   console.error('Usage: node scripts/sync-new-rows.cjs "<old url>" "<new url>" "<backup time ISO>"');
   process.exit(1);
@@ -78,10 +80,10 @@ async function main() {
     if (orphans) console.log(`     ${t}: skipped ${orphans} rows pointing at missing parents`);
     if (!rows.length) continue;
     const setCols = c.filter((x) => x !== "id");
-    const set = setCols.length ? `do update set ${setCols.map((x) => `${q(x)} = excluded.${q(x)}`).join(", ")}` : "do nothing";
+    const set = setCols.length && !INSERT_ONLY ? `do update set ${setCols.map((x) => `${q(x)} = excluded.${q(x)}`).join(", ")}` : "do nothing";
     for (let i = 0; i < rows.length; i += 500) {
       await newDb.$executeRawUnsafe(
-        `insert into "public".${q(t)} select * from json_populate_recordset(null::"public".${q(t)}, $1::json) on conflict ("id") ${set}`,
+        `insert into "public".${q(t)} select * from json_populate_recordset(null::"public".${q(t)}, $1::json) ${INSERT_ONLY ? "on conflict do nothing" : `on conflict ("id") ${set}`}`,
         JSON.stringify(rows.slice(i, i + 500), replacer)
       );
     }
