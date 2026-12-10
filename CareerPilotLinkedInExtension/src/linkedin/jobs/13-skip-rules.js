@@ -133,7 +133,7 @@ function getDetailPaneCompanyText() {
 }
 
 function getDetailPaneSnapshot() {
-  return {
+  const snap = {
     jobId: extractLinkedInJobIdFromUrl(window.location.href),
     url: window.location.href,
     title: getDetailPaneTitleText(),
@@ -141,6 +141,11 @@ function getDetailPaneSnapshot() {
     description: getJobDescriptionText(),
     aboutCompany: getAboutCompanyText(),
   };
+  // A recruiter email / WhatsApp number written in the description goes to the HR Contacts pool (src/shared/job-contacts.js).
+  if (snap.jobId && snap.description) {
+    globalThis.cpReportJobContacts?.(snap.description, { jobTitle: snap.title, company: snap.company, url: `https://www.linkedin.com/jobs/view/${snap.jobId}/` });
+  }
+  return snap;
 }
 
 function textLooselyMatches(value, target) {

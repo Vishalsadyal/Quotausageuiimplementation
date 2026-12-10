@@ -229,12 +229,43 @@ function getSelectRuleAnswer(label, settings, optionsForMatch, currentOptionText
   return "";
 }
 
+/**
+ * What to type into a search-as-you-type box, in order. For place questions ("Location (city)",
+ * "Which city are you based in?") a place LinkedIn doesn't know shows no suggestions and the step
+ * can't continue, so try: the answer, its first part ("Mohali, Punjab" -> "Mohali"), the profile
+ * city, state, country, and "India" last.
+ */
+function cpTypeaheadAttempts(typed, label, settings) {
+  const l = normalizeLabel(label || "");
+  const isPlace = /\b(location|city|town|state|province|country|address|based|reside|residing|live in|living in|where)\b/.test(l);
+  const list = [typed];
+  if (isPlace) {
+    const firstPart = (s) => String(s || "").split("(", 1)[0].split(",", 1)[0].trim();
+    list.push(
+      firstPart(typed),
+      normalizeCityAnswer(settings?.currentCity, ""),
+      firstPart(settings?.stateRegion),
+      firstPart(settings?.country),
+      "India"
+    );
+  }
+  const seen = new Set();
+  return list
+    .map((s) => String(s || "").trim())
+    .filter((s) => {
+      const k = normalizeLabel(s);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+}
+
 async function applyComboboxOption(block, label, answer, settings) {
   const trigger = getBySelectorList(
     [
       "button[aria-haspopup='listbox']",
       "[role='combobox']",
-      "input[role='combobox']",
+      "input[role='combobox']", "input[aria-autocomplete]",
       ".artdeco-dropdown__trigger"
     ],
     block
@@ -280,15 +311,25 @@ async function applyComboboxOption(block, label, answer, settings) {
   // A search-as-you-type box (like "Location (city)") only lists suggestions after you type into it.
   if (!optionEls.length && trigger.tagName === "INPUT") {
     const typed = String(answer || "").trim() || String(getSelectRuleAnswer(label, settings, [], triggerText) || "").trim();
-    if (typed) {
+    // If LinkedIn shows no suggestion for what we typed, try shorter/other place names, and "India" as the last resort.
+    const attempts = cpTypeaheadAttempts(typed, label, settings);
+    for (const text of attempts) {
       trigger.focus();
       setNativeValue(trigger, "");
       trigger.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-      setNativeValue(trigger, typed);
+      setNativeValue(trigger, text);
       trigger.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-      trigger.dispatchEvent(new KeyboardEvent("keyup", { key: typed.slice(-1), bubbles: true }));
-      await sleep(1000);
-      optionEls = collectAllOptions();
+      trigger.dispatchEvent(new KeyboardEvent("keyup", { key: text.slice(-1), bubbles: true }));
+      // Suggestions can take a moment to load: wait up to ~2.5s.
+      for (let waited = 0; waited < 2500 && !optionEls.length; waited += 250) {
+        await sleep(250);
+        optionEls = collectAllOptions();
+      }
+      if (optionEls.length) {
+        if (text !== typed) await logLine(`No suggestion for "${typed}", used "${text}" for: ${label.slice(0, 60)}`, "warn");
+        answer = text;
+        break;
+      }
     }
   }
 
@@ -325,7 +366,7 @@ async function applyComboboxOption(block, label, answer, settings) {
   await sleep(350);
 
   const triggerAfter = getBySelectorList(
-    ["button[aria-haspopup='listbox']", "[role='combobox']", "input[role='combobox']", ".artdeco-dropdown__trigger"],
+    ["button[aria-haspopup='listbox']", "[role='combobox']", "input[role='combobox']", "input[aria-autocomplete]", ".artdeco-dropdown__trigger"],
     block
   );
   const triggerAfterText = String(triggerAfter?.textContent || triggerAfter?.value || "").trim();
@@ -344,7 +385,7 @@ async function applyComboboxOption(block, label, answer, settings) {
   }
 
   const finalTrigger = getBySelectorList(
-    ["button[aria-haspopup='listbox']", "[role='combobox']", "input[role='combobox']", ".artdeco-dropdown__trigger"],
+    ["button[aria-haspopup='listbox']", "[role='combobox']", "input[role='combobox']", "input[aria-autocomplete]", ".artdeco-dropdown__trigger"],
     block
   );
   const finalText = normalizeLabel(String(finalTrigger?.textContent || finalTrigger?.value || "").trim());

@@ -6,6 +6,7 @@ import {
   Contact,
   Copy,
   Loader2,
+  Pencil,
   Mail,
   MessageCircle,
   Send,
@@ -16,9 +17,9 @@ import { useAuth } from "../../context/AuthContext";
 import { LockedPreview } from "../../components/LockedPreview";
 import { EMPTY_JOB_FILTER, JobBadges, PostDescription, passesJobFilter, type JobFilterState } from "../../components/HrJobDetails";
 import { OTHER_ROLES, matchesSearch, titleExcluded, type HrPoolFacets } from "src/lib/hr-job-filters";
-import { HrBulkSend, fillTemplate, withResume } from "../../components/HrBulkSend";
+import { HrBulkSend, fillTemplate, gmailComposeUrl, loadHrTemplates, sendOneEmailViaExtension, withResume } from "../../components/HrBulkSend";
 import { HrBulkSendLocked } from "../../components/HrBulkSendLocked";
-import { recruiterTemplate, type AboutMe } from "src/lib/hr-message";
+import { fillMyDetails, recruiterTemplate, type AboutMe } from "src/lib/hr-message";
 import { ResumeDialog, useHrResume, type ResumeLinkInfo } from "../../components/HrResume";
 import { HrFilters } from "../../components/HrFilters";
 import { ContactSkeletons, HrLoading, LoadMoreContacts } from "../../components/HrLoading";
@@ -273,7 +274,53 @@ export default function HrContacts() {
   const sendRef = useRef(sendWhatsApp);
   sendRef.current = sendWhatsApp;
   const openWhatsApp = (delivery: Delivery) => resume.ensure(() => sendRef.current(delivery));
-  const openEmail = (delivery: Delivery) => resume.ensure(() => setComposeFor(delivery));
+  // "Email" sends straight away with your message (no compose window); "Edit" opens it to change the text first.
+  const [emailing, setEmailing] = useState<Set<string>>(new Set());
+  const sendEmailNow = async (delivery: Delivery) => {
+    const c = delivery.contact;
+    if (emailing.has(delivery.id)) return;
+    setEmailing((s) => new Set(s).add(delivery.id));
+    const toastId = toast.loading(`Sending from your Gmail to ${c.value}...`);
+    try {
+      // Same message as "Message all": the user's own email text and subject, with their details and resume.
+      const bulk = toBulk(delivery);
+      const t = await loadHrTemplates(user?.id || "", recruiterTemplate(user?.name || "", data?.about));
+      const subject = fillTemplate(t.subject, bulk);
+      const body = withResume(fillMyDetails(fillTemplate(t.email, bulk), data?.about?.details || []), resumeFor(delivery));
+      await emailFromGmail(delivery, subject, body, toastId);
+    } finally {
+      setEmailing((s) => {
+        const next = new Set(s);
+        next.delete(delivery.id);
+        return next;
+      });
+    }
+  };
+  const toBulk = (d: Delivery) => ({ id: d.id, kind: d.contact.kind, value: d.contact.value, name: d.contact.recruiterName, company: d.contact.company, jobTitle: d.contact.jobTitle, postUrl: d.contact.postUrl });
+  /** Hands one email to the extension, which sends it from the user's Gmail; without it, Gmail's compose window opens. */
+  const emailFromGmail = async (delivery: Delivery, subject: string, body: string, toastId?: string | number) => {
+    const c = delivery.contact;
+    const error = delivery.id.startsWith("demo-") ? "no-extension" : await sendOneEmailViaExtension(user?.id || "", { ...toBulk(delivery), subject, text: body });
+    if (!error) {
+      toast.success(`Sending from your Gmail to ${c.value}. It shows as Sent once Gmail sends it.`, { id: toastId });
+      return true;
+    }
+    if (error === "no-extension") {
+      window.open(gmailComposeUrl(c.value, subject, body), "_blank", "noopener");
+      toast("Gmail opened with your email ready. Press Send there.", {
+        id: toastId,
+        duration: 120_000,
+        action: { label: "Yes, sent", onClick: () => void markSent(delivery) },
+      });
+      return true;
+    }
+    toast.error(error, { id: toastId });
+    return false;
+  };
+  const emailRef = useRef(sendEmailNow);
+  emailRef.current = sendEmailNow;
+  const openEmail = (delivery: Delivery) => resume.ensure(() => void emailRef.current(delivery));
+  const editEmail = (delivery: Delivery) => resume.ensure(() => setComposeFor(delivery));
 
   const copyValue = async (c: HrContactRow) => {
     try {
@@ -347,7 +394,7 @@ export default function HrContacts() {
       {!data && loading && <HrLoading />}
 
       {data && data.unlocked === false && (
-        <LockedView data={data} onWhatsApp={openWhatsApp} onEmail={openEmail} onCopy={copyValue} />
+        <LockedView data={data} onWhatsApp={openWhatsApp} onEmail={openEmail} onEditEmail={editEmail} emailing={emailing} onCopy={copyValue} />
       )}
 
       {data?.unlocked && (
@@ -386,7 +433,7 @@ export default function HrContacts() {
             (visibleToday.length ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {visibleToday.map((d) => (
-                  <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={openEmail} onCopy={copyValue} />
+                  <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={openEmail} onEditEmail={editEmail} emailing={emailing} onCopy={copyValue} />
                 ))}
               </div>
             ) : (
@@ -433,7 +480,7 @@ export default function HrContacts() {
                   <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400">{day}</h2>
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     {items.map((d) => (
-                      <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={openEmail} onCopy={copyValue} />
+                      <ContactCard key={d.id} delivery={d} onWhatsApp={openWhatsApp} onEmail={openEmail} onEditEmail={editEmail} emailing={emailing} onCopy={copyValue} />
                     ))}
                   </div>
                 </div>
@@ -492,10 +539,8 @@ export default function HrContacts() {
           about={data?.about}
           myName={user?.name || ""}
           onClose={() => setComposeFor(null)}
-          onSent={() => {
-            void markSent(composeFor);
-            setComposeFor(null);
-          }}
+          onSend={(subject, body) => emailFromGmail(composeFor, subject, body)}
+          onSent={() => setComposeFor(null)}
         />
       )}
     </div>
@@ -548,11 +593,15 @@ function LockedView({
   data,
   onWhatsApp,
   onEmail,
+  onEditEmail,
+  emailing,
   onCopy,
 }: {
   data: Extract<HrContactsData, { unlocked: false }>;
   onWhatsApp: (d: Delivery) => void;
   onEmail: (d: Delivery) => void;
+  onEditEmail?: (d: Delivery) => void;
+  emailing?: Set<string>;
   onCopy: (c: HrContactRow) => void;
 }) {
   const { preview, demo } = data;
@@ -599,7 +648,7 @@ function LockedView({
           {shown.length ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
               {shown.map((d) => (
-                <ContactCard key={d.id} delivery={d} onWhatsApp={onWhatsApp} onEmail={onEmail} onCopy={onCopy} />
+                <ContactCard key={d.id} delivery={d} onWhatsApp={onWhatsApp} onEmail={onEmail} onEditEmail={onEditEmail} emailing={emailing} onCopy={onCopy} />
               ))}
             </div>
           ) : (
@@ -649,11 +698,15 @@ function ContactCard({
   delivery,
   onWhatsApp,
   onEmail,
+  onEditEmail,
+  emailing,
   onCopy,
 }: {
   delivery: Delivery;
   onWhatsApp: (d: Delivery) => void;
   onEmail: (d: Delivery) => void;
+  onEditEmail?: (d: Delivery) => void;
+  emailing?: Set<string>;
   onCopy: (c: HrContactRow) => void;
 }) {
   const c = delivery.contact;
@@ -715,13 +768,28 @@ function ContactCard({
             <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={() => onEmail(delivery)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 max-sm:flex-1 max-sm:py-2.5 max-sm:text-sm"
-          >
-            <Send className="w-3.5 h-3.5" /> Email
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => onEmail(delivery)}
+              disabled={emailing?.has(delivery.id)}
+              title={`Sends your message to ${c.value} now`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-60 max-sm:flex-1 max-sm:py-2.5 max-sm:text-sm"
+            >
+              {emailing?.has(delivery.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              {emailing?.has(delivery.id) ? "Sending..." : delivery.sentAt ? "Email again" : "Email"}
+            </button>
+            {onEditEmail ? (
+              <button
+                type="button"
+                onClick={() => onEditEmail(delivery)}
+                title="Change the subject or message before sending"
+                className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 max-sm:py-2.5"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit
+              </button>
+            ) : null}
+          </>
         )}
         <button
           type="button"
@@ -760,12 +828,17 @@ function SettingRow({
 }
 
 // Sends through the existing HR outreach mailer: from AutoApply CV, replies go to the user.
+function emailSubject(c: HrContactRow) {
+  return `Application: ${c.jobTitle || "your opening"}${c.company ? ` at ${c.company}` : ""}`;
+}
+
 function EmailComposer({
   delivery,
   resumeUrl,
   myName,
   about,
   onClose,
+  onSend,
   onSent,
 }: {
   delivery: Delivery;
@@ -773,26 +846,18 @@ function EmailComposer({
   myName: string;
   about?: AboutMe;
   onClose: () => void;
+  onSend: (subject: string, body: string) => Promise<boolean>;
   onSent: () => void;
 }) {
   const c = delivery.contact;
-  const [subject, setSubject] = useState(`Application: ${c.jobTitle || "your opening"}${c.company ? ` at ${c.company}` : ""}`);
+  const [subject, setSubject] = useState(emailSubject(c));
   const [body, setBody] = useState(withResume(introMessage(c, myName, about), resumeUrl));
   const [sending, setSending] = useState(false);
 
   const send = async () => {
     setSending(true);
     try {
-      const res = await fetch("/api/user/hr-outreach/send", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ toEmail: c.value, toName: c.recruiterName, subject, body, company: c.company }),
-      });
-      const result = await res.json().catch(() => null);
-      if (!res.ok || !result?.success) throw new Error(result?.error || "Email not sent");
-      toast.success(`Email sent to ${c.value}`);
-      onSent();
+      if (await onSend(subject, body)) onSent();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Email not sent");
     } finally {
@@ -806,7 +871,7 @@ function EmailComposer({
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
           <div className="min-w-0">
             <div className="text-sm font-bold text-gray-900">Email {c.recruiterName || "recruiter"}</div>
-            <div className="text-[11px] text-gray-500 truncate">To {c.value} · replies come to your email</div>
+            <div className="text-[11px] text-gray-500 truncate">To {c.value} · sent from your own Gmail</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-gray-400 hover:bg-gray-100">
             <X className="w-4 h-4" />

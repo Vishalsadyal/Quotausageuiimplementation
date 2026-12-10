@@ -1220,6 +1220,8 @@ async function openIndeedApplyForm(run) {
   if (ready.value.gone) return finishIndeedJob(run, job, "skipped", "Indeed says this job page doesn't exist or has expired.");
   // The full description often says more about experience than the search card ("3+ years of experience").
   const description = document.querySelector("#jobDescriptionText")?.innerText || "";
+  // A recruiter email / WhatsApp number written in the description goes to the HR Contacts pool (src/shared/job-contacts.js).
+  globalThis.cpReportJobContacts?.(description, { jobTitle: job.title, company: job.company, url: location.href.split("&")[0] });
   const tooSenior = indeedExperienceReason({ text: description }, await loadIndeedUserSettings());
   indeedDebug("Job page experience check", {
     job: job.title,

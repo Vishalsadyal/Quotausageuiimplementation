@@ -64,6 +64,7 @@ async function runCycle(settings) {
       ),
       jobId: (window.location.href.match(/\/jobs\/view\/(\d+)/)?.[1] || "")
     };
+    globalThis.cpReportJobContacts?.(viewDescription, { jobTitle: currentJobContext.title, company: currentJobContext.company, url: currentJobContext.jobUrl });
     const viewJobKey = String(currentJobContext.jobId || "").trim();
     if (viewJobKey && runSeenJobKeys.has(viewJobKey)) {
       await debugLog(settings, "Skipping already-seen jobs view in this run", { jobKey: viewJobKey });

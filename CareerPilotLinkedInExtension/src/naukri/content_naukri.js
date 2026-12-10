@@ -1586,6 +1586,14 @@ function naukriPress(el) {
   el.dispatchEvent(new MouseEvent("click", { ...at, detail: 1 }));
 }
 
+/** The "Job description" section of a Naukri job page (class names change, so the heading is the fallback). */
+function naukriJobDescriptionText() {
+  const direct = document.querySelector("[class*='dang-inner-html'], [class*='job-desc'], [class*='JDC']");
+  if (direct?.innerText?.trim()) return direct.innerText;
+  const heading = Array.from(document.querySelectorAll("h1, h2, h3, div, span")).find((el) => el.children.length === 0 && /^job description$/i.test(naukriClean(el.textContent)));
+  return heading?.closest("section")?.innerText || heading?.parentElement?.parentElement?.innerText || "";
+}
+
 async function applyOnNaukriJobPage(run) {
   const job = run.queue[run.index];
   run.phase = "applying";
@@ -1606,6 +1614,8 @@ async function applyOnNaukriJobPage(run) {
   // "Applicants: 100+" is only on the job's own page.
   const crowded = cpTooManyApplicants(naukriClean(document.body.innerText).match(/applicants?\s*:\s*(?:(?:less|fewer) than )?[\d,]+\s*\+?/i)?.[0], (await loadNaukriUserSettings())?.maxApplicants);
   if (crowded) return finishNaukriJob(run, job, "skipped", `${crowded}.`);
+  // A recruiter email / WhatsApp number written in the description goes to the HR Contacts pool (src/shared/job-contacts.js).
+  globalThis.cpReportJobContacts?.(naukriJobDescriptionText(), { jobTitle: job.title, company: job.company, url: location.href.split("?")[0] });
 
   // The live Apply button, once it can really be clicked: visible, enabled, still, not covered.
   const located = await naukriLocate(() => naukriApplyControls().apply, { baseMs: 8000, maxMs: 30000 });

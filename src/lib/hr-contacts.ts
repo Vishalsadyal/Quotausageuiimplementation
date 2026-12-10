@@ -132,7 +132,8 @@ export async function recordContactFromOutreach(input: {
       company: clip(meta.company, 160),
       jobTitle: clip(job.jobTitle, 160),
       location: clip(job.location, 120),
-      postUrl: /^https:\/\/(www\.)?linkedin\.com\//.test(String(meta.postUrl || "")) ? clip(meta.postUrl, 500) : "",
+      // LinkedIn posts / jobs, and Naukri / Indeed job pages (contacts found in a job description).
+      postUrl: /^https:\/\/([a-z]+\.)?(linkedin\.com|naukri\.com|indeed\.com)\//.test(String(meta.postUrl || "")) ? clip(meta.postUrl, 500) : "",
       postSnippet: clip(postText, 2000),
       workMode: job.workMode,
       jobType: job.jobType,

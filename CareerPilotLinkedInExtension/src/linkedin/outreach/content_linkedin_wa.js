@@ -659,7 +659,7 @@
           focusAndHighlightPost(bottomPost, '#25D366');
         }
         if (!isScanning) break;
-        window.scrollBy({ top: 750, behavior: 'smooth' });
+        cpOwScrollByY(750, findAllPostElements().slice(-1)[0]);
         await abortableSleep(2500, () => isScanning && !isPaused);
       } else {
         await abortableSleep(3000, () => isScanning && !isPaused);
@@ -782,14 +782,11 @@
       // 3. Check for and click any "Show more results" button if present
       findAndClickShowMoreButton();
 
-      const prevHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+      const prevHeight = cpOwScrollHeight(findAllPostElements().slice(-1)[0]);
       const prevPosts = findAllPostElements().length;
 
       // 4. Scroll smoothly to bottom and move active focus to the latest card
-      window.scrollTo({
-        top: prevHeight,
-        behavior: 'smooth'
-      });
+      cpOwScrollToY(prevHeight, findAllPostElements().slice(-1)[0]);
 
       if (!isFullScrolling) break;
 
@@ -803,15 +800,12 @@
       const cont1 = await abortableSleep(500, () => isFullScrolling);
       if (!cont1 || !isFullScrolling) break;
 
-      window.scrollBy({ top: -120, behavior: 'smooth' });
+      cpOwScrollByY(-120, findAllPostElements().slice(-1)[0]);
 
       const cont2 = await abortableSleep(300, () => isFullScrolling);
       if (!cont2 || !isFullScrolling) break;
 
-      window.scrollTo({
-        top: document.documentElement.scrollHeight || document.body.scrollHeight,
-        behavior: 'smooth'
-      });
+      cpOwScrollToY(null, findAllPostElements().slice(-1)[0]);
 
       // 6. Wait 3 seconds for LinkedIn lazy loader to fetch & render new ~5 posts batch
       logTerminal(`[Batch #${cycleCount}] Waiting 3s for LinkedIn lazy load (Posts: ${prevPosts}, Leads: ${extractedLeads.length})...`, 'info');
@@ -829,7 +823,7 @@
       if (!isFullScrolling) break;
 
       // 7. Check if new posts appeared & move focus to newly mounted post
-      const newHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+      const newHeight = cpOwScrollHeight(findAllPostElements().slice(-1)[0]);
       const newPostsList = findAllPostElements();
       const newPosts = newPostsList.length;
 
@@ -927,12 +921,15 @@
       // 1. Skip job seekers and posts that mention an ignored keyword. A post that carried a phone number is
       //    listed and marked in red with the reason ("WhatsApp found · skipped: job seeker").
       const isSeeker = settings.filterJobSeekers && isJobSeekerPost(post, postText);
-      const ignoredWord = isSeeker ? '' : cpOwMatchIgnoreKeyword(postText, settings.ignoreKeywords);
+      // Your skip words are checked in the job title only (not the description); job-seeker phrases in the whole post.
+      const skipHit = isSeeker ? null : cpOwSkipKeywordHit(postText, settings.ignoreKeywords, cpOwTitleForSkip(extractJobTitle(postText, ''), getPostBody(post, postText)));
+      const ignoredWord = skipHit ? skipHit.word : '';
+      const ignoredWhere = skipHit?.where === 'title' ? ' in the title' : '';
       if (isSeeker || ignoredWord) {
         // Only worth listing when the post carried a phone number (it would have been a lead otherwise).
         if (extractPhoneNumbersFromPost(post, postText).length > 0) {
-          recordSkip({ keyBase: stablePostKey(post, postText), name: getPostAuthor(post), title: extractJobTitle(postText, 'Job'), company: extractCompany(post, postText), reason: isSeeker ? 'Job seeker post (#OpenToWork)' : `Ignored keyword: ${ignoredWord}` });
-          cpOwMarkSkippedPost(post, { label: 'WhatsApp found', reason: isSeeker ? 'job seeker' : `ignored keyword "${ignoredWord}"` });
+          recordSkip({ keyBase: stablePostKey(post, postText), name: getPostAuthor(post), title: extractJobTitle(postText, 'Job'), company: extractCompany(post, postText), reason: isSeeker ? 'Job seeker post (#OpenToWork)' : `Ignored keyword${ignoredWhere}: ${ignoredWord}` });
+          cpOwMarkSkippedPost(post, { label: 'WhatsApp found', reason: isSeeker ? 'job seeker' : `ignored keyword "${ignoredWord}"${ignoredWhere}` });
         }
         continue;
       }
@@ -1686,13 +1683,13 @@
     if ((await walkUnseenPosts()) > 0) return true;
     if (!isAutoMode) return false;
     const prevPosts = findAllPostElements().length;
-    const prevHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+    const prevHeight = cpOwScrollHeight(findAllPostElements().slice(-1)[0]);
     findAndClickShowMoreButton();
-    window.scrollTo({ top: prevHeight, behavior: 'smooth' });
+    cpOwScrollToY(prevHeight, findAllPostElements().slice(-1)[0]);
     if (!(await abortableSleep(700, () => isAutoMode))) return false;
-    window.scrollBy({ top: -300, behavior: 'smooth' });
+    cpOwScrollByY(-300, findAllPostElements().slice(-1)[0]);
     if (!(await abortableSleep(400, () => isAutoMode))) return false;
-    window.scrollTo({ top: document.documentElement.scrollHeight || document.body.scrollHeight, behavior: 'smooth' });
+    cpOwScrollToY(null, findAllPostElements().slice(-1)[0]);
     let waited = 0;
     while (waited < 5000 && isAutoMode) {
       if (!(await abortableSleep(500, () => isAutoMode))) return false;

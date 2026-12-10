@@ -764,7 +764,7 @@ export default function OutreachMessages({
               className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-red-300 focus:ring-2 focus:ring-red-100"
             />
             <span className="mt-1 block text-[11px] text-gray-500">
-              Separate with commas. A post with any of these words is skipped, and it is marked in red on LinkedIn with the reason.
+              Separate with commas. For WhatsApp and Email, your words are checked in the job title only (not the description), so a Full Stack Developer post that mentions "sales" is still sent. Job-seeker phrases like "open to work" are checked in the whole post. Skipped posts are marked in red on LinkedIn with the reason.
             </span>
             {suggestNote ? (
               <span className={`mt-1 block text-[11px] font-medium ${suggestNote.ok ? "text-emerald-700" : "text-rose-600"}`} role="status">

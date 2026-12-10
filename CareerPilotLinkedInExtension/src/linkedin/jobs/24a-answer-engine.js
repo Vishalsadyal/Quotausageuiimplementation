@@ -430,6 +430,14 @@ async function applyEngineAnswer(block, q, value, settings) {
   if (q.type === "combobox") return Boolean(await applyComboboxOption(block, q.label, value, settings));
   const input = q.control;
   if (!input || String(input.value || "").trim() === String(value).trim()) return false;
+  const placeLabel = normalizeLabel(q.label);
+  const looksTypeahead =
+    input.tagName === "INPUT" &&
+    (input.hasAttribute("aria-autocomplete") || input.hasAttribute("aria-controls") || input.hasAttribute("aria-owns") || input.hasAttribute("list"));
+  if (looksTypeahead && (placeLabel.includes("city") || placeLabel.includes("location"))) {
+    // Suggestion box: waits for suggestions and falls back to other place names / "India" when none show.
+    return Boolean(await applyComboboxOption(block, q.label, value, { ...settings, overwritePreviousAnswers: true }));
+  }
   input.focus();
   setNativeValue(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));

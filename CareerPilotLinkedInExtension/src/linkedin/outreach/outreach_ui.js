@@ -95,6 +95,76 @@ function cpOwMatchIgnoreKeyword(text, list) {
 }
 
 /**
+ * The element that really scrolls the LinkedIn feed. Usually the page itself, but some LinkedIn layouts scroll
+ * the feed inside a box (the page is exactly one screen tall), and then window.scrollTo() does nothing.
+ * `hint` is a post element; its nearest scrollable parent is used when the page itself can't scroll.
+ */
+function cpOwScroller(hint) {
+  const page = document.scrollingElement || document.documentElement;
+  if (page.scrollHeight - page.clientHeight > 50) return page;
+  for (let el = hint?.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === "auto" || oy === "scroll" || oy === "overlay") && el.scrollHeight - el.clientHeight > 50) return el;
+  }
+  // No post to start from: the biggest scrollable box on the page.
+  let best = null;
+  for (const el of document.querySelectorAll("main, [role='main'], main *, .scaffold-layout__main, #workspace, div")) {
+    if (el.scrollHeight - el.clientHeight <= 50) continue;
+    const oy = getComputedStyle(el).overflowY;
+    if (oy !== "auto" && oy !== "scroll" && oy !== "overlay") continue;
+    if (!best || el.clientHeight * el.clientWidth > best.clientHeight * best.clientWidth) best = el;
+    if (best && best.clientHeight > window.innerHeight * 0.6) break;
+  }
+  return best || page;
+}
+
+/** Smooth while the tab is in front; instant when hidden (Chrome may skip smooth scrolling in background tabs). */
+function cpOwScrollBehavior() {
+  return document.hidden ? "auto" : "smooth";
+}
+
+/** Total scroll height of the feed (page or inner box). */
+function cpOwScrollHeight(hint) {
+  return cpOwScroller(hint).scrollHeight;
+}
+
+/** Scrolls the feed by `dy` pixels. */
+function cpOwScrollByY(dy, hint) {
+  cpOwScroller(hint).scrollBy({ top: dy, behavior: cpOwScrollBehavior() });
+}
+
+/** Scrolls the feed to `top` (default: the very bottom). */
+function cpOwScrollToY(top, hint) {
+  const s = cpOwScroller(hint);
+  s.scrollTo({ top: top == null ? s.scrollHeight : top, behavior: cpOwScrollBehavior() });
+}
+
+/**
+ * "Skip posts that mention" check for the WhatsApp and Email tools. The user's own words are matched against the
+ * job title only ("sales" must not drop a Full Stack Developer post whose description mentions sales); the
+ * job-seeker phrases ("open to work", "#opentowork"...) still look at the whole post, which has no title for them.
+ * `title` is the title found in the post, or its first line when none was found.
+ */
+function cpOwSkipKeywordHit(postText, list, title) {
+  const words = (Array.isArray(list) ? list : String(list || "").split(",")).map((w) => String(w || "").trim()).filter(Boolean);
+  const seeker = new Set(CP_OW_DEFAULT_SKIP_KEYWORDS.map((w) => w.toLowerCase()));
+  const wholePost = words.filter((w) => seeker.has(w.toLowerCase()));
+  const titleOnly = words.filter((w) => !seeker.has(w.toLowerCase()));
+  const inPost = cpOwMatchIgnoreKeyword(postText, wholePost);
+  if (inPost) return { word: inPost, where: "post" };
+  const inTitle = cpOwMatchIgnoreKeyword(title, titleOnly);
+  return inTitle ? { word: inTitle, where: "title" } : null;
+}
+
+/** The job title for the skip check: the title found in the post, else the post's first line (max 120 chars). */
+function cpOwTitleForSkip(foundTitle, body) {
+  const t = String(foundTitle || "").trim();
+  if (t) return t;
+  const first = String(body || "").split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
+  return first.slice(0, 120);
+}
+
+/**
  * Marks a LinkedIn post in red when a tool skipped it, e.g. "WhatsApp found · skipped: job seeker".
  * Built with textContent (the reason can contain the user's own keyword) and inline styles (LinkedIn's CSS must not
  * restyle it). Safe to call on every scan: an identical badge is left alone, a different one is replaced.

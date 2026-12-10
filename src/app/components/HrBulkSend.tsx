@@ -48,7 +48,8 @@ const SAVED_KEY = "cp:hrBulkMessage";
 // Phones and tablets can't run the extension: there each contact is messaged with its own WhatsApp / Email button.
 const onPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-function ask(type: string, payload: Record<string, unknown> = {}, timeoutMs = 3000) {
+/** Talks to the AutoApply CV extension through the page (dashboard-bridge.js). null = no answer (not installed). */
+export function ask(type: string, payload: Record<string, unknown> = {}, timeoutMs = 3000) {
   return new Promise<Record<string, unknown> | null>((resolve) => {
     const requestId = `hrq_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const finish = (reply: Record<string, unknown> | null) => {
@@ -83,6 +84,41 @@ export function fillTemplate(template: string, c: BulkContact) {
     .replace(/\{job_title\}/g, () => c.jobTitle || "your opening")
     .replace(/\{name\}/g, () => name)
     .replace(/\{(phone|email)\}/g, () => c.value);
+}
+
+/** The user's own message: the last one used in "Message all", else from Auto Apply > Messages, else `standard`. */
+export async function loadHrTemplates(userId: string, standard: string): Promise<Templates> {
+  let saved: Partial<Templates> = {};
+  try {
+    saved = JSON.parse(window.localStorage.getItem(`${SAVED_KEY}:${userId}`) || "{}") || {};
+  } catch {
+    // storage blocked or broken: use the defaults
+  }
+  const own = ((await ask("CP_WEB_GET_OUTREACH"))?.settings || {}) as { wa?: { messageTemplate?: string }; email?: { subjectTemplate?: string; messageTemplate?: string } };
+  const written = (t?: string) => (t && !isStockMessage(t) ? t : "");
+  return {
+    wa: written(saved.wa) || written(own.wa?.messageTemplate) || standard,
+    subject: saved.subject || own.email?.subjectTemplate || "Application for the {job_title} role",
+    email: written(saved.email) || written(own.email?.messageTemplate) || standard,
+  };
+}
+
+/**
+ * Sends ONE email from the user's own Gmail through the extension (the same sender as "Message all").
+ * Returns "" when it was handed over, else why not ("no-extension" when the extension didn't answer).
+ */
+export async function sendOneEmailViaExtension(userId: string, item: BulkContact & { subject: string; text: string }) {
+  const reply = (await ask("CP_WEB_HR_QUEUE", { action: "start", userId, items: [item] }, 20000)) as Reply | null;
+  if (!reply) return "no-extension";
+  if (!reply.ok) return reply.error || "The extension could not send it.";
+  window.dispatchEvent(new Event("cp-hr-queue-changed")); // "Message all" shows the progress
+  return "";
+}
+
+/** Gmail's own compose window with everything filled in: used when the extension isn't there. */
+export function gmailComposeUrl(to: string, subject: string, body: string) {
+  if (onPhone()) return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export function HrBulkSend({
@@ -140,6 +176,10 @@ export function HrBulkSend({
 
   useEffect(() => {
     void act("status");
+    // A single contact's Email button started a send: show its progress here.
+    const refresh = () => void act("status");
+    window.addEventListener("cp-hr-queue-changed", refresh);
+    return () => window.removeEventListener("cp-hr-queue-changed", refresh);
   }, [act]);
   useEffect(() => {
     if (!running) return;
@@ -171,22 +211,7 @@ export function HrBulkSend({
       });
       return;
     }
-    if (!text) {
-      // The user's own message: the last one used here, else from Auto Apply > Messages. Otherwise the one with their details.
-      let saved: Partial<Templates> = {};
-      try {
-        saved = JSON.parse(window.localStorage.getItem(`${SAVED_KEY}:${userId}`) || "{}") || {};
-      } catch {
-        // storage blocked or broken: use the defaults
-      }
-      const own = ((await ask("CP_WEB_GET_OUTREACH"))?.settings || {}) as { wa?: { messageTemplate?: string }; email?: { subjectTemplate?: string; messageTemplate?: string } };
-      const written = (t?: string) => (t && !isStockMessage(t) ? t : "");
-      setText({
-        wa: written(saved.wa) || written(own.wa?.messageTemplate) || standard,
-        subject: saved.subject || own.email?.subjectTemplate || "Application for the {job_title} role",
-        email: written(saved.email) || written(own.email?.messageTemplate) || standard,
-      });
-    }
+    if (!text) setText(await loadHrTemplates(userId, standard));
     setBusy(false);
     setOpen(true);
   };
