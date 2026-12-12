@@ -71,6 +71,13 @@ function importKeyForEntry(entry: ReturnType<typeof normalizeImportEntry>) {
   return `${entry.provider}:${entry.outcomeType}:${jobId || jobUrl}:${reasonCode}:${entry.ts}`;
 }
 
+// The hook runs in several places at once (layout, plan card, quota, billing), each asking the extension every 15 s.
+// Sending the new applications to the server is shared: one import at a time, at most once a minute. Each import
+// also makes the dashboard reload (cp:extensionImported), so this keeps Vercel function calls down.
+const IMPORT_GAP_MS = 60_000;
+let importInFlight = false;
+let lastImportAt = 0;
+
 export function useExtensionPipelineStats() {
   const [stats, setStats] = useState<ExtensionPipelineStats>({
     applied: 0,
@@ -132,7 +139,9 @@ export function useExtensionPipelineStats() {
             .sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime())
             .slice(-200);
           const delta = candidates.filter((entry) => !seen.has(importKeyForEntry(entry))).slice(0, 100);
-          if (delta.length) {
+          if (delta.length && !importInFlight && Date.now() - lastImportAt >= IMPORT_GAP_MS) {
+            importInFlight = true;
+            lastImportAt = Date.now();
             void fetch("/api/extension/import", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -152,6 +161,9 @@ export function useExtensionPipelineStats() {
               })
               .catch(() => {
                 // ignore import failures
+              })
+              .finally(() => {
+                importInFlight = false;
               });
           }
         } catch {
