@@ -257,13 +257,10 @@ function searchRadiusToLinkedInParam(value) {
   return ["5", "10", "25", "50", "100"].includes(miles) ? miles : "";
 }
 
+// LinkedIn takes any age in seconds (f_TPR=r<seconds>), so "Past 4 days" or "Past 3 weeks" work exactly.
 function datePostedToLinkedInParam(value) {
-  const v = normalizeLabel(value);
-  if (v === "past 24 hours") return "r86400";
-  if (v === "past 3 days") return "r259200";
-  if (v === "past week") return "r604800";
-  if (v === "past month") return "r2592000";
-  return "";
+  const days = cpPostedWithinDays(value);
+  return days ? `r${days * 86400}` : "";
 }
 
 // LinkedIn's experience level filter (f_E). Set in the search link: LinkedIn's new search page has no
@@ -292,21 +289,22 @@ function onSiteToLinkedInParam(value) {
 }
 
 function getBroaderDatePostedValue(currentValue) {
-  const normalizedCurrent = normalizeLabel(currentValue);
-  if (normalizedCurrent === "past 24 hours") return "Past 3 days";
-  if (normalizedCurrent === "past 3 days") return "Past week";
-  if (normalizedCurrent === "past week") return "Past month";
-  if (normalizedCurrent === "past month") return "Any time";
-  return "";
+  const days = cpPostedWithinDays(currentValue);
+  if (!days) return "";
+  if (days < 3) return "Past 3 days";
+  if (days < 7) return "Past week";
+  if (days < 30) return "Past month";
+  return "Any time";
 }
 
 function getNextDatePostedValue(currentValue, stopAt24Hours = true) {
   const options = ["Any time", "Past month", "Past week", "Past 3 days", "Past 24 hours"];
   const normalizedCurrent = normalizeLabel(currentValue);
-  const currentIndex = Math.max(
-    0,
-    options.findIndex((value) => normalizeLabel(value) === normalizedCurrent)
-  );
+  const exact = options.findIndex((value) => normalizeLabel(value) === normalizedCurrent);
+  // "Past 2 weeks" etc. are not in the cycle: start from the option just wider than it.
+  const days = cpPostedWithinDays(currentValue);
+  const wider = days ? options.findIndex((value) => cpPostedWithinDays(value) > 0 && cpPostedWithinDays(value) < days) - 1 : 0;
+  const currentIndex = Math.max(0, exact >= 0 ? exact : wider);
   const nextIndex = Math.min(options.length - 1, currentIndex + 1);
   if (stopAt24Hours) {
     return options[nextIndex];

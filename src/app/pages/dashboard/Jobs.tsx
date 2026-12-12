@@ -261,7 +261,20 @@ const JOB_TYPE_OPTIONS = ["Full-time", "Part-time", "Contract", "Internship", "T
 // jobAge = posted within N days. Keep it lowercase with no #hash, or Naukri's page fails to load.
 const NAUKRI_CTC_RANGES: Array<[number, number]> = [[0, 3], [3, 6], [6, 10], [10, 15], [15, 25], [25, 50], [50, 75], [75, 100]];
 const NAUKRI_WFH_TYPES: Record<string, string> = { onsite: "0", "on-site": "0", office: "0", remote: "2", hybrid: "3" };
-const NAUKRI_JOB_AGE: Record<string, string> = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "30" };
+/** "Past 4 days" = 4, "Past 2 weeks" = 14, "Past month" = 30, "Any time" = 0. Same as cpPostedWithinDays in the extension. */
+function postedWithinDays(value?: string) {
+  const v = String(value || "").trim().toLowerCase();
+  if (!v || v === "any time") return 0;
+  if (/24\s*hours?|past day|today/.test(v)) return 1;
+  const n = Number.parseInt((v.match(/\d+/) || ["1"])[0], 10) || 1;
+  if (/month/.test(v)) return 30 * n;
+  if (/week/.test(v)) return 7 * n;
+  if (/day/.test(v)) return n;
+  return 0;
+}
+/** The smallest choice a site offers that is at least `days` ("" = no limit). */
+const roundUpDays = (days: number, allowed: number[]) => (days ? String(allowed.find((a) => a >= days) || "") : "");
+const NAUKRI_JOB_AGES = [1, 3, 7, 15, 30];
 
 /** A salary preference in lakhs: "6", "6 LPA", rupees per year ("600000") or per month ("15000").
  *  Under ₹1 lakh is not a yearly CTC, so it is read as monthly (x12). Same rule as naukriLakhs in the extension. */
@@ -300,13 +313,13 @@ function naukriSearchUrl(
       if ((low === null || to > low) && (high === null || from < high)) params.append("ctcFilter", `${from}to${to}`);
     }
   }
-  const jobAge = NAUKRI_JOB_AGE[String(filters.datePosted || "").trim().toLowerCase()];
+  const jobAge = roundUpDays(postedWithinDays(filters.datePosted), NAUKRI_JOB_AGES);
   if (jobAge) params.set("jobAge", jobAge);
   params.set("nignbevent_src", "jobsearchDeskGNB");
   return `https://www.naukri.com/${slug}-jobs${citySlug ? `-in-${citySlug}` : ""}?${params.toString()}`;
 }
 
-const INDEED_FROMAGE: Record<string, string> = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "14" };
+const INDEED_FROMAGES = [1, 3, 7, 14]; // Indeed's longest is 14 days
 const INDEED_RADIUS_KM = [0, 5, 10, 15, 25, 35, 50, 100];
 
 // Indeed's filter codes for work mode / job type (seen in Indeed's job data): Remote DSQF7, Hybrid PAXZC, Full-time CF3CP.
@@ -341,7 +354,7 @@ function indeedSearchUrl(
       params.set("radius", String(INDEED_RADIUS_KM.reduce((best, r) => (Math.abs(r - km) < Math.abs(best - km) ? r : best))));
     }
   }
-  const fromage = INDEED_FROMAGE[String(filters.datePosted || "").trim().toLowerCase()];
+  const fromage = roundUpDays(Math.min(postedWithinDays(filters.datePosted), 14), INDEED_FROMAGES);
   if (fromage) params.set("fromage", fromage);
   if (!/relevan/i.test(String(filters.sortBy || ""))) params.set("sort", "date");
   params.set("iafilter", "1");
@@ -356,7 +369,8 @@ function outreachPostsUrl(tool: "whatsapp" | "email", keyword: string) {
 }
 
 // "Past 3 days": asked for twice in feedback (fresher jobs get fewer applicants). All three sites support it.
-const DATE_POSTED_OPTIONS = ["Any time", "Past month", "Past week", "Past 3 days", "Past 24 hours"];
+// LinkedIn uses the exact age; Naukri and Indeed round up to their own choices (e.g. Naukri 15 / 30 days).
+const DATE_POSTED_OPTIONS = ["Any time", "Past month", "Past 3 weeks", "Past 2 weeks", "Past week", "Past 5 days", "Past 4 days", "Past 3 days", "Past 2 days", "Past 24 hours"];
 const SORT_BY_OPTIONS = ["No change", "Most recent", "Most relevant"];
 const EXPERIENCE_LEVEL_OPTIONS = ["Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"];
 // LinkedIn takes the radius in miles and shows kilometres in some countries (25 miles = 40 km).
@@ -582,6 +596,7 @@ function labelFromQuestionKey(questionKey: string) {
     cp_pref_salary_max: "Salary Range Max",
     cp_pref_preferred_countries: "Preferred Countries",
     cp_pref_excluded_companies: "Excluded Companies",
+    cp_pref_only_companies: "Only These Companies",
     cp_pref_excluded_keywords: "Excluded Keywords",
   };
   if (prettyByKnownKey[key]) return prettyByKnownKey[key];
@@ -831,6 +846,8 @@ const SCREENING_FIELD_CATALOG: ScreeningCatalogField[] = [
   { key: "cp_pref_salary_max", label: "Salary Range Max", category: "preferences", order: 270, answerType: "number" },
   { key: "cp_pref_desired_salary", label: "Desired Salary", category: "preferences", order: 280 },
   { key: "cp_pref_excluded_companies", label: "Excluded Companies", category: "preferences", order: 290, answerType: "multiselect" },
+  // Empty = any company. Filled = apply only to jobs at these companies (the user's own suggestion, Dec 2026).
+  { key: "cp_pref_only_companies", label: "Only These Companies", category: "preferences", order: 291, answerType: "multiselect" },
   { key: "cp_pref_excluded_keywords", label: "Excluded Keywords", category: "preferences", order: 300, answerType: "multiselect" },
   { key: "cp_pref_date_posted", label: "Date Posted", category: "preferences", order: 310, answerType: "choice", options: DATE_POSTED_OPTIONS },
   { key: "cp_pref_distance", label: "Search Radius", category: "preferences", order: 320, answerType: "choice", options: SEARCH_RADIUS_OPTIONS },
@@ -2006,8 +2023,14 @@ export default function Jobs() {
       const badWordsRaw = pickFirstNonEmpty(mergedAnswers, ["bad_words", "exclude_keywords"]);
       // Not cut at 25: users keep 100+ exclude keywords.
       const badWords = String(badWordsRaw || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
-      const blacklistedCompaniesRaw = pickFirstNonEmpty(mergedAnswers, ["blacklisted_companies", "company_blacklist"]);
+      // Preferences saves "Excluded Companies" as cp_pref_excluded_companies (onboarding: excluded_companies). Only the
+      // old keys were read, so the list never reached the extension. The newest place the user edited wins: a saved
+      // (even emptied) Preferences list, then onboarding's, then the old keys.
+      const blacklistedCompaniesRaw =
+        ["cp_pref_excluded_companies", "excluded_companies"].map((key) => mergedAnswers[key]).find((value) => value !== undefined) ??
+        pickFirstNonEmpty(mergedAnswers, ["blacklisted_companies", "company_blacklist"]);
       const blacklistedCompanies = parsePreferenceListInput(blacklistedCompaniesRaw);
+      const onlyCompanies = parsePreferenceListInput(String(mergedAnswers["cp_pref_only_companies"] || ""));
       const oneWordRaw = pickFirstNonEmpty(mergedAnswers, ["one_word_keywords", "keywords"]);
       const oneWordKeywords = parsePreferenceListInput(oneWordRaw);
       const twoWordsRaw = pickFirstNonEmpty(mergedAnswers, ["two_words_keywords", "search_phrases"]);
@@ -2082,6 +2105,7 @@ export default function Jobs() {
         maxApplicationsPerRun: 200,
         maxSkipsPerRun: 50,
         blacklistedCompanies,
+        onlyCompanies,
         badWords,
         fullName,
         firstName,

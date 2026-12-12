@@ -334,8 +334,15 @@ export async function syncProfileToExtension(
   const badWordsRaw = pickFirstNonEmpty(mergedAnswers, ["bad_words", "exclude_keywords"]);
   // Not cut at 25: users keep 100+ exclude keywords.
   const badWords = String(badWordsRaw || "").split(/[,\n;|]+/g).map((item) => item.trim()).filter(Boolean);
-  const blacklistedCompaniesRaw = pickFirstNonEmpty(mergedAnswers, ["blacklisted_companies", "company_blacklist"]);
+  // Preferences saves "Excluded Companies" as cp_pref_excluded_companies (onboarding: excluded_companies). Only the
+  // old keys were read, so the list never reached the extension. The newest place the user edited wins: a saved
+  // (even emptied) Preferences list, then onboarding's, then the old keys.
+  const blacklistedCompaniesRaw =
+    ["cp_pref_excluded_companies", "excluded_companies"].map((key) => mergedAnswers[key]).find((value) => value !== undefined) ??
+    pickFirstNonEmpty(mergedAnswers, ["blacklisted_companies", "company_blacklist"]);
   const blacklistedCompanies = parsePreferenceListInput(blacklistedCompaniesRaw);
+  // Empty = any company; filled = apply only at these companies.
+  const onlyCompanies = parsePreferenceListInput(String(mergedAnswers["cp_pref_only_companies"] || ""));
   const oneWordRaw = pickFirstNonEmpty(mergedAnswers, ["one_word_keywords", "keywords"]);
   const oneWordKeywords = parsePreferenceListInput(oneWordRaw);
   const twoWordsRaw = pickFirstNonEmpty(mergedAnswers, ["two_words_keywords", "search_phrases"]);
@@ -383,6 +390,7 @@ export async function syncProfileToExtension(
     maxApplicationsPerRun: 200,
     maxSkipsPerRun: 50,
     blacklistedCompanies,
+    onlyCompanies,
     badWords,
     // Naukri / Indeed job titles and locations (their own, else the All tab's; [] = the main settings).
     ...siteLists,

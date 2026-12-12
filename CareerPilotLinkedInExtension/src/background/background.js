@@ -1490,6 +1490,7 @@ const DEFAULT_SETTINGS = {
   fairChanceEmployer: false,
   debugMode: false,
   blacklistedCompanies: [],
+  onlyCompanies: [], // empty = any company
   aboutCompanyBadWords: [],
   aboutCompanyGoodWords: [],
   badWords: [],
@@ -1741,6 +1742,7 @@ async function getSettings() {
     benefits: normalizeArray(cpSettings?.benefits ?? DEFAULT_SETTINGS.benefits),
     commitments: normalizeArray(cpSettings?.commitments ?? DEFAULT_SETTINGS.commitments),
     blacklistedCompanies: normalizeArray(cpSettings?.blacklistedCompanies ?? DEFAULT_SETTINGS.blacklistedCompanies),
+    onlyCompanies: normalizeArray(cpSettings?.onlyCompanies ?? DEFAULT_SETTINGS.onlyCompanies),
     aboutCompanyBadWords: normalizeArray(cpSettings?.aboutCompanyBadWords ?? DEFAULT_SETTINGS.aboutCompanyBadWords),
     aboutCompanyGoodWords: normalizeArray(cpSettings?.aboutCompanyGoodWords ?? DEFAULT_SETTINGS.aboutCompanyGoodWords),
     badWords: normalizeArray(cpSettings?.badWords ?? DEFAULT_SETTINGS.badWords)
@@ -2385,6 +2387,7 @@ async function saveSettings(incoming = {}) {
     benefits: normalizeArray(incoming?.benefits ?? current.benefits),
     commitments: normalizeArray(incoming?.commitments ?? current.commitments),
     blacklistedCompanies: normalizeArray(incoming?.blacklistedCompanies ?? current.blacklistedCompanies),
+    onlyCompanies: normalizeArray(incoming?.onlyCompanies ?? current.onlyCompanies),
     aboutCompanyBadWords: normalizeArray(incoming?.aboutCompanyBadWords ?? current.aboutCompanyBadWords),
     aboutCompanyGoodWords: normalizeArray(incoming?.aboutCompanyGoodWords ?? current.aboutCompanyGoodWords),
     badWords: normalizeArray(incoming?.badWords ?? current.badWords),

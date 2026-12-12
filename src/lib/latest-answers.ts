@@ -31,7 +31,7 @@ export async function latestAnswerRows(userId: string): Promise<LatestAnswerRow[
           coalesce(trim(a."metadataJson"->>'answer'), '') <> ''
           OR trim(a."metadataJson"->>'questionKey') IN (
             'upwork_keywords', 'bad_words', 'exclude_keywords', 'excluded_keywords', 'cp_pref_excluded_keywords',
-            'blacklist_exclude_keywords', 'blacklisted_companies', 'company_blacklist',
+            'blacklist_exclude_keywords', 'blacklisted_companies', 'company_blacklist', 'cp_pref_excluded_companies', 'excluded_companies', 'cp_pref_only_companies',
             'core_skills', 'skills', 'one_word_keywords', 'two_words_keywords',
             'cp_pref_linkedin_search_terms', 'cp_pref_linkedin_locations',
             'cp_pref_naukri_search_terms', 'cp_pref_naukri_locations', 'cp_pref_indeed_search_terms', 'cp_pref_indeed_locations'

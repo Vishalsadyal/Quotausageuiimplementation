@@ -719,6 +719,8 @@ function naukriFilterReason(job, settings) {
   const company = info.company || job.company || "";
   const blacklisted = naukriList(settings?.blacklistedCompanies).find((name) => company && naukriWords(company).includes(naukriWords(name)));
   if (blacklisted) return `Company on your blacklist (${blacklisted})`;
+  const only = naukriList(settings?.onlyCompanies);
+  if (company && only.length && !only.some((name) => naukriWords(company).includes(naukriWords(name)))) return `Not one of your chosen companies (${company})`;
   const bad = naukriList(settings?.badWords).find((word) => naukriHasWord(title, word));
   if (bad) return `"${bad}" is in the title (your exclude keywords)`;
   // The title must name a role from the dashboard job titles (src/shared/role-match.js). A skill word in
@@ -749,7 +751,8 @@ function naukriFilterReason(job, settings) {
 // jobAge = posted within N days. The dashboard's "Open Naukri Jobs" button builds the same URL (Jobs.tsx).
 const NAUKRI_CTC_RANGES = [[0, 3], [3, 6], [6, 10], [10, 15], [15, 25], [25, 50], [50, 75], [75, 100]];
 const NAUKRI_WFH_TYPES = { onsite: "0", "on-site": "0", office: "0", remote: "2", hybrid: "3" };
-const NAUKRI_JOB_AGE = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "30" };
+// Naukri offers 1, 3, 7, 15 and 30 days: another age goes up to the next one ("Past 3 weeks" -> 30).
+const NAUKRI_JOB_AGES = [1, 3, 7, 15, 30];
 
 /** Rupees per year from a rupee amount. Under ₹1 lakh is not a yearly CTC: it is a monthly salary ("15000"), so x12. */
 function naukriYearlyRupees(rupees) {
@@ -791,7 +794,7 @@ function naukriSearchUrl(term, settings, page = 1) {
       if ((low === null || to > low) && (high === null || from < high)) params.append("ctcFilter", `${from}to${to}`);
     }
   }
-  const jobAge = NAUKRI_JOB_AGE[String(settings?.datePosted || "").trim().toLowerCase()];
+  const jobAge = cpRoundUpDays(cpPostedWithinDays(settings?.datePosted), NAUKRI_JOB_AGES);
   if (jobAge) params.set("jobAge", jobAge);
   params.set("nignbevent_src", "jobsearchDeskGNB");
   return `https://www.naukri.com/${slug}-jobs${citySlug ? `-in-${citySlug}` : ""}${page > 1 ? `-${page}` : ""}?${params.toString()}`;

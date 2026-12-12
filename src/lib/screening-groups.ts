@@ -9,6 +9,9 @@ export const LONG_LIST_ANSWER_KEYS = new Set([
   "blacklist_exclude_keywords",
   "blacklisted_companies",
   "company_blacklist",
+  "cp_pref_excluded_companies",
+  "excluded_companies",
+  "cp_pref_only_companies",
 ]);
 export const LONG_LIST_ANSWER_MAX_CHARS = 20000; // same as UPWORK_KEYWORDS_MAX_CHARS (src/lib/upwork.ts)
 

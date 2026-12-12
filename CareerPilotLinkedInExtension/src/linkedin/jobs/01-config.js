@@ -118,3 +118,24 @@ const ICONS = {
 const MAX_DEBUG_LOG_ENTRIES = 2000;
 let debugLogBuffer = [];
 let debugTimers = {};
+
+// ── "Date posted" as a number of days ──────────────────────────────────
+// "Past 24 hours" = 1, "Past 4 days" = 4, "Past week" = 7, "Past 2 weeks" = 14, "Past 3 weeks" = 21,
+// "Past month" = 30, "Any time" / unknown = 0 (no limit). Shared by LinkedIn, Naukri and Indeed.
+function cpPostedWithinDays(value) {
+  const v = String(value || "").trim().toLowerCase();
+  if (!v || v === "any time") return 0;
+  if (/24\s*hours?|past day|today/.test(v)) return 1;
+  const n = Number.parseInt((v.match(/\d+/) || ["1"])[0], 10) || 1;
+  if (/month/.test(v)) return 30 * n;
+  if (/week/.test(v)) return 7 * n;
+  if (/day/.test(v)) return n;
+  return 0;
+}
+
+/** The smallest allowed value that is at least `days` (a site that only offers fixed choices). "" = no limit. */
+function cpRoundUpDays(days, allowed) {
+  if (!days) return "";
+  const pick = allowed.find((a) => a >= days);
+  return pick ? String(pick) : "";
+}

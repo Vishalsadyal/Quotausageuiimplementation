@@ -645,6 +645,8 @@ function indeedFilterReason(job, settings) {
   const company = info.company || job.company || "";
   const blacklisted = indeedList(settings?.blacklistedCompanies).find((name) => company && indeedWords(company).includes(indeedWords(name)));
   if (blacklisted) return `Company on your blacklist (${blacklisted})`;
+  const only = indeedList(settings?.onlyCompanies);
+  if (company && only.length && !only.some((name) => indeedWords(company).includes(indeedWords(name)))) return `Not one of your chosen companies (${company})`;
   const bad = indeedList(settings?.badWords).find((word) => indeedHasWord(title, word));
   if (bad) return `"${bad}" is in the title (your exclude keywords)`;
   // The title must name a role from the dashboard job titles (src/shared/role-match.js): one skill word in
@@ -744,7 +746,8 @@ function indeedFilterCodes(settings) {
   return attrs.length ? `0kf:${attrs.join("")};` : "";
 }
 
-const INDEED_FROMAGE = { "past 24 hours": "1", "past 3 days": "3", "past week": "7", "past month": "14" };
+// Indeed offers 1, 3, 7 and 14 days: another age goes up to the next one; a month and more stays at 14 (its longest).
+const INDEED_FROMAGES = [1, 3, 7, 14];
 const INDEED_RADIUS_KM = [0, 5, 10, 15, 25, 35, 50, 100];
 /**
  * Indeed search for a job title from the dashboard's search filters (they decide the search, like on
@@ -766,7 +769,7 @@ function indeedSearchUrl(term, settings, start = 0) {
       params.set("radius", String(INDEED_RADIUS_KM.reduce((best, r) => (Math.abs(r - km) < Math.abs(best - km) ? r : best))));
     }
   }
-  const fromage = INDEED_FROMAGE[String(settings?.datePosted || "").trim().toLowerCase()];
+  const fromage = cpRoundUpDays(Math.min(cpPostedWithinDays(settings?.datePosted), 14), INDEED_FROMAGES);
   if (fromage) params.set("fromage", fromage);
   if (!/relevan/i.test(String(settings?.sortBy || ""))) params.set("sort", "date");
   params.set("iafilter", "1");

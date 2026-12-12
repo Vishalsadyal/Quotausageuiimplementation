@@ -66,6 +66,7 @@ const REASON_CODE_LABELS: Record<string, string> = {
   KEYWORD_MISMATCH: "Title does not match your job titles",
   WORK_MODE_FILTER_MISMATCH: "Work mode does not match (remote / on-site / hybrid)",
   BLACKLISTED_COMPANY: "Company is on your blocked list",
+  NOT_ONLY_COMPANY: "Not one of your chosen companies",
   ALREADY_APPLIED: "Already applied earlier",
 };
 

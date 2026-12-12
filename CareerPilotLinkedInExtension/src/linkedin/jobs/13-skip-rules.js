@@ -32,6 +32,11 @@ function shouldSkipByRules(card, settings) {
   if (company && blacklistCompanies.some((name) => name && company.includes(name))) {
     return { skip: true, reasonCode: "BLACKLISTED_COMPANY", reason: `Company blacklisted: ${company}` };
   }
+  // "Only these companies": when the list is filled, any other company is skipped (unknown company: not skipped).
+  const onlyCompanies = parseListSetting(settings.onlyCompanies).map((s) => normalizeLabel(s)).filter(Boolean);
+  if (company && onlyCompanies.length && !onlyCompanies.some((name) => company.includes(name))) {
+    return { skip: true, reasonCode: "NOT_ONLY_COMPANY", reason: `Not one of your chosen companies: ${company}` };
+  }
   const titleWord = title ? parseListSetting(settings.badWords).find((w) => textHasExcludedWord(titleRaw || title, w)) : "";
   if (titleWord) {
     return { skip: true, reasonCode: "BAD_WORD_TITLE", reason: `"${titleWord}" found in the job title`, matchedWord: titleWord };
