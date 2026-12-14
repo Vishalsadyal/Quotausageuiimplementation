@@ -75,6 +75,9 @@ function importKeyForEntry(entry: ReturnType<typeof normalizeImportEntry>) {
 // Sending the new applications to the server is shared: one import at a time, at most once a minute. Each import
 // also makes the dashboard reload (cp:extensionImported), so this keeps Vercel function calls down.
 const IMPORT_GAP_MS = 60_000;
+// Dashboard in a background tab (the usual case while the extension applies): every 3 min. Nothing is lost: each
+// import sends up to 100 entries and the extension keeps its history until the import succeeds.
+const IMPORT_GAP_HIDDEN_MS = 180_000;
 let importInFlight = false;
 let lastImportAt = 0;
 
@@ -139,7 +142,7 @@ export function useExtensionPipelineStats() {
             .sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime())
             .slice(-200);
           const delta = candidates.filter((entry) => !seen.has(importKeyForEntry(entry))).slice(0, 100);
-          if (delta.length && !importInFlight && Date.now() - lastImportAt >= IMPORT_GAP_MS) {
+          if (delta.length && !importInFlight && Date.now() - lastImportAt >= (document.visibilityState === "visible" ? IMPORT_GAP_MS : IMPORT_GAP_HIDDEN_MS)) {
             importInFlight = true;
             lastImportAt = Date.now();
             void fetch("/api/extension/import", {
