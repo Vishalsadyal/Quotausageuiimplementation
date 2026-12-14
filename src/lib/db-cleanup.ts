@@ -10,7 +10,8 @@ import { prisma } from "src/lib/prisma";
 // Deletes run in small batches so tables are never locked for long; a run stops after TIME_BUDGET_MS and the next
 // day's run carries on.
 
-export const KEEP_DAYS = 14;
+// 5 days (was 14 until 2026-12-14): job logs are only read for the last 24 h (Admin > Extension health).
+export const KEEP_DAYS = 5;
 const BATCH = 5000;
 const TIME_BUDGET_MS = 240_000;
 
