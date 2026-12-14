@@ -100,6 +100,7 @@ export default function NaukriAutoApply() {
               "Open Naukri, open the AutoApply CV sidebar and press Start. It applies to matching jobs with Naukri's own Apply button and answers the recruiter chatbot.",
               "You don't need Naukri Pro or any paid Naukri plan: it works with a free Naukri account.",
             ],
+            link: { label: "Step-by-step guide: how to auto apply on Naukri", to: "/blog/naukri-auto-apply-step-by-step-guide" },
           },
           {
             title: "What the Naukri auto apply extension does (and doesn't)",
@@ -173,15 +174,17 @@ export default function NaukriAutoApply() {
             ],
           },
           {
-            title: "About Naukri's daily apply limit",
+            // GSC Dec 2026: "how many jobs can i apply in naukri per day" (and variants) rank ~11 here.
+            title: "How many jobs can you apply to on Naukri per day?",
             description:
-              "Naukri limits how many jobs one account can apply to in a day. This is Naukri's own rule, not an AutoApply CV setting, and it applies even on the Pro plan.",
+              "Naukri limits how many jobs one account can apply to in a day. This is Naukri's own rule, not an AutoApply CV setting, and it applies even on the Pro plan. Naukri sets the number and can change it, so the reliable signal is the message Naukri shows when you reach it.",
             bullets: [
               "The extension notices when Naukri shows its daily limit message and stops the run instead of trying again.",
               "Your AutoApply CV plan decides how many auto-applies you can use. Naukri's limit decides how many Naukri accepts. The lower of the two is what you can send in a day.",
               "If you also use LinkedIn or Indeed, you can switch to those sites once Naukri's limit is reached, from the same extension.",
               "Spread applications through the week rather than trying to use the full limit every single day.",
             ],
+            link: { label: "LinkedIn vs Naukri vs Indeed: where auto apply helps most", to: "/blog/linkedin-vs-naukri-vs-indeed-auto-apply-jobs-india" },
           },
           {
             title: "Get your Naukri profile ready first",

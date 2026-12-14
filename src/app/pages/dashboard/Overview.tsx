@@ -23,6 +23,7 @@ import { UpgradeModal } from "../../components/upgrade-modal";
 import { DashboardPromoBanner } from "../../components/marketing/DashboardPromoBanner";
 import { useDashboardSummary, DashboardRecentItem } from "../../hooks/useDashboardSummary";
 import { buildJobSourceUrl, cleanJobText, inferJobProvider, jobProviderLabel, parseExternalJobId } from "src/lib/job-source";
+import { onExtensionImported } from "src/lib/extension-import-events";
 
 const PAGE_SIZE = 6;
 
@@ -110,11 +111,10 @@ export default function Overview() {
   useEffect(() => {
     void fetchApplicationsPage(1, true);
 
-    const onImported = () => {
+    // New applications from the extension: reload only while visible, at most once a minute.
+    return onExtensionImported(() => {
       void fetchApplicationsPage(1, true);
-    };
-    window.addEventListener("cp:extensionImported", onImported);
-    return () => window.removeEventListener("cp:extensionImported", onImported);
+    });
   }, [fetchApplicationsPage]);
 
   // Fallback to summary.recent if paginated fetch returns 0 but summary has items

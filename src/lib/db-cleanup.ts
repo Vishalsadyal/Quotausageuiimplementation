@@ -1,11 +1,12 @@
 import { prisma } from "src/lib/prisma";
 
-// Daily cleanup (cron /api/cron/db-cleanup). The free Neon database has a 512 MB limit; on 2026-12-09 it was full
-// (491 MB) and the site went down. These rows are only useful for a short while. Only rows older than KEEP_DAYS go:
+// Daily cleanup (cron /api/cron/db-cleanup). Keeps the free Neon database small (on 2026-12-09 the
+// database was 491 MB and the site went down). These rows are only useful for a short while. Only rows older than KEEP_DAYS go:
 //  - auto-apply job step logs (AutoApplyJobLog): troubleshooting detail; the jobs and applications stay.
 //  - screening answers saved again with the very same label + answer (a newer identical row exists). The
 //    newest copy stays, so latestAnswerRows() returns exactly what it did before (same content, same rules).
 //  - onboarding draft saves that are not the user's newest one (only the newest is read, app/api/user/onboarding).
+//  - login sessions that expired more than 30 days ago (a refresh token past expiresAt is refused anyway).
 // Deletes run in small batches so tables are never locked for long; a run stops after TIME_BUDGET_MS and the next
 // day's run carries on.
 
@@ -47,6 +48,11 @@ const RULES: Array<{ key: string; sql: string }> = [
           WHERE b."action" = 'user.onboarding_progress_saved' AND b."actorUserId" = a."actorUserId" AND b."createdAt" > a."createdAt"
         )
       LIMIT ${BATCH})`,
+  },
+  {
+    key: "expiredSessions",
+    sql: `DELETE FROM "Session" WHERE "id" IN (
+      SELECT "id" FROM "Session" WHERE "expiresAt" < now() - make_interval(days => 30) LIMIT ${BATCH})`,
   },
 ];
 

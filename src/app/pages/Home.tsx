@@ -791,7 +791,7 @@ export default function Home() {
             {[
               { title: 'Which Auto Apply Tool Actually Works? A 7-Point Checklist', to: '/blog/which-auto-apply-tool-actually-works' },
               { title: 'The #1 Auto Apply Extension in Chrome', to: '/blog/no-1-auto-apply-extension-available-in-chrome' },
-              { title: 'Why AutoApply CV Is #1 for LinkedIn', to: '/blog/why-autoapply-cv-is-no-1-linkedin-extension' },
+              { title: 'What Does "Auto-Applied" Mean? (LinkedIn, Naukri, Job Portals)', to: '/blog/what-does-auto-applied-mean' },
               { title: 'LinkedIn Auto Apply vs HR Outreach', to: '/blog/best-linkedin-extension-hr-outreach-vs-auto-apply' },
               { title: 'How to Auto Apply on Naukri: Step-by-Step Guide', to: '/blog/naukri-auto-apply-step-by-step-guide' },
               { title: 'Indeed Auto Apply: Easily Apply Jobs in India', to: '/blog/indeed-auto-apply-easily-apply-jobs-india' },
@@ -872,6 +872,10 @@ export default function Home() {
             </p>
             <Link to="/faq" className="mt-6 inline-flex items-center gap-2 font-semibold text-[#6047f5] hover:underline">
               More answers in the FAQ
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link to="/blog/what-does-auto-applied-mean" className="mt-3 flex items-center justify-center lg:justify-start gap-2 font-semibold text-[#6047f5] hover:underline">
+              What &quot;auto-applied&quot; means for your application
               <ArrowRight className="w-4 h-4" />
             </Link>
             <div className="mt-8 rounded-2xl border border-gray-200 bg-[#f8f7fb] p-5 text-sm text-gray-600">

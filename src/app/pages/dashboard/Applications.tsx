@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { buildJobSourceUrl, cleanJobText, inferJobProvider, jobProviderLabel, parseExternalJobId } from "src/lib/job-source";
 import type { ExtensionProvider } from "src/lib/extension-providers";
+import { onExtensionImported } from "src/lib/extension-import-events";
 
 import { PageTitle } from "../../components/PageTitle";
 import { useSearchParams } from "react-router";
@@ -265,15 +266,10 @@ export default function Applications() {
     return () => window.clearTimeout(timer);
   }, [searchQuery, serverQuery]);
 
-  useEffect(() => {
-    const onImported = () => {
-      if (document.visibilityState === "visible") {
-        void load();
-      }
-    };
-    window.addEventListener("cp:extensionImported", onImported);
-    return () => window.removeEventListener("cp:extensionImported", onImported);
-  }, []);
+  // New applications from the extension: reload only while visible, at most once a minute.
+  useEffect(() => onExtensionImported(() => {
+    void load();
+  }), []);
 
   const prepared = useMemo<PreparedJob[]>(() => {
     return jobs.map((job) => {

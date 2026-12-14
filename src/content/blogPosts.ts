@@ -264,7 +264,9 @@ export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
   post({
     daysAgo: GUIDES_TODAY,
     // GSC Nov 2026: "sync linkedin with ats" 57 impressions at #56; "sync" is now in the title.
-    title: "How to Sync LinkedIn with Your ATS (and Update It Automatically)",
+    // GSC Dec 2026: "automatically update ats from linkedin" ranks ~10 (81 impressions, 0 clicks), so the title
+    // now leads with that phrase; "sync" stays.
+    title: "How to Automatically Update Your ATS from LinkedIn (Sync Guide)",
     slug: "automatically-update-ats-from-linkedin",
     excerpt:
       "How to sync LinkedIn with your ATS as a recruiter (Recruiter System Connect, Apply Connect), and how job seekers keep what LinkedIn sends to an employer's ATS up to date.",
@@ -964,7 +966,7 @@ const EXTRA_EXCERPTS: Record<string, string> = {
   "auto-apply-for-software-engineers-best-filters-2026":
     "The filters software engineers should set before auto applying in 2026: title, seniority, stack keywords, and location rules.",
   "auto-apply-for-freshers-avoid-spam":
-    "How freshers can use auto apply without sending low-quality applications: narrow targets, a strong base resume, and daily caps.",
+    "How freshers in India can use auto apply on LinkedIn and Naukri without spamming: fresher job titles, a strong base resume, honest chatbot answers, daily caps.",
   "auto-apply-remote-jobs-location-rules":
     "Location and time-zone rules that stop auto apply from wasting remote-job applications on roles you cannot actually take.",
   "auto-apply-tracking-what-to-measure":
@@ -1032,7 +1034,8 @@ const EXTRA_TITLES: Array<[string, string, string[]]> = [
   ["Auto Apply Bot: How to Evaluate Tools (Speed, Safety, Quality)", "auto-apply-bot-how-to-evaluate-tools", ["auto apply bot", "auto apply", "job automation"]],
   ["Auto Apply Chrome Extension: Setup and Troubleshooting Guide", "auto-apply-chrome-extension-setup-troubleshooting", ["auto apply chrome extension", "auto apply", "chrome extension"]],
   ["Auto Apply for Software Engineers: Best Filters for 2026", "auto-apply-for-software-engineers-best-filters-2026", ["auto apply", "software engineer", "linkedin auto apply"]],
-  ["Auto Apply for Freshers: How to Avoid Low-Quality Spam Applications", "auto-apply-for-freshers-avoid-spam", ["auto apply", "freshers", "job search"]],
+  // GSC Dec 2026: "auto apply tool for freshers in india" ranks ~7 here with no clicks.
+  ["Auto Apply for Freshers in India: Avoid Spam Applications", "auto-apply-for-freshers-avoid-spam", ["auto apply tool for freshers in india", "auto apply", "freshers", "naukri"]],
   ["Auto Apply for Remote Jobs: Location Rules That Increase Responses", "auto-apply-remote-jobs-location-rules", ["auto apply remote jobs", "auto apply", "remote"]],
   ["Auto Apply Tracking: What to Measure Weekly (and Why)", "auto-apply-tracking-what-to-measure", ["auto apply tracking", "job tracker", "analytics"]],
   ["Auto Apply Screening Questions: Create an Answer Bank Once", "auto-apply-screening-questions-answer-bank", ["auto apply", "screening questions", "answer bank"]],

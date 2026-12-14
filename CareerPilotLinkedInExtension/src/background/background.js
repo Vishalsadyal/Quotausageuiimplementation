@@ -5126,7 +5126,10 @@ async function cwPost(body) {
 const CW_TEAM_KEY = "cpCampaignTeamAccess";
 async function cwTeamAccess(fresh = false) {
   const cached = (await chrome.storage.local.get(CW_TEAM_KEY))[CW_TEAM_KEY];
-  if (!fresh && cached && Date.now() - Number(cached.checkedAt || 0) < 10 * 60 * 1000) return cached;
+  // "fresh" (side panel just opened) still reuses an answer under 2 min old: the panel is reopened often and every
+  // check is a server call (2026-12-14 logs: /api/team/me 11% of all calls, two thirds of them logged-out 401s).
+  const age = Date.now() - Number(cached?.checkedAt || 0);
+  if (cached && age < (fresh ? 2 * 60 * 1000 : 10 * 60 * 1000)) return cached;
   const startedFrom = (await cwGet()).origin;
   const origins = [...new Set([startedFrom, getPortalOrigin(), ...(await detectPortalOriginsFromTabs().catch(() => [])), ...PORTAL_FALLBACK_ORIGINS].filter(Boolean))];
   let result = { hasTeam: false, teamName: null, role: null, checkedAt: Date.now() };

@@ -131,6 +131,7 @@ export default function AutoApplyChromeExtension() {
               title: "Apply and Recruiter Chatbot",
               description:
                 "Uses Naukri's own Apply button and replies to the recruiter chatbot. If it cannot answer a question, it asks you in the sidebar instead of guessing.",
+              link: { label: "Naukri Chrome extension: how it works", to: "/naukri-auto-apply" },
             },
             {
               kicker: "Indeed",
@@ -195,6 +196,8 @@ export default function AutoApplyChromeExtension() {
                 "You see each form filled in front of you, at a human pace, with pauses. Your login stays in your browser and you can stop at any moment.",
             },
           ],
+          // GSC Dec 2026: "best auto apply tools for naukri" / "best auto apply tool india" show this page.
+          link: { label: "Choosing a tool? Which auto apply tool actually works: a 7-point checklist", to: "/blog/which-auto-apply-tool-actually-works" },
         },
         {
           title: "Tips If a Run Does Not Go as Expected",

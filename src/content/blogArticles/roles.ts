@@ -165,6 +165,9 @@ export const ROLES_ARTICLES: Record<string, string> = {
     </ul>
     <p>Even with these filters, some listings labelled Entry level ask for 2 years. Read a handful before each run. If the first lines of a description say "minimum 2 years", that listing is not for you, however tempting the company name.</p>
 
+    <h3>On Naukri: set experience to 0 years and answer the chatbot honestly</h3>
+    <p>Many fresher openings in India are posted on Naukri rather than LinkedIn. Set the experience filter to 0 or 0 to 1 years, use the same fresher titles, and add exclude words such as "Senior" or "Lead" so the run skips roles that slipped through the filter. After you apply, Naukri recruiters often send a short chatbot questionnaire: notice period, current and expected CTC, current location, willingness to relocate. As a fresher, save truthful answers such as "Immediate" for notice period and a realistic expected CTC, so every application says the same thing. Naukri also limits how many jobs one account can apply to per day, which suits a fresher's small, careful runs. The <a href="/naukri-auto-apply">Naukri auto apply</a> page explains how the extension handles both.</p>
+
     <h3>Match your degree to the role</h3>
     <p>A B.Tech in Electronics can apply for software roles, but the resume must show coding work: projects, internships, competitive programming or open-source contributions. A BCA or B.Sc graduate should target titles that explicitly list those degrees. Do not let a tool apply to "Embedded Engineer" listings if you have never touched a microcontroller.</p>
 

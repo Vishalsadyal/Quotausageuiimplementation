@@ -26,6 +26,11 @@ export const NAUKRI_FAQS: FeatureFaq[] = [
       "No. It stops when Naukri's daily apply limit is reached and applies at a human-like pace with pauses between jobs.",
   },
   {
+    question: "How many jobs can I apply to on Naukri per day?",
+    answer:
+      "Naukri sets a daily apply limit for each account and shows a message when you reach it; the number is Naukri's to set and can change. With AutoApply CV, the Free plan gives 3 auto-applies a day across LinkedIn, Naukri and Indeed, and Pro (₹99/month) is unlimited, so on Pro Naukri's own limit is the only cap.",
+  },
+  {
     question: "How do I enable auto apply in Naukri?",
     answer:
       "There is no setting to switch on inside Naukri. Install the AutoApply CV Chrome extension, log in to Naukri in the same browser, set your job filters and saved answers in the dashboard, then press Start in the sidebar on Naukri.",
@@ -146,6 +151,12 @@ export const HOME_FAQS: FeatureFaq[] = [
     question: "How does the Chrome extension auto apply on Naukri?",
     answer:
       "It opens a sidebar on naukri.com and applies to jobs that match your dashboard filters using Naukri's own Apply button, answering the recruiter chatbot from your saved answers or AI. If it cannot answer a question it asks you in the sidebar, and it stops at Naukri's daily apply limit.",
+  },
+  {
+    // GSC Dec 2026: "auto-applied" shows the home page ~80 times a month at position ~8.6 with no clicks.
+    question: "What does auto-applied mean?",
+    answer:
+      "Auto-applied means an application was sent for you automatically, by an auto apply tool or a job portal feature, instead of you pressing Apply yourself. The employer gets a normal application with your profile, resume and answers. It does not mean you were shortlisted or that a recruiter has seen it yet.",
   },
   {
     question: "Is auto apply safe for my LinkedIn account?",

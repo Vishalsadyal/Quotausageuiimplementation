@@ -1,5 +1,6 @@
 import { underPerDay } from "src/lib/per-day";
 import { isUnlimitedPlan } from "src/lib/plans";
+import { onExtensionImported } from "src/lib/extension-import-events";
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import {
@@ -205,13 +206,11 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
     return () => document.body.classList.remove('cp-in-dashboard');
   }, []);
 
-  useEffect(() => {
-    const handler = () => {
-      refreshUser().catch(() => {});
-    };
-    window.addEventListener('cp:extensionImported', handler);
-    return () => window.removeEventListener('cp:extensionImported', handler);
-  }, [refreshUser]);
+  // Wallet / quota refresh after the extension saves applications: only while this tab is visible, at most
+  // every 2 minutes (each refresh is a /api/auth/me call).
+  useEffect(() => onExtensionImported(() => {
+    refreshUser().catch(() => {});
+  }, 120_000), [refreshUser]);
 
   // Close dropdowns on outside click or route change
   useEffect(() => {

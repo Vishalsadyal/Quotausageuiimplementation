@@ -285,6 +285,7 @@ export const PROCESS_ARTICLES: Record<string, string> = {
 
     <h2>How the free daily limit works</h2>
     <p>On the AutoApply CV free plan you get 3 auto-apply actions per day. The count resets at 00:00 UTC, which is 5:30 AM IST. Only submitted applications use an action. Jobs that are skipped because they need a company-site apply, skipped because you already applied, or paused because of a form error are not charged. That matters for planning: a bad pick that pauses does not burn your quota, but it also does not move your search forward. If you want more volume later, the options are on the <a href="/pricing">pricing page</a>.</p>
+    <p>The same 3 daily actions are shared across LinkedIn, Naukri and Indeed. This guide is about choosing which jobs get them; for how the tool finds jobs, fills forms and tracks results, see <a href="/auto-apply">auto apply jobs free</a>.</p>
 
     <h2>Think of it as a shortlist, not a lottery</h2>
     <p>A limit changes the question from "how many can I send?" to "which ones deserve my slot?" That is a healthy question. Recruiters notice careful applications, and your tracking becomes meaningful because each result is tied to a choice you made deliberately.</p>

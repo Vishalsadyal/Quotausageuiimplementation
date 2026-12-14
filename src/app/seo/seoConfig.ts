@@ -101,9 +101,9 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     structuredData: [faqPageJsonLd(FEATURES_FAQS)],
   },
   "/product": {
-    title: "Product Overview | AutoApply CV",
+    title: "AutoApply CV Product: Auto Apply Extension + Job Dashboard",
     description:
-      "See the complete AutoApply CV platform: LinkedIn automation workflows, AI resume optimization, and application tracking.",
+      "One Chrome extension auto applies on LinkedIn, Naukri and Indeed; the dashboard holds your filters, saved answers, AI resume tools and application tracker.",
     index: true,
     structuredData: [faqPageJsonLd(PRODUCT_FAQS)],
   },
@@ -344,9 +344,10 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     },
   },
   "/auto-apply-chrome-extension": {
-    title: "Free Auto Apply Chrome Extension | AutoApply CV",
+    // GSC Dec 2026: "naukri chrome extension" ranks ~3 here with no clicks; Naukri was missing from the title.
+    title: "Free Auto Apply Chrome Extension: LinkedIn, Naukri, Indeed",
     description:
-      "Free auto apply Chrome extension for LinkedIn Easy Apply, Naukri and Indeed. Fills screening forms from your answers and skips duplicate applications.",
+      "Free auto apply Chrome extension for LinkedIn Easy Apply, Naukri and Indeed. Fills screening forms from your answers, skips duplicates. 3 free applies a day.",
     index: true,
     structuredData: [
       {
@@ -366,9 +367,11 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     ],
   },
   "/naukri-auto-apply": {
-    title: "Naukri Auto Apply Extension (Free) | AutoApply CV",
+    // GSC Dec 2026: 781 impressions at ~8 but 2.7% CTR; queries include "naukri bot", "naukri auto apply bot",
+    // "naukri extension" and "how to enable auto apply in naukri (pro)".
+    title: "Naukri Auto Apply Bot: Free Chrome Extension | AutoApply CV",
     description:
-      "Naukri auto apply with the free AutoApply CV Chrome extension: applies to matching Naukri jobs, answers the recruiter chatbot and tracks every application.",
+      "How to enable auto apply in Naukri without Naukri Pro: the free Chrome extension applies to matching jobs, answers the recruiter chatbot and tracks each one.",
     index: true,
     structuredData: [
       {

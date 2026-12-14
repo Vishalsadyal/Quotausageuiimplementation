@@ -145,13 +145,15 @@ export default function HrWhatsappContacts() {
             ],
           },
           {
-            title: "Tips for messaging recruiters on WhatsApp",
+            // GSC Dec 2026: "how to message hr for job on whatsapp" ranks ~9 here.
+            title: "How to message HR for a job on WhatsApp",
             bullets: [
               "Keep the first message short: the role you are interested in, your total experience, notice period and current location.",
               "Mention the post you saw so the recruiter knows which opening you mean.",
               "Attach or link your resume in the same message instead of waiting to be asked.",
               "Message during working hours and don't send repeated follow-ups on the same day.",
             ],
+            link: { label: "Full guide: HR WhatsApp number for jobs and what to send", to: "/blog/hr-whatsapp-number-for-job-message-recruiters" },
           },
           {
             title: "A simple first message you can adapt",
