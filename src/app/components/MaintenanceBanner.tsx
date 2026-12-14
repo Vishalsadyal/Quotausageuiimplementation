@@ -7,7 +7,7 @@ import { ShieldCheck, Wrench } from 'lucide-react';
 // NEXT_PUBLIC_MAINTENANCE_UNTIL (ISO time) changes the end time without a code change; "off" hides it;
 // "on" shows it with no end time ("we'll be back soon", no countdown) until it is switched off.
 // 2026-12-09: was 'on' while Neon was over quota; off again after the move to the new database.
-const DEFAULT_UNTIL = 'off';
+const DEFAULT_UNTIL = 'on';
 
 function maintenanceUntil(): number {
   const raw = String(process.env.NEXT_PUBLIC_MAINTENANCE_UNTIL || DEFAULT_UNTIL).trim();
