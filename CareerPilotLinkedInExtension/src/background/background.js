@@ -249,7 +249,7 @@ async function importPortalBatchViaDashboardTab(origin, batch) {
   return { attempted: false, status: 0, body: null };
 }
 
-async function finalizePortalImportSuccess(origin, body, queue, batch) {
+async function finalizePortalImportSuccess(origin, body, batch) {
   const imported = Math.max(0, Number(body?.data?.imported ?? batch.length));
   const billingRaw = body?.data?.billing && typeof body.data.billing === "object" ? body.data.billing : {};
   const resultItems = Array.isArray(body?.data?.results) ? body.data.results : [];
@@ -302,7 +302,9 @@ async function finalizePortalImportSuccess(origin, body, queue, batch) {
   setPreferredPortalOrigin(origin, { resetFailures: true });
   // Only what the server really handled: the rest stays for the next call.
   const handled = Number(body?.data?.processed);
-  await setPortalQueue(queue.slice(handled > 0 ? Math.min(handled, batch.length) : batch.length));
+  // Removed by id from the queue as it is NOW: results recorded while this call was running must not be lost.
+  const done = new Set(batch.slice(0, handled > 0 ? Math.min(handled, batch.length) : batch.length).map((e) => e.entryId));
+  await setPortalQueue((await getPortalQueue()).filter((e) => !done.has(e.entryId)));
   await clearPortalCooldown();
   // Hires were just charged for these applies: read the new balance (skips the 60s reuse).
   await refreshPortalQuota({ force: chargedJobs > 0 });
@@ -1069,7 +1071,24 @@ async function enqueuePortalImport(entry) {
   if (queue.find((item) => String(item?.entryId || "") === normalized.entryId)) return;
   queue.push(normalized);
   await setPortalQueue(queue);
-  void flushPortalImportsSoon();
+  await schedulePortalImports(queue);
+}
+
+// ── Grouped results (Vercel limits; 2026-12-16 logs: /api/extension/import = 34% of all calls, one per job seen) ──
+// Only APPLIED uses up free applies / Hires, so it is sent at once and takes everything waiting with it. Skipped,
+// failed and external jobs (over 90% of results) wait for that, for a full batch, or for the 5-minute alarm. An alarm,
+// not a timer: Chrome stops this service worker after ~30s idle. The queue itself is in chrome.storage.
+const PORTAL_IMPORT_BATCH = 50;
+const PORTAL_IMPORT_ALARM = "cpPortalImportFlush";
+const PORTAL_IMPORT_WAIT_MINUTES = 5;
+const isUrgentImport = (entry) => entry?.outcomeType === "APPLIED";
+
+async function schedulePortalImports(queue) {
+  if (!queue.length) return;
+  if (queue.some(isUrgentImport) || queue.length >= PORTAL_IMPORT_BATCH) flushPortalImportsSoon();
+  // Also the retry when a sync fails or is in its cooldown.
+  const existing = await chrome.alarms.get(PORTAL_IMPORT_ALARM).catch(() => null);
+  if (!existing) chrome.alarms.create(PORTAL_IMPORT_ALARM, { delayInMinutes: PORTAL_IMPORT_WAIT_MINUTES });
 }
 
 let portalFlushTimer = null;
@@ -1147,7 +1166,7 @@ async function flushPortalImports() {
       await setPortalCooldown(60 * 1000, "NO_PORTAL_ORIGIN");
       return;
     }
-    const batch = queue.slice(0, 50);
+    const batch = [...queue.filter(isUrgentImport), ...queue.filter((e) => !isUrgentImport(e))].slice(0, PORTAL_IMPORT_BATCH);
 
     let lastStatus = 0;
     let lastNotFound = false;
@@ -1178,7 +1197,7 @@ async function flushPortalImports() {
         await setPortalCooldown(30 * 1000, "HTTP_ERROR");
         return "stop";
       }
-      await finalizePortalImportSuccess(origin, body, queue, batch);
+      await finalizePortalImportSuccess(origin, body, batch);
       return "success";
     };
     for (const origin of candidates) {
@@ -1237,9 +1256,8 @@ async function flushPortalImports() {
     await setPortalCooldown(30 * 1000, "NETWORK_ERROR");
   } finally {
     portalImportInFlight = false;
-    // Continue draining if more queued.
-    const nextQueue = await getPortalQueue();
-    if (nextQueue.length) void flushPortalImportsSoon();
+    // Continue draining if more applies or another full batch is queued.
+    await schedulePortalImports(await getPortalQueue());
   }
 }
 
@@ -3464,6 +3482,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     }
     return;
   }
+  if (alarm.name === PORTAL_IMPORT_ALARM) {
+    await flushPortalImports();
+    await schedulePortalImports(await getPortalQueue());
+    return;
+  }
   if (alarm.name === ANSWER_UPLOAD_ALARM) {
     try {
       await flushAnswerUploads();
@@ -3661,8 +3684,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "CP_SET_PORTAL_QUOTA") {
       setPortalQuota(message.data || null);
       sendResponse({ ok: true, portalQuota: getPortalQuota() });
-      // Best-effort: if we have queued outcomes, try syncing now that we have an origin and likely auth cookies.
-      void flushPortalImportsSoon();
+      // Best-effort: if we have queued applies, try syncing now that we have an origin and likely auth cookies.
+      void getPortalQueue().then(schedulePortalImports);
       return;
     }
 
