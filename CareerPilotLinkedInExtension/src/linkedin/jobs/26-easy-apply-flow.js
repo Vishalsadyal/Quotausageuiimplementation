@@ -20,12 +20,22 @@ async function processEasyApplyModal(settings) {
   }
 
   // The first load regularly takes 5-6 seconds; give it time like a person would.
-  const isReady = await waitForModalReady(modal, 15000);
-  if (!isReady) {
+  let isReady = await waitForModalReady(modal, 15000);
+  if (!isReady && await isRunActive()) {
     captureDebugEvent("modal", "MODAL_STUCK_LOADING", describeModalState(getActiveModal()));
-    await logLine("⚠️ Easy Apply form still loading after 15s. Skipping job...", "warn");
-    return { submitted: false, skipped: true, reachedSubmit: false, reason: "Modal stuck loading (spinner timeout)" };
+    await logLine("⚠️ Easy Apply form still loading after 15s. Opening it once more...", "warn");
+    isReady = await reopenStuckForm(settings);
   }
+  if (!isReady) {
+    const seen = describeStuckForm();
+    captureDebugEvent("modal", "MODAL_STUCK_LOADING_AGAIN", describeModalState(getActiveModal()));
+    await logLine(`⚠️ Easy Apply form did not load (${seen}). Skipping job...`, "warn");
+    stuckFormsInARow += 1;
+    if (stuckFormsInARow >= MAX_STUCK_FORMS_IN_A_ROW) await pauseRunForStuckForms();
+    return { submitted: false, skipped: true, reachedSubmit: false, reason: `Modal stuck loading (spinner timeout): ${seen}` };
+  }
+  stuckFormsInARow = 0;
+  modal = getActiveModal() || modal;
 
   let activeSettings = {
     ...settings,

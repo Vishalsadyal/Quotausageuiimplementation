@@ -29,13 +29,79 @@ const ACTIVE_MODAL_SELECTORS = [
 // The Easy Apply form. LinkedIn's "Application sent" screen and the "Save this application?"
 // prompt match the same selectors, so they are skipped here; treating them as the form made
 // the next job look like it had no Next button.
+//
+// Other things on the page are dialogs too: LinkedIn's chat windows (role="dialog", and they stay open from page to
+// page), pop-ups, other extensions. The first match used to win, so an open chat was watched for a Next button
+// until "Modal stuck loading" on every job (2026-12-15: one user, 322 jobs in a row). Now: a dialog that looks like
+// the application form wins, then a visible one; chats and dialogs that were there before the click never count.
 function getActiveModal() {
+  let visible = null;
+  let first = null;
   for (const selector of ACTIVE_MODAL_SELECTORS) {
     for (const el of document.querySelectorAll(selector)) {
-      if (!isSaveApplicationPrompt(el) && !isPostApplyDialog(el)) return el;
+      if (isSaveApplicationPrompt(el) || isPostApplyDialog(el) || isChatWindow(el)) continue;
+      const shown = isVisibleElement(el);
+      if (shown && looksLikeApplyForm(el)) return el;
+      if (notTheFormDialogs.has(el)) continue;
+      if (shown && !visible) visible = el;
+      if (!first) first = el;
     }
   }
-  return null;
+  return visible || first;
+}
+
+// Dialogs already open before Easy Apply was clicked (filled by clearLeftoverDialogs).
+let notTheFormDialogs = new WeakSet();
+
+function isChatWindow(el) {
+  return Boolean(el?.closest?.("#msg-overlay, .msg-overlay-container, [class*='msg-overlay'], [class*='msg-convo-wrapper']"));
+}
+
+function looksLikeApplyForm(el) {
+  if (!el || isChatWindow(el)) return false;
+  if (el.matches(".jobs-easy-apply-modal, [data-view-name*='easy-apply-modal']")) return true;
+  const heading = normalizeLabel(el.querySelector("h2, h3, #dialog-header")?.textContent || "");
+  if (heading.startsWith("apply to ")) return true;
+  return Boolean(
+    el.querySelector("[componentkey^='easyApplyFieldFocus_'], .fb-dash-form-element, [class*='jobs-easy-apply-form'], .jobs-easy-apply-content") ||
+    findSubmitButton(el)
+  );
+}
+
+/** Short note on what was on screen, saved with a "stuck loading" skip so the cause can be seen afterwards. */
+function describeStuckForm() {
+  const modal = getActiveModal();
+  if (!modal) return "no form on the page";
+  const heading = String(modal.querySelector("h2, h3")?.textContent || modal.getAttribute("aria-label") || "no title").replace(/\s+/g, " ").trim().slice(0, 40);
+  return `"${heading}", ${isModalLoading(modal) ? "spinner" : "no spinner"}, ${getModalControls(modal, true).length} buttons`;
+}
+
+/**
+ * The form did not load: close it and press Easy Apply once more, like a person would.
+ * Returns true when the form is ready.
+ */
+async function reopenStuckForm(settings) {
+  await closePostSubmitUi(settings, { discardDraft: true });
+  await clearLeftoverDialogs(settings);
+  const action = await waitForApplyButtonFromDetailPane(settings, 4000, "stuck form retry");
+  if (action?.type !== "easy" || !action.button) return false;
+  await resilientClick(action.button, "Easy Apply (form did not load, trying again)");
+  return waitForModalReady(null, 15000);
+}
+
+// Forms that never loaded, one after the other. A few in a row means LinkedIn (or the connection) has a problem:
+// stop instead of skipping the whole list, and say what to do.
+const MAX_STUCK_FORMS_IN_A_ROW = 5;
+let stuckFormsInARow = 0;
+
+async function pauseRunForStuckForms() {
+  stuckFormsInARow = 0;
+  await logLine(`LinkedIn's application form did not load ${MAX_STUCK_FORMS_IN_A_ROW} times in a row. Run paused.`, "warn");
+  await sendMessage({ type: "CP_PAUSE" });
+  await botChat(
+    "LinkedIn's application form is not loading, so I paused the run to avoid skipping good jobs. Reload this LinkedIn page, open one Easy Apply form yourself to check that it loads, then press Resume.",
+    "warn"
+  );
 }
 
 // LinkedIn's confirmation after a submit ("Application sent" / "Applied to <company>").
@@ -125,6 +191,17 @@ async function clearLeftoverDialogs(settings) {
     captureDebugEvent("modal", "LEFTOVER_SAVE_PROMPT", {});
     await dismissSaveApplicationPrompt(prompt);
   }
+  // Pop-ups that cover the page are closed with their own X. Whatever stays open is remembered as "not the form".
+  const openDialogs = () => [...new Set(ACTIVE_MODAL_SELECTORS.flatMap((s) => Array.from(document.querySelectorAll(s))))]
+    .filter((el) => isVisibleElement(el) && !isChatWindow(el) && !el.closest("[id^='cp-']"));
+  for (const el of openDialogs()) {
+    if (looksLikeApplyForm(el) || !el.matches(".artdeco-modal, [aria-modal='true'], dialog[open]")) continue;
+    const x = getModalControls(el).find((b) => /^(dismiss|close)\b/i.test(String(b.getAttribute("aria-label") || "").trim()));
+    if (!x) continue;
+    await resilientClick(x, "Close pop-up before applying");
+    await waitUntil(() => !el.isConnected || !isVisibleElement(el), 1500, 150);
+  }
+  notTheFormDialogs = new WeakSet(openDialogs().filter((el) => !looksLikeApplyForm(el)));
 }
 
 // After clicking Next, LinkedIn shows a spinner while it saves the step. Wait for it like a
@@ -170,10 +247,17 @@ async function waitForModalOpen(timeoutMs = 4500) {
   return null;
 }
 
-async function waitForModalReady(modal, timeoutMs = 4500) {
-  if (!modal) return false;
+async function waitForModalReady(openedModal, timeoutMs = 4500) {
+  // Looked up again on every check: LinkedIn often swaps the loading dialog for a new one when the form arrives,
+  // and the old one, no longer on the page, never becomes ready.
+  let modal = getActiveModal() || openedModal;
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    modal = getActiveModal() || modal;
+    if (!modal) {
+      await sleep(250);
+      continue;
+    }
     const loading = isModalLoading(modal);
     const blocks = collectQuestionBlocks(modal);
     const nextBtn = findNextOrReviewButton(modal, { includeDisabled: true });
@@ -183,6 +267,7 @@ async function waitForModalReady(modal, timeoutMs = 4500) {
     }
     await sleep(250);
   }
+  if (!modal?.isConnected) return false;
   const finalBlocks = collectQuestionBlocks(modal);
   const finalNext = findNextOrReviewButton(modal, { includeDisabled: true });
   const finalSubmit = findSubmitButton(modal);

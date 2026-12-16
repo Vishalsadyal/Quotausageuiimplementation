@@ -778,7 +778,9 @@ async function runCycle(settings) {
       runStats.skipped += 1;
       const skipReason = result.reason || "Easy Apply modal could not reach submit stage";
       const reasonNorm = normalizeLabel(skipReason);
-      const reasonCode = result.reasonCode === "UNRESOLVED_QUESTION" || reasonNorm.includes("could not resolve")
+      const reasonCode = reasonNorm.startsWith("modal stuck loading")
+        ? "SUBMIT_NOT_REACHED"
+        : result.reasonCode === "UNRESOLVED_QUESTION" || reasonNorm.includes("could not resolve")
         ? "UNRESOLVED_QUESTION"
         : reasonNorm.includes("resume is required")
         ? "RESUME_REQUIRED"
