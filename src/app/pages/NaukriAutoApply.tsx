@@ -20,9 +20,9 @@ const MORE_NAUKRI_FAQS: FeatureFaq[] = [
       "If there is no saved answer and AI is not confident, the extension asks you in the sidebar. Your reply is saved to the answer bank for the next job.",
   },
   {
-    question: "Does Pro remove Naukri's daily apply limit?",
+    question: "Does Starter remove Naukri's daily apply limit?",
     answer:
-      "No. Pro removes the AutoApply CV limit on auto-applies. Naukri's own daily limit still applies, and the extension stops when Naukri says it has been reached.",
+      "No. Starter removes the AutoApply CV limit on auto-applies. Naukri's own daily limit still applies, and the extension stops when Naukri says it has been reached.",
   },
   {
     question: "Am I charged for skipped Naukri jobs?",
@@ -40,7 +40,7 @@ export default function NaukriAutoApply() {
         description="The AutoApply CV Chrome extension opens a sidebar on naukri.com, finds jobs that match your filters, applies with Naukri's own Apply button and answers the recruiter chatbot for you. The same extension you use for LinkedIn and Indeed."
         metrics={[
           { label: "Free plan", value: "3 / day", note: "Plus 30 free recruiter messages on signup" },
-          { label: "Pro", value: "₹99/month", note: "Unlimited auto-applies" },
+          { label: "Starter", value: "₹99 for 7 days", note: "Unlimited auto-applies" },
           { label: "Chatbot questions", value: "Answered", note: "Answer bank first, then AI" },
           { label: "Naukri daily limit", value: "Respected", note: "Stops when Naukri's limit is hit" },
         ]}
@@ -177,7 +177,7 @@ export default function NaukriAutoApply() {
             // GSC Dec 2026: "how many jobs can i apply in naukri per day" (and variants) rank ~11 here.
             title: "How many jobs can you apply to on Naukri per day?",
             description:
-              "Naukri limits how many jobs one account can apply to in a day. This is Naukri's own rule, not an AutoApply CV setting, and it applies even on the Pro plan. Naukri sets the number and can change it, so the reliable signal is the message Naukri shows when you reach it.",
+              "Naukri limits how many jobs one account can apply to in a day. This is Naukri's own rule, not an AutoApply CV setting, and it applies even on the Starter plan. Naukri sets the number and can change it, so the reliable signal is the message Naukri shows when you reach it.",
             bullets: [
               "The extension notices when Naukri shows its daily limit message and stops the run instead of trying again.",
               "Your AutoApply CV plan decides how many auto-applies you can use. Naukri's limit decides how many Naukri accepts. The lower of the two is what you can send in a day.",
@@ -210,16 +210,16 @@ export default function NaukriAutoApply() {
                   "3 auto-applies a day plus 30 free recruiter messages on signup. Each confirmed Naukri application uses 1 free daily apply, or 1 Hire once the daily applies are used.",
               },
               {
-                kicker: "Pro",
-                title: "₹99/month",
+                kicker: "Starter",
+                title: "₹99 for 7 days",
                 description:
                   "Unlimited auto-applies on Naukri, LinkedIn and Indeed. No Hires are spent. You are still limited by Naukri's own daily apply cap.",
               },
               {
-                kicker: "Pro Connect",
+                kicker: "Pro",
                 title: "₹499/month",
                 description:
-                  "Everything in Pro, plus all HR contacts matching your roles (WhatsApp numbers and emails), and Interview Call AI for live interviews.",
+                  "Everything in Starter, plus all HR contacts matching your roles (WhatsApp numbers and emails), and Interview Call AI for live interviews.",
               },
               {
                 kicker: "Hires",
@@ -260,7 +260,7 @@ export default function NaukriAutoApply() {
               {
                 title: "Need help?",
                 description:
-                  "Email help@autoapplycv.in with a screenshot of the sidebar. Pro users also get WhatsApp support.",
+                  "Email help@autoapplycv.in with a screenshot of the sidebar. Starter users also get WhatsApp support.",
               },
             ],
           },

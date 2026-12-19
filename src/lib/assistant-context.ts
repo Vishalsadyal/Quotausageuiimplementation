@@ -12,7 +12,7 @@ function fmtDate(value: Date | null | undefined) {
   return value ? new Date(value).toISOString().slice(0, 10) : "-";
 }
 
-/** Paid = an active Pro/Coach plan, or anyone who has bought Hires. */
+/** Paid = an active Starter/Max plan, or anyone who has bought Hires. */
 export function isPaidUser(user: { plan: string; hirePurchased: number }) {
   return user.plan !== "free" || user.hirePurchased > 0;
 }

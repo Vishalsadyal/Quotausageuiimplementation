@@ -7,7 +7,7 @@ import { trackCheckout } from "./checkout-tracking";
 export type PaidPlanId = "pro" | "connect" | "coach";
 export type CheckoutResult = { status: "paid" } | { status: "dismissed" } | { status: "failed"; message: string };
 
-const PLAN_TITLE: Record<PaidPlanId, string> = { pro: "Pro Plan", connect: "Pro Connect", coach: "Coach Plan" };
+const PLAN_TITLE: Record<PaidPlanId, string> = { pro: "Starter Plan", connect: "Pro", coach: "Max Plan" };
 
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
 
@@ -107,9 +107,9 @@ export async function startPlanSubscription(
 }
 
 /**
- * One-time payment for 30 days of a plan (no auto-renewal), so Razorpay shows a plain "Pay ₹99"
+ * One-time payment for a plan (its days are in src/lib/plans.ts PLAN_DAYS) (no auto-renewal), so Razorpay shows a plain "Pay ₹99"
  * screen with no autopay mandate terms. Same server calls as the Billing page's one-time purchase:
- * /api/billing/order creates the order, /api/billing/order/verify activates the plan for 30 days.
+ * /api/billing/order creates the order, /api/billing/order/verify activates the plan for the days on the order.
  */
 export async function startPlanPurchase(
   plan: PaidPlanId,
@@ -142,7 +142,7 @@ export async function startPlanPurchase(
         currency: order.currency,
         order_id: order.orderId,
         name: "AutoApply CV",
-        description: `${PLAN_TITLE[plan]} - ${cycle === "yearly" ? "1 year" : "30 days"}`,
+        description: `${PLAN_TITLE[plan]} - ${cycle === "yearly" ? "1 year" : `${order.days} days`}`,
         prefill: { name: prefill.name || "", email: prefill.email || "", contact: prefill.phone || "" },
         theme: { color: "#7C3AED" },
         handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {

@@ -19,7 +19,7 @@ type Summary = {
   rewards: Array<{ batch: number; plan: string; days: number; status: string; appliedAt: string | null; expiresAt: string | null }>;
 };
 
-const PLAN_NAME: Record<string, string> = { pro: "Pro", connect: "Pro Connect" };
+const PLAN_NAME: Record<string, string> = { pro: "Starter", connect: "Pro" };
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 export default function Referrals() {

@@ -9,7 +9,7 @@ const STARTER_QUESTIONS = [
   'How many applies do I have left today?',
   'Why did my last auto-apply run fail?',
   'How do I install and connect the Chrome extension?',
-  'What do I get with Pro?',
+  'What do I get with Starter?',
   'How can I improve my resume for my target roles?',
   'Which applications did I send this week?',
 ];
@@ -425,7 +425,7 @@ export function AssistantChat({
           ) : (
             <>
               Free plan: instant answers from our help library.{' '}
-              <Link to="/dashboard/billing" onClick={onClose} className="font-semibold text-indigo-600 underline">Upgrade to Pro</Link>
+              <Link to="/dashboard/billing" onClick={onClose} className="font-semibold text-indigo-600 underline">Upgrade to Starter</Link>
               {' '}for AI answers about anything on your account, plus WhatsApp support.
             </>
           )}

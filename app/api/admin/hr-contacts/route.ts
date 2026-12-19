@@ -9,7 +9,7 @@ import { istDay } from "src/lib/hr-contacts";
 //     &exp=0-1|1-3|3-5|5-8|8-99&location=&link=1|0&page=
 //   summary      pool totals, growth, WhatsApp / email checks, deliveries
 //   contributors users who collected the most contacts (HrContactSighting)
-//   receivers    Pro Connect users who got contacts (HrContactDelivery) and how many they messaged
+//   receivers    Pro users who got contacts (HrContactDelivery) and how many they messaged
 //   contacts     the pool, filtered, with who collected each one
 
 const DAY_MS = 24 * 60 * 60 * 1000;

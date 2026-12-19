@@ -1,6 +1,6 @@
 // FAQs for the feature landing pages. The pages render these and seoConfig turns the same
 // list into FAQPage JSON-LD, so the visible answers and the structured data never drift apart.
-// Prices must match src/lib/plans.ts (Pro ₹99/month, Pro Connect ₹499/month).
+// Prices must match src/lib/plans.ts (Starter ₹99 for 7 days, Pro ₹499/month).
 
 export type FeatureFaq = { question: string; answer: string };
 
@@ -8,7 +8,7 @@ export const NAUKRI_FAQS: FeatureFaq[] = [
   {
     question: "Is there a free Naukri auto apply tool?",
     answer:
-      "Yes. The AutoApply CV Chrome extension auto applies to Naukri jobs on the free plan: 3 auto-applies a day plus 30 free recruiter messages on signup. Pro (₹99/month) makes it unlimited.",
+      "Yes. The AutoApply CV Chrome extension auto applies to Naukri jobs on the free plan: 3 auto-applies a day plus 30 free recruiter messages on signup. Starter (₹99 for 7 days) makes it unlimited.",
   },
   {
     question: "Which Naukri jobs does it apply to?",
@@ -28,7 +28,7 @@ export const NAUKRI_FAQS: FeatureFaq[] = [
   {
     question: "How many jobs can I apply to on Naukri per day?",
     answer:
-      "Naukri sets a daily apply limit for each account and shows a message when you reach it; the number is Naukri's to set and can change. With AutoApply CV, the Free plan gives 3 auto-applies a day across LinkedIn, Naukri and Indeed, and Pro (₹99/month) is unlimited, so on Pro Naukri's own limit is the only cap.",
+      "Naukri sets a daily apply limit for each account and shows a message when you reach it; the number is Naukri's to set and can change. With AutoApply CV, the Free plan gives 3 auto-applies a day across LinkedIn, Naukri and Indeed, and Starter (₹99 for 7 days) is unlimited, so on Starter Naukri's own limit is the only cap.",
   },
   {
     question: "How do I enable auto apply in Naukri?",
@@ -51,7 +51,7 @@ export const INDEED_FAQS: FeatureFaq[] = [
   {
     question: "Can I auto apply to Indeed jobs for free?",
     answer:
-      "Yes. The free plan gives 3 auto-applies a day plus 30 free recruiter messages on signup, and each confirmed Indeed application uses one. Pro (₹99/month) is unlimited.",
+      "Yes. The free plan gives 3 auto-applies a day plus 30 free recruiter messages on signup, and each confirmed Indeed application uses one. Starter (₹99 for 7 days) is unlimited.",
   },
   {
     question: "Which Indeed jobs does the bot apply to?",
@@ -97,7 +97,7 @@ export const INTERVIEW_CALL_AI_FAQS: FeatureFaq[] = [
   {
     question: "How much does Interview Call AI cost?",
     answer:
-      "It is included in the Pro Connect plan at ₹499/month, which also includes everything in Pro and daily HR contacts.",
+      "It is included in the Pro plan at ₹499/month, which also includes everything in Starter and daily HR contacts.",
   },
 ];
 
@@ -115,7 +115,7 @@ export const HR_CONTACTS_FAQS: FeatureFaq[] = [
   {
     question: "How much does it cost?",
     answer:
-      "HR Contacts is part of the Pro Connect plan at ₹499/month. Pro Connect includes everything in Pro, plus Interview Call AI.",
+      "HR Contacts is part of the Pro plan at ₹499/month. Pro includes everything in Starter, plus Interview Call AI.",
   },
   {
     question: "Do I pay extra to message the recruiters?",
@@ -135,7 +135,7 @@ export const HOME_FAQS: FeatureFaq[] = [
   {
     question: "Is AutoApply CV free?",
     answer:
-      "Yes. The Free plan costs ₹0 and gives you 3 auto-applies a day on LinkedIn, Naukri and Indeed, plus 30 free recruiter messages on signup. Pro at ₹99/month makes auto apply unlimited.",
+      "Yes. The Free plan costs ₹0 and gives you 3 auto-applies a day on LinkedIn, Naukri and Indeed, plus 30 free recruiter messages on signup. Starter at ₹99 for 7 days makes auto apply unlimited.",
   },
   {
     question: "What is AutoApply CV?",
@@ -179,27 +179,27 @@ export const PRICING_FAQS: FeatureFaq[] = [
   {
     question: "How much does AutoApply CV cost?",
     answer:
-      "Free is ₹0 with 3 auto-applies a day and 30 free recruiter messages on signup. Pro costs ₹99/month for unlimited auto apply, and Pro Connect costs ₹499/month and adds HR Contacts and Interview Call AI.",
+      "Free is ₹0 with 3 auto-applies a day and 30 free recruiter messages on signup. Starter costs ₹99 for 7 days of unlimited auto apply. Pro costs ₹499/month and adds HR Contacts and Interview Call AI. Max costs ₹999/month and adds 1-on-1 help.",
   },
   {
-    question: "What does AutoApply CV Pro cost and what is included?",
+    question: "What does AutoApply CV Starter cost and what is included?",
     answer:
-      "Pro costs ₹99/month. It includes unlimited auto apply on LinkedIn, Naukri and Indeed, unlimited recruiter messages, AI answers for new screening questions, the AI assistant and resume tools, a cover letter generator and priority WhatsApp support.",
+      "Starter costs ₹99 for 7 days. It includes unlimited auto apply on LinkedIn, Naukri and Indeed, unlimited recruiter messages, AI answers for new screening questions, the AI assistant and resume tools, a cover letter generator and priority WhatsApp support.",
   },
   {
-    question: "What is the difference between Pro and Pro Connect?",
+    question: "What is the difference between Starter and Pro?",
     answer:
-      "Pro (₹99/month) gives unlimited auto apply and recruiter outreach. Pro Connect (₹499/month) includes everything in Pro, plus all HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.",
+      "Starter (₹99 for 7 days) gives unlimited auto apply and recruiter outreach. Pro (₹499/month) includes everything in Starter, plus all HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.",
   },
   {
     question: "Is there a yearly plan?",
     answer:
-      "Yes. A yearly plan is paid once for 12 months and costs the same as 10 months, so 2 months are free. Pro yearly is ₹990 and Pro Connect yearly is ₹4,990.",
+      "Yes. A yearly plan is paid once for 12 months and costs the same as 10 months, so 2 months are free. Pro yearly is ₹4,990 and Max yearly is ₹9,990.",
   },
   {
     question: "What are Hires on AutoApply CV?",
     answer:
-      "Hires are pay-as-you-go credits, mainly for Free users: ₹1 = 1 Hire, with a minimum top-up of ₹49. After your 3 free daily applies, each successful application or recruiter message uses 1 Hire. Pro plans do not need Hires.",
+      "Hires are pay-as-you-go credits, mainly for Free users: ₹1 = 1 Hire, with a minimum top-up of ₹49. After your 3 free daily applies, each successful application or recruiter message uses 1 Hire. Starter plans do not need Hires.",
   },
   {
     question: "Am I charged for skipped or failed applications?",
@@ -217,12 +217,12 @@ export const FEATURES_FAQS: FeatureFaq[] = [
   {
     question: "What features does AutoApply CV have?",
     answer:
-      "Auto apply on LinkedIn, Naukri and Indeed from one Chrome extension, a saved screening answer bank, WhatsApp and email recruiter outreach, an AI resume builder with ATS keyword tailoring, and an application tracker. Pro Connect adds HR Contacts and Interview Call AI.",
+      "Auto apply on LinkedIn, Naukri and Indeed from one Chrome extension, a saved screening answer bank, WhatsApp and email recruiter outreach, an AI resume builder with ATS keyword tailoring, and an application tracker. Pro adds HR Contacts and Interview Call AI.",
   },
   {
     question: "Which features are included in the free plan?",
     answer:
-      "The Free plan includes 3 auto-applies a day on LinkedIn, Naukri and Indeed, 30 free recruiter messages on signup, saved screening answers, the application tracker and the resume builder. Unlimited auto apply needs Pro at ₹99/month.",
+      "The Free plan includes 3 auto-applies a day on LinkedIn, Naukri and Indeed, 30 free recruiter messages on signup, saved screening answers, the application tracker and the resume builder. Unlimited auto apply needs Starter at ₹99 for 7 days.",
   },
   {
     question: "Can AutoApply CV message recruiters on WhatsApp?",
@@ -232,12 +232,12 @@ export const FEATURES_FAQS: FeatureFaq[] = [
   {
     question: "What are HR Contacts?",
     answer:
-      "HR Contacts is part of Pro Connect (₹499/month): every recruiter contact that matches your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. New ones are emailed to you every morning and you can message them free in 1 click.",
+      "HR Contacts is part of Pro (₹499/month): every recruiter contact that matches your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. New ones are emailed to you every morning and you can message them free in 1 click.",
   },
   {
     question: "What is Interview Call AI?",
     answer:
-      "Interview Call AI is a dashboard page you keep open during an interview or client call. It listens and shows a short answer to each question from your own notes, works with Zoom, Google Meet, Teams or a phone on speaker, and is included in Pro Connect.",
+      "Interview Call AI is a dashboard page you keep open during an interview or client call. It listens and shows a short answer to each question from your own notes, works with Zoom, Google Meet, Teams or a phone on speaker, and is included in Pro.",
   },
   {
     question: "Does AutoApply CV have an AI resume builder?",
@@ -305,9 +305,9 @@ export const PRODUCT_FAQS: FeatureFaq[] = [
       "Yes. The Free plan gives 3 auto-applies a day and 30 free recruiter messages on signup. You can top up Hires or upgrade when you need more.",
   },
   {
-    question: "What is the difference between Pro and Pro Connect?",
+    question: "What is the difference between Starter and Pro?",
     answer:
-      "Pro (₹99/month) gives unlimited auto apply and outreach, the AI Assistant and AI resume tools. Pro Connect (₹499/month) adds HR Contacts, Interview Call AI and the Upwork Proposal Copilot.",
+      "Starter (₹99 for 7 days) gives unlimited auto apply and outreach, the AI Assistant and AI resume tools. Pro (₹499/month) adds HR Contacts, Interview Call AI and the Upwork Proposal Copilot.",
   },
   {
     question: "How are screening questions answered?",
@@ -329,7 +329,7 @@ export const CHROME_EXTENSION_FAQS: FeatureFaq[] = [
   {
     question: "Is the AutoApply CV Chrome extension free?",
     answer:
-      "Yes. It includes 3 free auto-applies a day and full use of the screening answer bank. Each confirmed application on LinkedIn, Naukri or Indeed uses 1 free daily apply or 1 Hire, and Pro (₹99/month) is unlimited.",
+      "Yes. It includes 3 free auto-applies a day and full use of the screening answer bank. Each confirmed application on LinkedIn, Naukri or Indeed uses 1 free daily apply or 1 Hire, and Starter (₹99 for 7 days) is unlimited.",
   },
   {
     question: "How do I install and set up the auto apply Chrome extension?",

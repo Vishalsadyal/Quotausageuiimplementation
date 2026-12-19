@@ -11,6 +11,7 @@ import { badAnswerReason, isEchoAnswer } from "src/lib/screening-answer-guard";
 // General profile answers: only a question asking that same thing may write them.
 const PROFILE_KEYS = new Set(["years_of_experience", "notice_period_days", "notice_period", "current_ctc", "expected_ctc"]);
 import { latestAnswerRows } from "src/lib/latest-answers";
+import { normalizeSalaryAnswer, SINGLE_ANSWER_KEYS, singleAnswerKindOf, type SingleAnswerKind } from "src/lib/salary-answers";
 import {
   AnswerType,
   SourceType,
@@ -207,6 +208,35 @@ export async function POST(req: NextRequest) {
       return fail(`Answer not saved: ${rejected[0]?.reason || "not a real answer"}`, 422);
     }
 
+    // One answer each for current CTC, expected CTC and the professional summary, whatever the question's wording
+    // (src/lib/salary-answers.ts). A picked salary option ("5-8 Lakhs") is not saved: the rule answers those.
+    const salaryKinds = new Set<SingleAnswerKind>();
+    for (let i = answersList.length - 1; i >= 0; i--) {
+      const item = answersList[i];
+      const kind = singleAnswerKindOf(item.questionKey) || (item.questionLabel ? singleAnswerKindOf(item.questionLabel) : null);
+      if (!kind) continue;
+      const salary = kind === "current" || kind === "expected";
+      if (salary && (!/\d/.test(item.answer) || item.answerType === "boolean" || item.answerType === "choice" || item.answerType === "multiselect")) {
+        answersList.splice(i, 1);
+        continue;
+      }
+      if (kind === "summary" && (item.answerType === "boolean" || item.answerType === "choice")) {
+        answersList.splice(i, 1);
+        continue;
+      }
+      if (salary) item.answer = normalizeSalaryAnswer(item.questionLabel, item.answer);
+      item.questionKey = SINGLE_ANSWER_KEYS[kind].key;
+      item.questionLabel = SINGLE_ANSWER_KEYS[kind].label;
+      item.answerType = kind === "exclude" ? "multiselect" : "text";
+      salaryKinds.add(kind);
+    }
+    if (!answersList.length) return ok("Not saved: salary questions use your Current / Expected CTC", { count: 0 });
+    // The same salary sent twice in one batch: keep the first (newest-wins order of the batch).
+    for (let i = answersList.length - 1; i >= 0; i--) {
+      if (answersList.findIndex((a) => a.questionKey === answersList[i].questionKey) !== i) answersList.splice(i, 1);
+    }
+    if (salaryKinds.size) await removeOtherSalaryAnswers(userId, salaryKinds);
+
     // A summary or other free-text answer is text, even when it has commas and was sent as multiselect.
     for (const item of answersList) {
       if (forcedScreeningAnswerType(item.questionKey)) item.answerType = "text";
@@ -254,4 +284,18 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     return handleApiError(error, "Failed to save screening answer");
   }
+}
+
+/** Deletes the per-question copies ("What is your current CTC in Lacs", "Summary of experience", ...) of these kinds. */
+async function removeOtherSalaryAnswers(userId: string, kinds: Set<SingleAnswerKind>) {
+  const rows = await latestAnswerRows(userId).catch(() => []);
+  const keep = new Set(Object.values(SINGLE_ANSWER_KEYS).map((k) => k.key));
+  const keys = rows.map((r) => r.questionKey).filter((k) => !keep.has(k) && kinds.has(singleAnswerKindOf(k) as SingleAnswerKind));
+  if (!keys.length) return;
+  await prisma.$executeRaw`
+    DELETE FROM "AuditLog"
+    WHERE "actorUserId" = ${userId}
+      AND "action" = 'user.screening_answer_saved'
+      AND trim("metadataJson"->>'questionKey') = ANY(${keys})
+  `;
 }

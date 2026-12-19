@@ -7,6 +7,7 @@ import { onboardingSchema } from "src/lib/schemas";
 import { toClientUser } from "src/lib/auth";
 import { writeAuditLog } from "src/lib/audit";
 import { hasCompletedRequiredOnboarding } from "src/lib/onboarding";
+import { setupPaymentDue } from "src/lib/setup-lock";
 import { z } from "zod";
 
 const onboardingDraftSchema = z.object({
@@ -155,6 +156,9 @@ export async function POST(req: NextRequest) {
     const userId = authResult.auth.user.id;
     const existing = await prisma.user.findUnique({ where: { id: userId } });
     if (!existing) return fail("User not found", 404, "USER_NOT_FOUND");
+
+    // The plan screen is only in the browser: check here too, so setup can't be finished without paying.
+    if (await setupPaymentDue(existing)) return fail("Choose a plan to finish your setup.", 402, "PAYMENT_REQUIRED");
 
     const user = await prisma.user.update({
       where: { id: userId },

@@ -156,7 +156,7 @@ function ensurePanel() {
     <div class="cp-controls">
       <div class="cp-run-mode">
         <div class="cp-metric-pill cp-metric-quota" id="cp-wallet">
-          <span class="cp-svg-icon cp-icon-primary">${ICONS.coin}</span>
+          <span class="cp-svg-icon cp-icon-primary">${ICONS.shield}</span>
           <span id="cp-wallet-text">Free Quota</span>
         </div>
         <button id="cp-upgrade" class="cp-upgrade-btn" type="button" hidden title="You are out of Hires. See plans and upgrade.">Upgrade</button>
@@ -176,7 +176,7 @@ function ensurePanel() {
     <div class="cp-tab-bar">
       <button id="cp-tab-applied" class="cp-tab"><span>Applied</span><b class="cp-tab-count" id="cp-count-applied" hidden>0</b></button>
       <button id="cp-tab-skipped" class="cp-tab"><span>Skipped</span><b class="cp-tab-count" id="cp-count-skipped" hidden>0</b></button>
-      <button id="cp-tab-feed" class="cp-tab cp-active"><span>Activity</span></button>
+      <button id="cp-tab-feed" class="cp-tab cp-active">${ICONS.activity}<span>Activity</span></button>
     </div>
     <div class="cp-log" id="cp-log" aria-live="polite"></div>
   `;

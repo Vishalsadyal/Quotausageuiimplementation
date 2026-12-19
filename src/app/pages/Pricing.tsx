@@ -21,15 +21,16 @@ type Plan = {
   gradient: string;
   badge?: string;
   customPriceLabel?: string;
+  /** Days one purchase lasts when it is not a month (no yearly price then). */
+  days?: number;
 };
 
 /**
  * Regular monthly prices shown struck through next to the price paid. Each must be a REAL regular price (Indian
  * consumer rules on misleading discounts): only fill in prices you actually charge or charged.
- * Pro Connect has none until it has really been sold at a higher price.
+ * The three job seeker plans have none: they were never sold at a higher price.
  */
 const REGULAR_PRICE: Record<string, number> = {
-  Pro: 499,
   'Team 50': 12500,
   'Team 150': 30000,
   'Team 300': 54000,
@@ -102,7 +103,7 @@ function agencyMailto(plan: string) {
 const AGENCY_INCLUDES = [
   { icon: LayoutDashboard, title: 'One team dashboard', text: "Every candidate's applications today, this week and in total, with who needs attention." },
   { icon: FileSpreadsheet, title: 'Bulk import', text: 'Upload up to 200 CVs at once or import a spreadsheet; name, email, phone, roles and city are read for you.' },
-  { icon: Crown, title: 'Team Pro for candidates', text: 'Every active candidate gets Pro while your plan runs: no daily limits, no upgrade prompts.' },
+  { icon: Crown, title: 'Team Pro for candidates', text: 'Every active candidate gets Team Pro while your plan runs: no daily limits, no upgrade prompts.' },
   { icon: KeyRound, title: 'Saved job site logins', text: 'Each candidate\'s Naukri, LinkedIn and Indeed login, stored encrypted. The extension logs in for you.' },
   { icon: BellRing, title: 'OTP alerts', text: 'A Chrome notification the moment a job site asks for a code, so nothing gets stuck.' },
   { icon: UserRound, title: 'One-click candidate login', text: 'Open any candidate in a private window with their job site ready, without logging out.' },
@@ -170,12 +171,13 @@ export default function Pricing() {
       gradient: 'from-gray-600 to-gray-700'
     },
     {
-      name: 'Pro',
+      name: 'Starter',
       icon: Crown,
       monthlyPrice: 99,
-      yearlyPrice: 588,
-      customPriceLabel: '₹99 / month',
-      description: 'Unlimited auto apply',
+      yearlyPrice: 0,
+      days: 7,
+      customPriceLabel: '₹99 / 7 days',
+      description: 'Unlimited auto apply for a week',
       features: [
         'Unlimited auto applies',
         'Unlimited recruiter messages',
@@ -184,29 +186,47 @@ export default function Pricing() {
         'Cover letter generator',
         'Priority WhatsApp support'
       ],
-      cta: 'Start Pro (₹99/mo)',
-      popular: true,
-      gradient: 'from-[#6047f5] via-[#6047f5] to-[#4932cf]',
-      badge: 'LIMITED OFFER • 80% OFF'
+      cta: 'Get Starter (₹99)',
+      popular: false,
+      gradient: 'from-[#6047f5] via-[#6047f5] to-[#4932cf]'
     },
     {
-      name: 'Pro Connect',
+      name: 'Pro',
       icon: Contact,
       monthlyPrice: 499,
       yearlyPrice: 0,
       customPriceLabel: '₹499 / month',
-      description: 'Pro plus recruiter contacts',
+      description: 'Starter plus recruiter contacts',
       features: [
-        'Everything in Pro',
+        'Everything in Starter',
         'Full list of HR contacts for your roles',
         'Verified WhatsApp numbers and emails',
         'Daily contacts email',
         'Interview Call AI',
         'Upwork Proposal Copilot'
       ],
-      cta: 'Start Pro Connect (₹499/mo)',
+      cta: 'Get Pro (₹499/mo)',
+      popular: true,
+      gradient: 'from-emerald-600 to-teal-600',
+      badge: 'RECOMMENDED'
+    },
+    {
+      name: 'Max',
+      icon: UserRound,
+      monthlyPrice: 999,
+      yearlyPrice: 0,
+      customPriceLabel: '₹999 / month',
+      description: 'Pro plus 1-on-1 help',
+      features: [
+        'Everything in Pro',
+        '1 resume & LinkedIn review a month',
+        '1 mock interview a month',
+        'WhatsApp help from a mentor',
+        'Personal job search plan'
+      ],
+      cta: 'Get Max (₹999/mo)',
       popular: false,
-      gradient: 'from-emerald-600 to-teal-600'
+      gradient: 'from-gray-800 to-gray-900'
     },
     {
       name: 'Custom Hires',
@@ -221,7 +241,7 @@ export default function Pricing() {
         'Skipped or failed are free',
         '1 Hire per recruiter message',
         'Used after 3 free daily applies',
-        'Not needed on Pro plans'
+        'Not needed on paid plans'
       ],
       cta: 'Top up Hires',
       popular: false,
@@ -230,7 +250,7 @@ export default function Pricing() {
   ];
 
   const billingRules = [
-    { event: 'Application submitted successfully (LinkedIn, Naukri or Indeed)', charged: true, note: 'Counts as 1 free daily apply or 1 Hire credit. Unlimited on Pro and Pro Connect.' },
+    { event: 'Application submitted successfully (LinkedIn, Naukri or Indeed)', charged: true, note: 'Counts as 1 free daily apply or 1 Hire credit. Unlimited on Starter and Pro.' },
     { event: 'Skipped: External Apply only', charged: false, note: 'Not counted when easy-apply-only is enabled.' },
     { event: 'Skipped: Already applied / cache hit', charged: false, note: 'Duplicate prevention avoids repeat charging.' },
     { event: 'Skipped: Validation error (form blocked)', charged: false, note: 'Run pauses and asks for corrected answer.' },
@@ -238,7 +258,7 @@ export default function Pricing() {
   ];
 
   const handleSelectPlan = (planName: string) => {
-    if (billingCycle === 'yearly' && planName !== 'Free' && planName !== 'Custom Hires' && isAuthenticated) {
+    if (billingCycle === 'yearly' && (planName === 'Pro' || planName === 'Max') && isAuthenticated) {
       navigate('/dashboard/billing?cycle=yearly');
       return;
     }
@@ -246,11 +266,9 @@ export default function Pricing() {
       navigate('/dashboard/billing');
       return;
     }
-    if (planName === 'Pro Connect') {
-      navigate('/signup?plan=connect');
-      return;
-    }
-    navigate(`/signup?plan=${planName.toLowerCase().replace(/\s+/g, '-')}`);
+    // Plan codes are older than the names shown (src/lib/plans.ts).
+    const code = { 'Pro': 'connect', 'Max': 'coach', Starter: 'pro' }[planName] || 'free';
+    navigate(`/signup?plan=${code}`);
   };
 
   return (
@@ -443,11 +461,11 @@ export default function Pricing() {
 
       <section className={`bg-white pt-10 pb-16 ${audience === 'agency' ? 'hidden' : ''}`}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid items-stretch gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid items-stretch gap-4 md:grid-cols-2 lg:grid-cols-5">
             {plans.map((plan, index) => (
               <div
                 key={index}
-                className={`relative flex h-full flex-col rounded-3xl p-6 transition-all duration-300 ${
+                className={`relative flex h-full flex-col rounded-3xl p-5 transition-all duration-300 ${
                   plan.popular
                     ? 'bg-[#6047f5] text-white shadow-2xl lg:scale-[1.03] border-4 border-purple-300'
                     : 'bg-gradient-to-br from-white to-gray-50 border-2 border-gray-200 hover:border-purple-300 hover:shadow-xl'
@@ -468,7 +486,7 @@ export default function Pricing() {
 
                 <div className="mb-5 min-h-[76px]">
                   <CutPrice plan={plan.name} price={plan.monthlyPrice} dark={plan.popular} months={billingCycle === 'yearly' ? 12 : 1} paidMonths={billingCycle === 'yearly' ? 10 : 1} />
-                  {billingCycle === 'yearly' && plan.monthlyPrice > 0 ? (
+                  {billingCycle === 'yearly' && plan.monthlyPrice > 0 && !plan.days ? (
                     // Yearly view: the total for 12 months of the monthly price.
                     <>
                       <div className="flex items-baseline gap-2">
@@ -484,7 +502,7 @@ export default function Pricing() {
                   ) : (
                   <div className="flex items-baseline gap-2">
                     {plan.customPriceLabel ? (
-                      <span className={`text-3xl font-bold ${plan.popular ? 'text-white' : 'text-gray-900'}`}>{plan.customPriceLabel}</span>
+                      <span className={`text-2xl font-bold ${plan.popular ? 'text-white' : 'text-gray-900'}`}>{plan.customPriceLabel}</span>
                     ) : (
                       <>
                         <span className={`text-4xl font-bold ${plan.popular ? 'text-white' : 'text-gray-900'}`}>
@@ -497,9 +515,9 @@ export default function Pricing() {
                     )}
                   </div>
                   )}
-                  {/^Pro/.test(plan.name) && (
+                  {plan.monthlyPrice > 0 && (
                     <div className={`mt-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-bold ${plan.popular ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-                      {billingCycle === 'yearly' ? underPerDay(plan.monthlyPrice * 10, 365) : underPerDay(plan.monthlyPrice)}
+                      {plan.days ? underPerDay(plan.monthlyPrice, plan.days) : billingCycle === 'yearly' ? underPerDay(plan.monthlyPrice * 10, 365) : underPerDay(plan.monthlyPrice)}
                     </div>
                   )}
                 </div>
@@ -525,7 +543,9 @@ export default function Pricing() {
                       : 'bg-[#6047f5] text-white hover:shadow-xl hover:scale-105'
                   }`}
                 >
-                  {plan.cta}
+                  {billingCycle === 'yearly' && plan.monthlyPrice > 0 && !plan.days
+                    ? `Get ${plan.name} (₹${(plan.monthlyPrice * 10).toLocaleString('en-IN')}/yr)`
+                    : plan.cta}
                   <ArrowRight className="w-5 h-5" />
                 </button>
               </div>
@@ -600,10 +620,10 @@ export default function Pricing() {
               <Link to="/naukri-auto-apply" className="font-semibold text-purple-700 hover:underline">Naukri auto apply</Link>{' '}
               with recruiter chatbot answers, and{' '}
               <Link to="/indeed-auto-apply" className="font-semibold text-purple-700 hover:underline">Indeed auto apply</Link>{' '}
-              for "Easily apply" jobs. Free gives you 3 applies a day, and Pro makes it unlimited.
+              for "Easily apply" jobs. Free gives you 3 applies a day, and Starter makes it unlimited.
             </p>
             <p>
-              Pro Connect adds{' '}
+              Pro adds{' '}
               <Link to="/hr-whatsapp-contacts" className="font-semibold text-purple-700 hover:underline">HR WhatsApp contacts</Link>{' '}
               (every recruiter contact matching your roles) and{' '}
               <Link to="/interview-call-ai" className="font-semibold text-purple-700 hover:underline">Interview Call AI</Link>{' '}
@@ -637,7 +657,7 @@ export default function Pricing() {
 
           <h2 className="text-4xl lg:text-5xl font-bold mb-6">Start your journey today</h2>
 
-          <p className="text-xl text-purple-100 mb-12">Free starts at ₹0 with 3/day. Pro is ₹99/month unlimited. Pro Connect is ₹499/month.</p>
+          <p className="text-xl text-purple-100 mb-12">Free starts at ₹0 with 3/day. Starter is ₹99 for 7 unlimited days. Pro is ₹499/month.</p>
 
           <button
             onClick={() => handleSelectPlan('Free')}

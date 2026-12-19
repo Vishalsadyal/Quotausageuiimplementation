@@ -168,7 +168,7 @@ export default function Overview() {
   return (
     <div className="space-y-4">
       <DashboardPromoBanner />
-      {/* Paid users: Pro -> Pro Connect, Pro Connect -> Coach, same style as the free banner above */}
+      {/* Paid users: Starter -> Pro, Pro -> Max, same style as the free banner above */}
       <UpsellCard />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       {/* Left Column: Recent Applications with Infinite Scroll */}

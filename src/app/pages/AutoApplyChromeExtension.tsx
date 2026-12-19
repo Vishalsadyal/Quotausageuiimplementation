@@ -15,7 +15,7 @@ const MORE_EXTENSION_FAQS: FeatureFaq[] = [
   {
     question: "Does it submit Upwork proposals for me?",
     answer:
-      "No. On Pro Connect, the Upwork Proposal Copilot writes the cover letter and answers, but you review and submit every proposal yourself.",
+      "No. On Pro, the Upwork Proposal Copilot writes the cover letter and answers, but you review and submit every proposal yourself.",
   },
 ];
 
@@ -140,7 +140,7 @@ export default function AutoApplyChromeExtension() {
                 "Works only on \"Easily apply\" jobs and keeps everything in the same tab. It pauses for \"verify you're human\" checks so you can complete them yourself.",
             },
             {
-              kicker: "Upwork · Pro Connect",
+              kicker: "Upwork · Pro",
               title: "Proposal Copilot",
               description:
                 "Finds the newest jobs that match you, writes an AI cover letter and answers client questions. It never submits a proposal by itself. You read, edit and submit.",

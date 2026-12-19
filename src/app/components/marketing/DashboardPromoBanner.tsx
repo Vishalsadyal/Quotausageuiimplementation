@@ -105,7 +105,7 @@ export function DashboardPromoBanner() {
         amount: orderData.amount,
         currency: orderData.currency,
         name: "AutoApply CV",
-        description: "Pro Upgrade - ₹99 Flash Offer",
+        description: "Starter Plan - ₹99 for 7 days",
         order_id: orderData.orderId,
         prefill: {
           name: user?.name || "",
@@ -139,7 +139,7 @@ export function DashboardPromoBanner() {
             }
 
             tracker.paid();
-            toast.success("🎉 Upgrade successful! You now have full Pro Auto-Apply access.");
+            toast.success("🎉 Upgrade successful! You now have full Starter Auto-Apply access.");
             await refreshUser();
           } catch (err) {
             tracker.failed("payment_verification", err);
@@ -183,20 +183,18 @@ export function DashboardPromoBanner() {
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-purple-100 text-xs font-medium">
               <Sparkles className="w-3 h-3 text-purple-300" />
-              Active Job Seeker Deal
+              7 days, no autopay
             </span>
           </div>
 
           <div>
             <h2 className="text-xl md:text-2xl font-black text-white tracking-tight leading-snug">
-              Boost Your Interviews: Get Pro Auto-Apply for only{" "}
+              Boost Your Interviews: Get Starter Auto-Apply for only{" "}
               <span className="text-amber-300 underline decoration-amber-400 decoration-wavy underline-offset-4">
                 ₹99
               </span>{" "}
-              <span className="text-sm md:text-base line-through text-purple-300 font-normal ml-1">
-                ₹499
-              </span>
-              <span className="ml-2 inline-block rounded-full bg-emerald-400/20 px-2.5 py-0.5 align-middle text-xs font-bold text-emerald-300">{underPerDay(99)}</span>
+              for 7 days
+              <span className="ml-2 inline-block rounded-full bg-emerald-400/20 px-2.5 py-0.5 align-middle text-xs font-bold text-emerald-300">{underPerDay(99, 7)}</span>
             </h2>
             <p className="text-xs md:text-sm text-purple-100 mt-1 leading-relaxed">
               Skip the 3/day free cap. Auto-apply without limits on LinkedIn, Naukri and Indeed, and unlock recruiter emails and phones.
@@ -267,7 +265,7 @@ export function DashboardPromoBanner() {
               ) : (
                 <>
                   <Zap className="w-4 h-4 fill-gray-950 text-gray-950" />
-                  <span>Upgrade to Pro for ₹99</span>
+                  <span>Upgrade to Starter for ₹99</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

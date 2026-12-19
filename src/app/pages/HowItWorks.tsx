@@ -123,7 +123,7 @@ export default function HowItWorks() {
     {
       step: 'Step 8',
       title: 'Upgrade when you need more',
-      detail: 'Move to Pro for unlimited auto apply and outreach, or Pro Connect for daily HR contacts, Interview Call AI and the Upwork Proposal Copilot. Free users can also top up Hires and pay only for what they use.',
+      detail: 'Move to Starter for unlimited auto apply and outreach, or Pro for daily HR contacts, Interview Call AI and the Upwork Proposal Copilot. Free users can also top up Hires and pay only for what they use.',
     },
   ];
 
@@ -158,14 +158,14 @@ export default function HowItWorks() {
       detail: '3 auto-applies a day plus 30 free recruiter messages on signup. Top up Hires (₹1 = 1 Hire, minimum ₹49) if you want to do more.',
     },
     {
-      name: 'Pro',
-      price: '₹99/month',
+      name: 'Starter',
+      price: '₹99 for 7 days',
       detail: 'Unlimited auto apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant, AI resume tools and WhatsApp support.',
     },
     {
-      name: 'Pro Connect',
+      name: 'Pro',
       price: '₹499/month',
-      detail: 'Everything in Pro, plus all HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.',
+      detail: 'Everything in Starter, plus all HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.',
     },
   ];
 
@@ -196,7 +196,7 @@ export default function HowItWorks() {
     },
     {
       problem: 'I hit my free daily limit',
-      fix: 'Free gives 3 auto-applies a day. Wait for the next day, top up Hires, or move to Pro for unlimited auto apply.',
+      fix: 'Free gives 3 auto-applies a day. Wait for the next day, top up Hires, or move to Starter for unlimited auto apply.',
     },
   ];
 
@@ -216,7 +216,7 @@ export default function HowItWorks() {
     },
     {
       question: 'Are plans monthly or yearly?',
-      answer: 'Both. Monthly plans run for 30 days at a time, and yearly plans are paid once for 12 months at the price of 10 months. For billing questions write to billing@autoapplycv.in.',
+      answer: 'Starter is a single 7-day payment. Pro and Max run for 30 days at a time, and their yearly plans are paid once for 12 months at the price of 10 months. For billing questions write to billing@autoapplycv.in.',
     },
   ];
   const faqs = [...HOW_IT_WORKS_FAQS, ...moreFaqs];
@@ -374,7 +374,7 @@ export default function HowItWorks() {
               { time: 'Day 2-3', action: 'Get job matches', result: 'Receive 20-50 compatible jobs' },
               { time: 'Week 1', action: 'Apply to positions', result: 'Send 10-30 tailored applications' },
               { time: 'Week 2-3', action: 'Reach recruiters directly', result: 'Message recruiters on WhatsApp or email from the dashboard' },
-              { time: 'Week 4-6', action: 'Interview calls', result: 'Interview Call AI shows short answers from your notes (Pro Connect)' }
+              { time: 'Week 4-6', action: 'Interview calls', result: 'Interview Call AI shows short answers from your notes (Pro)' }
             ].map((milestone, index) => (
               <div key={index} className="flex gap-6 items-start">
                 <div className="flex-shrink-0 w-32">
@@ -451,7 +451,7 @@ export default function HowItWorks() {
         <div className="max-w-6xl mx-auto px-6 lg:px-8">
           <h2 className="text-4xl font-bold text-gray-900 mb-4 text-center">Upgrade options</h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto mb-10 text-center">
-            Start free and upgrade only if you need more. Monthly plans run for 30 days at a time, and yearly plans cost the same as 10 months (2 months free). Agencies can manage many candidates on Team plans.
+            Start free and upgrade only if you need more. Starter lasts 7 days, Pro and Max run for 30 days at a time, and yearly plans cost the same as 10 months (2 months free). Agencies can manage many candidates on Team plans.
           </p>
           <div className="grid md:grid-cols-3 gap-6">
             {plans.map((plan) => (

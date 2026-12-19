@@ -37,7 +37,7 @@ const DAYS = [
   { value: 90, label: "90 days" },
 ];
 const SOURCE_LABEL: Record<string, string> = { onboarding: "Onboarding", billing: "Billing page", promo_banner: "₹99 banner" };
-const PRODUCT_LABEL: Record<string, string> = { pro: "Pro", connect: "Pro Connect", coach: "Career Coach", hires: "Hires top-up" };
+const PRODUCT_LABEL: Record<string, string> = { pro: "Starter", connect: "Pro", coach: "Max", hires: "Hires top-up" };
 const MODE_LABEL: Record<string, string> = { one_time: "30 days", subscription: "Monthly", topup: "Wallet" };
 // A click with no result after this long means the tab was closed or the browser never reported back.
 const STALE_MS = 30 * 60 * 1000;

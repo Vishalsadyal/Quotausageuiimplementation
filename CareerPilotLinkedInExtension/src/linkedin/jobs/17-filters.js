@@ -419,9 +419,18 @@ async function applyAdvancedFiltersIfNeeded(settings) {
   }
 
   await resilientClick(allFiltersBtn, "All filters");
-  const modal = await waitForFiltersModalOpen();
+  let modal = await waitForFiltersModalOpen();
   if (!modal) {
-    await logLine("Advanced filters modal did not open", "warn");
+    // LinkedIn is often still loading the page on the first click: try once more, a little later.
+    await sleep(1200);
+    const again = findAllFiltersButton();
+    if (again) {
+      await resilientClick(again, "All filters");
+      modal = await waitForFiltersModalOpen(5000);
+    }
+  }
+  if (!modal) {
+    await logLine("LinkedIn's \"All filters\" window did not open, so the extra filters were skipped. The run goes on with your other settings.", "warn");
     return;
   }
 

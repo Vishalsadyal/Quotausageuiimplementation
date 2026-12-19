@@ -137,7 +137,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       },
     });
     if (input.city !== undefined) await prisma.user.update({ where: { id: c.userId }, data: { currentCity: input.city || null } });
-    // Resumed: Pro again until the team plan ends.
+    // Resumed: Starter again until the team plan ends.
     if (input.status === "active") await syncTeamCandidatePro(c.userId, result.team).catch(() => null);
     // Keep the extension's search terms in step with what the agency typed.
     // Saved every time (also when unchanged): an older candidate may have the field but not the answer yet.
@@ -160,7 +160,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 /**
  * DELETE /api/team/candidates/:id : remove the candidate from the team (owner / manager).
  * Only the team link goes: the person's AutoApply CV account, CV, profile and applications stay, and they keep
- * logging in as before. Pro that the team gave them ends now (plan-access falls back to their own plan).
+ * logging in as before. Starter that the team gave them ends now (plan-access falls back to their own plan).
  */
 export async function DELETE(_req: NextRequest, { params }: RouteParams) {
   try {

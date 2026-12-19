@@ -978,9 +978,9 @@ export default function AdminSettings() {
             >
               <option value="wallet_topup">Wallet Top-up</option>
               <option value="all">All</option>
-              <option value="plan_pro">Plan Pro</option>
-              <option value="plan_coach">Plan Coach</option>
-              <option value="plan_connect">Plan Pro Connect</option>
+              <option value="plan_pro">Plan Starter</option>
+              <option value="plan_coach">Plan Max</option>
+              <option value="plan_connect">Plan Pro</option>
             </select>
           </div>
           {discountForm.type === "percent" ? (

@@ -320,7 +320,7 @@ export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
         <li><strong>Copilot in the sidebar:</strong> handy for quick help with a cover letter or a company summary, next to the job post.</li>
       </ul>
       <h2>Start free</h2>
-      <p>AutoApply CV gives you 3 free applications every day, and the Pro plan removes the limit. Set your job titles once, and let Edge do the repetitive clicking while you prepare for interviews.</p>
+      <p>AutoApply CV gives you 3 free applications every day, and the Starter plan removes the limit. Set your job titles once, and let Edge do the repetitive clicking while you prepare for interviews.</p>
       <h2>Helpful internal links</h2>
       <ul>
         <li><a href="/blog/install-chrome-extensions-on-microsoft-edge">How to install Chrome extensions on Edge</a></li>
@@ -740,7 +740,7 @@ export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
         <li><strong>Friday:</strong> check which applications got replies and adjust next week's keywords.</li>
       </ol>
       <h2>When it is worth upgrading</h2>
-      <p>Upgrade when the free cap, not your targeting, is the bottleneck: you consistently find more strong-fit roles each day than the cap allows, and your reply rate is already healthy. On AutoApply CV that means moving to Pro for unlimited auto-apply, or topping up the Hires wallet if you only need extra applications occasionally. Skipped and duplicate jobs are never charged, so you only pay for real submissions.</p>
+      <p>Upgrade when the free cap, not your targeting, is the bottleneck: you consistently find more strong-fit roles each day than the cap allows, and your reply rate is already healthy. On AutoApply CV that means moving to Starter for unlimited auto-apply, or topping up the Hires wallet if you only need extra applications occasionally. Skipped and duplicate jobs are never charged, so you only pay for real submissions.</p>
       <h2>Helpful internal links</h2>
       <ul>
         <li><a href="/auto-apply">Free Auto Apply guide</a></li>

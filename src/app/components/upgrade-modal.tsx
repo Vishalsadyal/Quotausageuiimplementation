@@ -39,7 +39,7 @@ export function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
               </div>
 
               <Dialog.Description className="text-gray-600 text-base">
-                You reached the Free daily limit. Upgrade to Pro for just ₹99 to unlock unlimited auto-apply & recruiter contacts.
+                You reached the Free daily limit. Upgrade to Starter for just ₹99 to unlock unlimited auto-apply & recruiter contacts.
               </Dialog.Description>
             </div>
 
@@ -50,13 +50,12 @@ export function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
                 </div>
 
                 <div className="mb-4">
-                  <h3 className="text-xl font-semibold text-[#030213] mb-1">Pro Plan</h3>
+                  <h3 className="text-xl font-semibold text-[#030213] mb-1">Starter Plan</h3>
                   <div className="flex items-baseline gap-1">
                     <span className="text-4xl font-bold text-[#030213]">₹99</span>
-                    <span className="text-gray-600">/month</span>
-                    <span className="text-sm line-through text-gray-400 ml-2">₹499</span>
+                    <span className="text-gray-600">for 7 days</span>
                   </div>
-                  <div className="mt-1.5 w-fit rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{underPerDay(99)}</div>
+                  <div className="mt-1.5 w-fit rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{underPerDay(99, 7)}</div>
                 </div>
 
                 <ul className="space-y-3 mb-6">
@@ -82,7 +81,7 @@ export function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
                   onClick={handleUpgrade}
                   className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3 rounded-lg font-bold hover:shadow-lg hover:-translate-y-px transition-all duration-200 cursor-pointer"
                 >
-                  Get Pro Access for ₹99
+                  Get Starter Access for ₹99
                 </button>
               </div>
 

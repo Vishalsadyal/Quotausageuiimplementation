@@ -388,7 +388,7 @@ function setPortalQuota(data) {
   }
   portalQuotaCache = { ts: Date.now(), data: data && typeof data === "object" ? data : null };
   // Kept in storage too: Chrome stops this service worker after ~30s idle and the in-memory copy is lost.
-  // Without it a Pro user looked like a free user with 0 Hires ("You are out of Hires") after 3 applies.
+  // Without it a Starter user looked like a free user with 0 Hires ("You are out of Hires") after 3 applies.
   if (portalQuotaCache.data) void chrome.storage.local.set({ [PORTAL_QUOTA_STORAGE_KEY]: portalQuotaCache }).catch(() => null);
   if (data && typeof data === "object" && "brand" in data) void saveTeamBrand(data.brand, String(data._origin || getPortalOrigin() || ""));
   return portalQuotaCache;
@@ -651,29 +651,52 @@ async function checkOutreachAllowance() {
 
 // The balance shown on the outreach panels. Every panel on a LinkedIn page asks at once, and again on each return to
 // the tab: they share one answer for a minute. Sending still checks for real, and charges update the panels directly.
+// The answer is also kept in chrome.storage.session: Chrome stops this worker after ~30s idle, which emptied the
+// in-memory copy between messages (2026-12-18 logs: GET /api/user/outreach still the top route). Unlimited plans: 10 min.
+const OUTREACH_STATUS_KEY = "cpOutreachStatus";
 let outreachStatus = { at: 0, answer: null };
-function outreachStatusShared() {
-  if (!outreachStatus.answer || Date.now() - outreachStatus.at > 60 * 1000) outreachStatus = { at: Date.now(), answer: checkOutreachAllowance() };
-  return outreachStatus.answer;
+function outreachStatusTtl(a) {
+  return a?.allowed && a.unlimited ? 10 * 60 * 1000 : 60 * 1000;
+}
+async function outreachStatusRestore() {
+  if (outreachStatus.answer) return;
+  const saved = (await chrome.storage.session.get(OUTREACH_STATUS_KEY).catch(() => ({})))[OUTREACH_STATUS_KEY];
+  if (saved?.answer && Date.now() - Number(saved.at || 0) < outreachStatusTtl(saved.answer)) {
+    outreachStatus = { at: Number(saved.at), answer: Promise.resolve(saved.answer) };
+  }
+}
+function outreachStatusFetch() {
+  const at = Date.now();
+  const answer = checkOutreachAllowance();
+  outreachStatus = { at, answer };
+  void answer.then((a) => (a?.allowed ? chrome.storage.session.set({ [OUTREACH_STATUS_KEY]: { at, answer: a } }) : chrome.storage.session.remove(OUTREACH_STATUS_KEY))).catch(() => null);
+  return answer;
+}
+async function outreachStatusShared() {
+  await outreachStatusRestore();
+  const cached = outreachStatus.answer ? await outreachStatus.answer : null;
+  if (!cached || Date.now() - outreachStatus.at > outreachStatusTtl(cached)) return outreachStatusFetch();
+  return cached;
 }
 
 // Before each send in a batch: a balance seen in the last minute with room for this message is enough (the charge
 // itself still checks on the server and refuses with 402). Saves one call per message, ~1 in 9 of all site traffic.
 async function outreachAllowanceForSend() {
-  const fresh = outreachStatus.answer && Date.now() - outreachStatus.at <= 60 * 1000 ? await outreachStatus.answer : null;
+  await outreachStatusRestore();
+  const prev = outreachStatus.answer ? await outreachStatus.answer : null;
+  const fresh = prev && Date.now() - outreachStatus.at <= outreachStatusTtl(prev) ? prev : null;
   if (fresh?.allowed && (fresh.unlimited || Number(fresh.spendable) >= 2)) return fresh;
-  outreachStatus = { at: Date.now(), answer: checkOutreachAllowance() };
-  return outreachStatus.answer;
+  return outreachStatusFetch();
 }
 
 // A successful charge tells the new balance: keep the shared answer in step instead of asking again.
 function noteChargedBalance(remaining) {
   const prev = outreachStatus.answer;
   if (!prev || remaining === undefined || remaining === null) return;
-  outreachStatus = {
-    at: Date.now(),
-    answer: Promise.resolve(prev).then((a) => (a?.allowed && !a.unlimited ? { ...a, spendable: Number(remaining), allowed: Number(remaining) > 0, ok: Number(remaining) > 0 } : a))
-  };
+  const at = Date.now();
+  const answer = Promise.resolve(prev).then((a) => (a?.allowed && !a.unlimited ? { ...a, spendable: Number(remaining), allowed: Number(remaining) > 0, ok: Number(remaining) > 0 } : a));
+  outreachStatus = { at, answer };
+  void answer.then((a) => (a?.allowed ? chrome.storage.session.set({ [OUTREACH_STATUS_KEY]: { at, answer: a } }) : chrome.storage.session.remove(OUTREACH_STATUS_KEY))).catch(() => null);
 }
 
 function getPortalOrigin() {
@@ -793,6 +816,58 @@ async function refreshPortalScreeningAnswersIntoSettings() {
     }
   }
   return false;
+}
+
+// The dashboard sends job titles only while its Auto Apply page is open with the extension installed. Someone who
+// installed it and went straight to LinkedIn had none, and the run applied on LinkedIn's own "jobs" search. So a
+// run with no titles reads the saved preferences itself first. Fills only what is empty here.
+async function ensurePreferencesFromPortal() {
+  const settings = await getSettings();
+  if (normalizeArray(settings.searchTerms).length) return settings;
+  const res = await getFromPortal("/api/user/screening/answers?limit=1000");
+  const items = res.ok && Array.isArray(res.data?.answers) ? res.data.answers : [];
+  if (!items.length) return settings;
+  const saved = {};
+  for (const item of items) {
+    const key = String(item?.questionKey || "").trim();
+    const answer = String(item?.answer || "").trim();
+    if (key && answer) saved[key] = answer;
+  }
+  const list = (...keys) => {
+    for (const key of keys) {
+      const values = String(saved[key] || "").split(/[,\n;|]+/).map((v) => v.trim()).filter(Boolean);
+      if (values.length) return values;
+    }
+    return [];
+  };
+  const mainTitles = list("cp_pref_search_terms", "preferred_job_titles");
+  const titles = list("cp_pref_linkedin_search_terms", "cp_pref_search_terms", "preferred_job_titles");
+  if (!titles.length) return settings;
+  const mainPlaces = list("cp_pref_search_locations", "cp_pref_search_location", "preferred_locations");
+  const places = list("cp_pref_linkedin_locations", "cp_pref_search_locations", "cp_pref_search_location", "preferred_locations");
+  const years = Number.parseInt(saved.cp_pref_years_of_experience || saved.years_of_experience || "", 10);
+  const found = {
+    searchTerms: titles,
+    searchLocation: places[0] || "",
+    filterLocations: places,
+    naukriSearchTerms: list("cp_pref_naukri_search_terms").length ? list("cp_pref_naukri_search_terms") : mainTitles,
+    naukriLocations: list("cp_pref_naukri_locations").length ? list("cp_pref_naukri_locations") : mainPlaces,
+    indeedSearchTerms: list("cp_pref_indeed_search_terms").length ? list("cp_pref_indeed_search_terms") : mainTitles,
+    indeedLocations: list("cp_pref_indeed_locations").length ? list("cp_pref_indeed_locations") : mainPlaces,
+    // One list: the dashboard's Blacklist / Exclude Keywords plus onboarding's Excluded Keywords (never read before).
+    badWords: [...new Map([...list("bad_words", "exclude_keywords"), ...list("cp_pref_excluded_keywords")].map((w) => [w.toLowerCase(), w])).values()],
+    blacklistedCompanies: list("cp_pref_excluded_companies", "excluded_companies"),
+    onlyCompanies: list("cp_pref_only_companies"),
+    onSite: list("cp_pref_work_mode", "remote_onsite_hybrid"),
+    jobType: list("cp_pref_job_types", "job_types"),
+    experienceLevel: list("cp_pref_experience_levels").filter((v) => !/^any$/i.test(v)),
+  };
+  const isEmpty = (value) => (Array.isArray(value) ? !value.length : !String(value ?? "").trim());
+  const patch = Object.fromEntries(Object.entries(found).filter(([key, value]) => !isEmpty(value) && isEmpty(settings[key])));
+  if (years >= 0 && !(Number(settings.currentExperience) >= 0)) patch.currentExperience = years;
+  patch.screeningAnswers = { ...saved, ...(settings.screeningAnswers || {}) };
+  await pushLog(`Job titles loaded from your dashboard: ${titles.slice(0, 5).join(", ")}`, "info");
+  return saveSettings(patch);
 }
 
 // Backup only: answers saved on the dashboard reach the extension directly (CP_WEB_SYNC_SETTINGS) and panel
@@ -1106,6 +1181,8 @@ function flushPortalImportsSoon() {
  */
 async function refreshPortalQuota({ force = false } = {}) {
   if (!force) {
+    // After a service-worker restart the in-memory copy is gone: the stored one (with its time) still counts.
+    if (!portalQuotaCache?.data) await restorePortalQuotaFromStorage();
     if (portalQuotaFresh()) return true;
     if (await portalLoggedOutPaused()) return restorePortalQuotaFromStorage();
   }
@@ -1145,7 +1222,7 @@ async function fetchPortalQuotaNow() {
   }
   // Every portal we reached says "not signed in": pause these checks for a few minutes.
   if (reached > 0 && notSignedIn === reached) setPortalLoggedOut(true);
-  // Dashboard not reachable right now: use the last plan we saw (a Pro user stays unlimited).
+  // Dashboard not reachable right now: use the last plan we saw (a Starter user stays unlimited).
   return restorePortalQuotaFromStorage();
 }
 
@@ -1775,7 +1852,7 @@ async function getSettings() {
   }
 
   // One-time migration: older builds forced maxApplicationsPerRun to 3.
-  // Raise the default so paid Hires / Pro users don't stop after 3 applications per run.
+  // Raise the default so paid Hires / Starter users don't stop after 3 applications per run.
   if (!didSettingsMigration) {
     didSettingsMigration = true;
     const currentVersion = Number(merged.settingsSchemaVersion || 0);
@@ -2211,12 +2288,18 @@ async function getAppliedJobIdsFromHistory(limit = 5000) {
 
 // Applied job IDs are also kept locally, so the portal copy can be a few minutes old. Without this cache
 // (and the signed-out pause) this was ~2 calls a minute per user, many of them 401s.
-const APPLIED_IDS_CACHE_MS = 3 * 60 * 1000;
+// Kept in chrome.storage.session as well, so a worker restart doesn't ask again (2026-12-18: 9% of all calls).
+const APPLIED_IDS_CACHE_MS = 10 * 60 * 1000;
+const APPLIED_IDS_KEY = "cpAppliedIdsCache";
 const APPLIED_IDS_SIGNED_OUT_PAUSE_MS = 5 * 60 * 1000;
 let appliedIdsCache = { ts: 0, ids: [] };
 const appliedIdsSignedOutUntil = new Map();
 
 async function getAppliedJobIdsFromPortal(limit = 400) {
+  if (!appliedIdsCache.ids.length) {
+    const saved = (await chrome.storage.session.get(APPLIED_IDS_KEY).catch(() => ({})))[APPLIED_IDS_KEY];
+    if (Array.isArray(saved?.ids) && saved.ids.length) appliedIdsCache = { ts: Number(saved.ts || 0), ids: saved.ids };
+  }
   if (appliedIdsCache.ids.length && Date.now() - appliedIdsCache.ts < APPLIED_IDS_CACHE_MS) return appliedIdsCache.ids;
   const set = new Set();
   const preferred = getPortalOrigin();
@@ -2258,6 +2341,7 @@ async function getAppliedJobIdsFromPortal(limit = 400) {
 
       if (set.size) {
         appliedIdsCache = { ts: Date.now(), ids: Array.from(set) };
+        void chrome.storage.session.set({ [APPLIED_IDS_KEY]: appliedIdsCache }).catch(() => null);
         return appliedIdsCache.ids;
       }
     } catch {
@@ -3702,8 +3786,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
+    if (message.type === "CP_ENSURE_PREFERENCES") {
+      const settings = await ensurePreferencesFromPortal();
+      sendResponse({ ok: true, hasTitles: normalizeArray(settings.searchTerms).length > 0 });
+      return;
+    }
+
     if (message.type === "CP_START") {
-      let settings = await getSettings();
+      let settings = await ensurePreferencesFromPortal().catch(() => getSettings());
       const dailyCap = await getDailyCapState();
       const remaining = Math.max(0, dailyCap.cap - dailyCap.used);
       let spendable = portalSpendable();
@@ -4227,7 +4317,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const settings = await getSettings();
       // Answers LinkedIn already rejected for this field (retry): never return one of them again.
       const avoid = Array.isArray(message.avoid) ? message.avoid.map((a) => String(a || "").trim().toLowerCase()).filter(Boolean) : [];
-      const screeningAnswer = message.skipSaved ? "" : resolveScreeningAnswer(settings.screeningAnswers || {}, message.question);
+      // Salary amounts: the website answers them from your one Current CTC / Expected CTC answer, in the unit asked.
+      // Old per-question copies saved here ("current CTC in Lacs": 4.5) are not used.
+      const salaryAmount =
+        /\b(ctc|cctc|ectc|salary|compensation|lpa|lakhs?|lacs?|package|take[\s-]?home|in[\s-]?hand)\b/i.test(String(message.question || "")) &&
+        !/\b(comfortable|okay|ok with|agree|accept|align|fine with|willing|negotiable\?)\b/i.test(String(message.question || ""));
+      const screeningAnswer = message.skipSaved || salaryAmount ? "" : resolveScreeningAnswer(settings.screeningAnswers || {}, message.question);
       if (screeningAnswer && !avoid.includes(String(screeningAnswer).trim().toLowerCase())) {
         sendResponse({ ok: true, answer: screeningAnswer, source: "screening_answers" });
         return;

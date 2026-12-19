@@ -1,3 +1,4 @@
+import { PLAN_DAYS, type PaidPlan } from "src/lib/plans";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, CreditCard, FileUp, Handshake, KeyRound, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserPlus, X } from "lucide-react";
@@ -33,9 +34,9 @@ type Client = {
 type Outbox = { title: string; message: string; whatsappUrl: string; password?: string | null };
 
 const PLAN_OPTIONS: Array<{ value: Plan; label: string; rupees: number }> = [
-  { value: "connect", label: "Pro Connect", rupees: 500 },
-  { value: "pro", label: "Pro", rupees: 99 },
-  { value: "coach", label: "Coach", rupees: 1849 },
+  { value: "connect", label: "Pro", rupees: 500 },
+  { value: "pro", label: "Starter", rupees: 99 },
+  { value: "coach", label: "Max", rupees: 999 },
 ];
 const planLabel = (plan: string) => PLAN_OPTIONS.find((p) => p.value === plan)?.label || "Free";
 
@@ -193,7 +194,7 @@ export default function Agency() {
 
   const markPaid = async (client: Client) => {
     const plan = linkPlan[client.id] || (client.linkPlan as Plan) || "connect";
-    const entered = window.prompt(`Amount received for ${planLabel(plan)} (₹). This activates the plan for 30 days.`, String(PLAN_OPTIONS.find((p) => p.value === plan)?.rupees || 500));
+    const entered = window.prompt(`Amount received for ${planLabel(plan)} (₹). This activates the plan for ${PLAN_DAYS[plan as PaidPlan]} days.`, String(PLAN_OPTIONS.find((p) => p.value === plan)?.rupees || 500));
     if (entered === null) return;
     const amountRupees = Math.round(Number(entered));
     if (!Number.isFinite(amountRupees) || amountRupees < 0) {

@@ -183,6 +183,7 @@ const SKIP_REASON_TEXT = {
   BLACKLISTED_COMPANY: "Company is on your blocked list",
   BAD_WORD_TITLE: "Job title has a word you excluded",
   KEYWORD_MISMATCH: "Title does not match your keywords",
+  WORK_MODE_MISMATCH: "Not the work mode you chose (Remote / Hybrid / On-site)",
   BAD_WORD_DESCRIPTION: "Description has a word you excluded",
   SECURITY_CLEARANCE_REQUIRED: "Needs a security clearance",
   EXPERIENCE_TOO_HIGH: "Asks for more experience than you have",
@@ -244,8 +245,11 @@ async function refreshPanelHistory() {
   if (panelLastState) renderState(panelLastState);
 }
 
+// The status card on top of Activity: state, current job, and the AI orb (slow while paused or idle).
 function nowBannerHtml(nowCard) {
-  return `<div class="cp-now-banner"><div class="cp-now-head"><span class="cp-hero-status-pulse"></span><span class="cp-now-title">${escapeHtml(nowCard.title)}</span></div><div class="cp-now-job">${escapeHtml(nowCard.jobTitle)}</div><div class="cp-now-detail">${escapeHtml(nowCard.detail)}</div></div>`;
+  const state = nowCard.title === "Paused" ? "paused" : nowCard.title === "AI Copilot Active" ? "running" : "idle";
+  const icon = state === "paused" ? ICONS.pause : state === "running" ? ICONS.play : ICONS.sparkle;
+  return `<div class="cp-now-banner cp-now-${state}"><div class="cp-now-main"><div class="cp-now-head"><span class="cp-now-icon">${icon}</span><span class="cp-now-title">${escapeHtml(nowCard.title)}</span></div><div class="cp-now-job">${escapeHtml(nowCard.jobTitle)}</div><div class="cp-now-detail">${escapeHtml(nowCard.detail)}</div></div><div class="cp-ai-orb" aria-hidden="true">${aiOrbSvg(state === "running")}</div></div>`;
 }
 
 function emptyListHtml(icon, text) {
@@ -346,7 +350,7 @@ function renderState(state) {
     const { quotaUsed, quotaTotal, hasFree, hires, out, unlimited } = describeHiresState(lastPortalQuota);
 
     if (unlimited) {
-      walletTextEl.textContent = "Unlimited (Pro)";
+      walletTextEl.textContent = "Unlimited";
     } else if (hires === null && !hasFree) {
       walletTextEl.textContent = "Quota Active";
     } else {
@@ -396,8 +400,8 @@ function renderState(state) {
         ? items.map((entry) => formatJobHistoryCard(entry, "skipped")).join("")
         : emptyListHtml(ICONS.skip, "Nothing skipped yet. Skipped jobs will be listed here with the reason.");
     } else if (panelActiveTab === "feed") {
-      // Old "out of Hires" cards are hidden once that is no longer true: the plan changed (upgraded to Pro /
-      // Pro Connect / Coach), Hires were bought, or the free applications reset. Kept only while still out.
+      // Old "out of Hires" cards are hidden once that is no longer true: the plan changed (upgraded to Starter /
+      // Pro / Max), Hires were bought, or the free applications reset. Kept only while still out.
       const hiresNow = describeHiresState(lastPortalQuota);
       const stillOut = !lastPortalQuota || (!hiresNow.unlimited && hiresNow.out);
       const feedItems = logsWindow.filter((l) => isUserFacingAiLog(l) && (stillOut || l?.meta?.card !== "out-of-hires"));

@@ -2,8 +2,7 @@ import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
 import { fail, handleApiError, ok } from "src/lib/api";
 import { DiscountValidationError, evaluateDiscountForOrder, planDiscountContext } from "src/lib/discounts";
-import { PAID_PLANS, planAmountPaise } from "src/lib/plans";
-import { PLAN_PERIOD_DAYS } from "src/lib/plan-access";
+import { PAID_PLANS, PLAN_DAYS, planAmountPaise } from "src/lib/plans";
 import { writeAuditLog } from "src/lib/audit";
 
 // Coupon attempts feed the growth funnel (Admin > Growth). Best effort.
@@ -46,7 +45,7 @@ export async function POST(req: Request) {
       baseRupees: applied.baseRupees,
       discountRupees: applied.discountRupees,
       finalRupees: applied.finalRupees,
-      periodDays: PLAN_PERIOD_DAYS,
+      periodDays: PLAN_DAYS[body.plan],
     });
   } catch (error) {
     if (error instanceof DiscountValidationError) {

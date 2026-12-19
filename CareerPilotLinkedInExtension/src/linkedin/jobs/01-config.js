@@ -82,6 +82,8 @@ let warnedDefaultYearsFallback = false;
 let warnedMissingPhone = false;
 let outOfHiresHandledRunId = "";
 const UPGRADE_URL = "https://www.autoapplycv.in/dashboard/billing";
+/** Auto Apply > Preferences (work mode, job titles, locations...). */
+const PREFERENCES_URL = "https://www.autoapplycv.in/dashboard/jobs/linkedin/preferences";
 const OUT_OF_HIRES_TEXT = "Today's free applications are used up and you have no Hires left, so the run has stopped. Upgrade to keep applying now, or come back tomorrow: your free applications reset daily.";
 const OUT_OF_HIRES_META = { card: "out-of-hires" };
 let remoteSelectors = null;
@@ -94,6 +96,7 @@ let panelHistoryVersion = 0;
 let panelLastState = null;
 
 const ICONS = {
+  shield: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
   sparkle: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>`,
   rocket: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`,
   skip: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`,
@@ -138,4 +141,28 @@ function cpRoundUpDays(days, allowed) {
   if (!days) return "";
   const pick = allowed.find((a) => a >= days);
   return pick ? String(pick) : "";
+}
+
+// The AI orb (LinkedIn status card, Naukri / Indeed wait bar; shared, so it lives here): a glowing wireframe ball (blue to pink) whose lines wave and turn, inside a ring
+// of sparkling dots. Plain SVG + SMIL, no images. fast = while applying.
+function aiOrbSvg(fast) {
+  const t = fast ? 1 : 2.6; // seconds per half turn
+  const longitudes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    .map((i) => `<ellipse cx="50" cy="50" rx="34" ry="34"><animate attributeName="rx" values="34;1;34" dur="${(t * 2).toFixed(1)}s" begin="-${((t * 2 * i) / 12).toFixed(2)}s" repeatCount="indefinite"/></ellipse>`)
+    .join("");
+  const latitudes = [-30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30]
+    .map((y) => `<ellipse cx="50" cy="${50 + y}" rx="${Math.round(Math.sqrt(34 * 34 - y * y))}" ry="${Math.max(1.5, 7 - Math.abs(y) / 5).toFixed(1)}"/>`)
+    .join("");
+  return `<svg class="cp-ai-orb-svg" viewBox="0 0 100 100" aria-hidden="true">
+<defs>
+<linearGradient id="cpOrbLine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset=".4" stop-color="#8b5cf6"/><stop offset=".75" stop-color="#d946ef"/><stop offset="1" stop-color="#f0abfc"/></linearGradient>
+<radialGradient id="cpOrbFill" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#7c3aed" stop-opacity=".55"/><stop offset=".7" stop-color="#4c1d95" stop-opacity=".25"/><stop offset="1" stop-color="#1e1b4b" stop-opacity="0"/></radialGradient>
+<filter id="cpOrbWave" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"><animate attributeName="baseFrequency" values="0.03;0.05;0.03" dur="${(t * 4).toFixed(1)}s" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" scale="7"/></filter>
+<filter id="cpOrbGlow"><feGaussianBlur stdDeviation="1.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<circle cx="50" cy="50" r="46" fill="none" stroke="url(#cpOrbLine)" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="0.1 2.4" opacity=".85"><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="-360 50 50" dur="${(t * 10).toFixed(0)}s" repeatCount="indefinite"/></circle>
+<circle cx="50" cy="50" r="41" fill="none" stroke="url(#cpOrbLine)" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="0.1 3.2" opacity=".55"><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="${(t * 7).toFixed(0)}s" repeatCount="indefinite"/></circle>
+<circle cx="50" cy="50" r="35" fill="url(#cpOrbFill)"/>
+<g fill="none" stroke="url(#cpOrbLine)" stroke-width="0.55" filter="url(#cpOrbWave)"><g filter="url(#cpOrbGlow)">${longitudes}${latitudes}<circle cx="50" cy="50" r="34" stroke-width="1.2"/></g><animateTransform attributeName="transform" type="rotate" values="-8 50 50;8 50 50;-8 50 50" dur="${(t * 3).toFixed(1)}s" repeatCount="indefinite"/></g>
+</svg>`;
 }

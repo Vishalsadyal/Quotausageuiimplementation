@@ -153,10 +153,10 @@ export default function AutoApplyJobs() {
               kicker: "Recruiter outreach",
               title: "WhatsApp and Email From Hiring Posts",
               description:
-                "Many recruiters share a phone number or email in public LinkedIn hiring posts. You can message them on WhatsApp or email, sent from your own WhatsApp Web or Gmail. Free users get 30 messages on signup; Pro is unlimited.",
+                "Many recruiters share a phone number or email in public LinkedIn hiring posts. You can message them on WhatsApp or email, sent from your own WhatsApp Web or Gmail. Free users get 30 messages on signup; Starter is unlimited.",
             },
             {
-              kicker: "Pro Connect",
+              kicker: "Pro",
               title: "HR Contacts Every Morning",
               description:
                 "Get every recruiter contact that matches your target roles, with WhatsApp-checked numbers and recruiter emails. New ones are sent to your inbox every morning. Message them in 1 click.",
@@ -190,12 +190,12 @@ export default function AutoApplyJobs() {
             "How does auto apply improve callback rates? By applying early within minutes of a job being posted and matching resume ATS keywords directly.",
             "Which job sites does it support? LinkedIn Easy Apply, Naukri (jobs with Naukri's own Apply), and Indeed (\"Easily apply\" jobs only). Jobs that need a company website application are skipped so you can apply manually.",
             "Will I apply to duplicate jobs? No. AutoApply CV tracks your complete application history and skips any job you previously applied to.",
-            "How many auto apply jobs can I do on the free plan? 3 a day. Only successful submissions count, so skipped and failed jobs do not use your free applies. Pro (₹99/month) is unlimited.",
+            "How many auto apply jobs can I do on the free plan? 3 a day. Only successful submissions count, so skipped and failed jobs do not use your free applies. Starter (₹99 for 7 days) is unlimited.",
             "Can I choose remote or hybrid jobs only? Yes. Set work mode to remote, hybrid, on-site or a mix in your dashboard filters. The same choice is used on LinkedIn, Naukri and Indeed.",
             "How do I stop it applying to a certain company? Add the company to your blacklist. You can also add exclude words to skip jobs with titles or details you do not want.",
             "What about jobs that ask a question I have not answered before? AI answers it from your resume and saved answers, and saves the answer so you can review or edit it later in the answer bank.",
             "Why are some Naukri jobs skipped? Jobs that only offer \"Apply on company site\" are skipped, and the extension also stays within Naukri's own daily apply limit.",
-            "Does it work for freelancers on Upwork? Pro Connect includes the Upwork Proposal Copilot. It finds the newest matching jobs and writes cover letters and answers, but it never submits automatically. You review and submit each proposal yourself.",
+            "Does it work for freelancers on Upwork? Pro includes the Upwork Proposal Copilot. It finds the newest matching jobs and writes cover letters and answers, but it never submits automatically. You review and submit each proposal yourself.",
           ],
         },
       ]}

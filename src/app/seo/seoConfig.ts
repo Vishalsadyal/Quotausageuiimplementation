@@ -115,11 +115,11 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     structuredData: [faqPageJsonLd(HOW_IT_WORKS_FAQS)],
   },
   "/pricing": {
-    title: "Pricing: Free, Pro & Pro Connect Plans | AutoApply CV",
+    title: "Pricing: Free, Starter, Pro & Max Plans | AutoApply CV",
     description:
-      "Free: 3 auto-applies a day on LinkedIn, Naukri and Indeed. Pro ₹99/month is unlimited. Pro Connect ₹499/month adds HR contacts and Interview Call AI.",
+      "Free: 3 auto-applies a day on LinkedIn, Naukri and Indeed. Starter ₹99 for 7 days is unlimited. Pro ₹499/month adds HR contacts and Interview Call AI.",
     index: true,
-    // Prices must match src/lib/billing.ts (Pro is charged in INR via Razorpay).
+    // Prices must match src/lib/billing.ts (Starter is charged in INR via Razorpay).
     structuredData: [{
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
@@ -138,13 +138,27 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         },
         {
           "@type": "Offer",
-          name: "Pro",
-          description: "Unlimited auto-apply on LinkedIn, Naukri and Indeed, billed monthly.",
+          name: "Starter",
+          description: "7 days of unlimited auto-apply on LinkedIn, Naukri and Indeed. One-time payment.",
           price: "99",
           priceCurrency: "INR",
           priceSpecification: {
             "@type": "UnitPriceSpecification",
             price: "99",
+            priceCurrency: "INR",
+            referenceQuantity: { "@type": "QuantitativeValue", value: 7, unitCode: "DAY" },
+          },
+          url: "https://www.autoapplycv.in/pricing",
+        },
+        {
+          "@type": "Offer",
+          name: "Pro",
+          description: "Everything in Starter, plus all HR contacts matching your roles and Interview Call AI, billed monthly.",
+          price: "499",
+          priceCurrency: "INR",
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: "499",
             priceCurrency: "INR",
             unitText: "MONTH",
           },
@@ -152,13 +166,13 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         },
         {
           "@type": "Offer",
-          name: "Pro Connect",
-          description: "Everything in Pro, plus all HR contacts matching your roles and Interview Call AI, billed monthly.",
-          price: "499",
+          name: "Max",
+          description: "Everything in Pro, plus a monthly resume review, a monthly mock interview and WhatsApp help from a mentor, billed monthly.",
+          price: "999",
           priceCurrency: "INR",
           priceSpecification: {
             "@type": "UnitPriceSpecification",
-            price: "499",
+            price: "999",
             priceCurrency: "INR",
             unitText: "MONTH",
           },
@@ -449,7 +463,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
           "Live interview copilot that listens during an interview or client call and shows a short answer to each question from your own notes. English, Hindi and Hinglish.",
         offers: {
           "@type": "Offer",
-          name: "Pro Connect",
+          name: "Pro",
           price: "499",
           priceCurrency: "INR",
           priceSpecification: { "@type": "UnitPriceSpecification", price: "499", priceCurrency: "INR", unitText: "MONTH" },
@@ -473,7 +487,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/hr-whatsapp-contacts": {
     title: "HR WhatsApp Numbers & Recruiter Contacts | AutoApply CV",
     description:
-      "Every recruiter contact for your roles in India: WhatsApp-checked HR numbers and emails from LinkedIn hiring posts. Pro Connect ₹499/month.",
+      "Every recruiter contact for your roles in India: WhatsApp-checked HR numbers and emails from LinkedIn hiring posts. Pro ₹499/month.",
     index: true,
     structuredData: [
       {
@@ -488,7 +502,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
           "The full list of recruiter contacts matching your target roles, with WhatsApp-checked phone numbers and recruiter emails shared publicly in LinkedIn hiring posts. New ones are emailed every morning.",
         offers: {
           "@type": "Offer",
-          name: "Pro Connect",
+          name: "Pro",
           price: "499",
           priceCurrency: "INR",
           priceSpecification: { "@type": "UnitPriceSpecification", price: "499", priceCurrency: "INR", unitText: "MONTH" },
@@ -500,7 +514,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
         "@type": "HowTo",
         name: "How to get HR WhatsApp contacts for your job search",
         step: [
-          { "@type": "HowToStep", name: "Choose Pro Connect", text: "Sign up, choose Pro Connect and add your target job roles to your profile." },
+          { "@type": "HowToStep", name: "Choose Pro", text: "Sign up, choose Pro and add your target job roles to your profile." },
           { "@type": "HowToStep", name: "See your matching contacts", text: "See every recruiter contact matching your roles in your dashboard, with new ones emailed every morning." },
           { "@type": "HowToStep", name: "Message recruiters", text: "Message each recruiter on WhatsApp or email in one click, free." },
         ],
@@ -569,7 +583,7 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/terms-of-service": {
     title: "Terms of Service | AutoApply CV",
     description:
-      "The terms for using AutoApply CV: your account, auto apply on LinkedIn, Naukri and Indeed, Free and Pro plans, Hires credits and billing through Razorpay.",
+      "The terms for using AutoApply CV: your account, auto apply on LinkedIn, Naukri and Indeed, Free and Starter plans, Hires credits and billing through Razorpay.",
     index: true,
   },
   "/refund-policy": {

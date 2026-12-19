@@ -40,7 +40,7 @@ export default function IndeedAutoApply() {
         description="The AutoApply CV Chrome extension adds a sidebar to Indeed, searches with your filters and applies to “Easily apply” jobs in the same tab, filling screening questions from your answer bank. Built and tested on Indeed India (in.indeed.com)."
         metrics={[
           { label: "Free plan", value: "3 / day", note: "Plus 30 free recruiter messages on signup" },
-          { label: "Pro", value: "₹99/month", note: "Unlimited auto-applies" },
+          { label: "Starter", value: "₹99 for 7 days", note: "Unlimited auto-applies" },
           { label: "Pace", value: "20–45 sec", note: "Between each job" },
           { label: "Jobs applied to", value: "Easily apply", note: "Indeed's own form only" },
         ]}
@@ -220,15 +220,15 @@ export default function IndeedAutoApply() {
                   "3 auto-applies a day plus 30 free recruiter messages on signup. Each confirmed Indeed application uses 1 free daily apply, or 1 Hire after that.",
               },
               {
-                kicker: "Pro",
-                title: "₹99/month",
+                kicker: "Starter",
+                title: "₹99 for 7 days",
                 description: "Unlimited auto-applies on Indeed, LinkedIn and Naukri, with no Hires spent.",
               },
               {
-                kicker: "Pro Connect",
+                kicker: "Pro",
                 title: "₹499/month",
                 description:
-                  "Everything in Pro, plus all HR contacts matching your roles (WhatsApp numbers and emails), and Interview Call AI.",
+                  "Everything in Starter, plus all HR contacts matching your roles (WhatsApp numbers and emails), and Interview Call AI.",
               },
               {
                 kicker: "Hires",
@@ -269,7 +269,7 @@ export default function IndeedAutoApply() {
               {
                 title: "Need help?",
                 description:
-                  "Email help@autoapplycv.in with a screenshot of the sidebar. Pro users also get WhatsApp support.",
+                  "Email help@autoapplycv.in with a screenshot of the sidebar. Starter users also get WhatsApp support.",
               },
             ],
           },

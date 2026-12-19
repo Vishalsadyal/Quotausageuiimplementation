@@ -27,7 +27,7 @@ import { HrConnectUpsell } from "../../components/HrConnectUpsell";
 
 import { PageTitle } from "../../components/PageTitle";
 // HR Contacts: recruiters other AutoApply CV users messaged from public LinkedIn hiring posts.
-// Pro Connect gets 20 new contacts a day matched to their roles; everyone else sees a locked
+// Pro gets 20 new contacts a day matched to their roles; everyone else sees a locked
 // preview. The sharing switch is for every user (it controls whether THEIR sends add contacts).
 
 type HrContactRow = {
@@ -106,7 +106,7 @@ function filteredPoolCount(pool: HrPoolFacets, roles: string[], job: JobFilterSt
   return counts.length ? Math.min(...counts) : pool.total;
 }
 
-/** The page's filters as API query parameters (Pro Connect's "Load more" and the "available" count use them). */
+/** The page's filters as API query parameters (Pro's "Load more" and the "available" count use them). */
 function filterParams(roles: string[], job: JobFilterState, search: string, exclude: string) {
   const p = new URLSearchParams();
   if (exclude) p.set("exclude", exclude);
@@ -384,7 +384,7 @@ export default function HrContacts() {
         }
         tip={
           data && data.unlocked === false && data.demo.length > 0
-            ? `Your ${data.demo.length} free HR contacts for today: real recruiters hiring now, message them for free. Pro Connect shows you all ${data.pool.total} recruiters hiring for your roles.`
+            ? `Your ${data.demo.length} free HR contacts for today: real recruiters hiring now, message them for free. Pro shows you all ${data.pool.total} recruiters hiring for your roles.`
             : null
         }
       />
@@ -606,8 +606,8 @@ function LockedView({
 }) {
   const { preview, demo } = data;
   const lockedCount = Math.max(0, data.pool.total - demo.length);
-  // The same filters Pro Connect has, working on today's free contacts. The counts are the whole pool's:
-  // a peek at how many recruiters Pro Connect would show for each option.
+  // The same filters Pro has, working on today's free contacts. The counts are the whole pool's:
+  // a peek at how many recruiters Pro would show for each option.
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [jobFilter, setJobFilter] = useState<JobFilterState>(EMPTY_JOB_FILTER);
   const facets = data.pool;
@@ -619,7 +619,7 @@ function LockedView({
   return (
     <div className="space-y-4">
       {/* The one upgrade banner, at the top of the page. When the filters find no free contact it shows
-          how many Pro Connect contacts match them instead. */}
+          how many Pro contacts match them instead. */}
       <HrConnectUpsell
         pool={data.pool}
         samples={preview.samples}
@@ -631,9 +631,9 @@ function LockedView({
 
       {demo.length > 0 && (
         <div className="space-y-2">
-          {/* The Pro Connect "Message all" button, locked: shows free / Pro users that automatic sending exists. */}
+          {/* The Pro "Message all" button, locked: shows free / Starter users that automatic sending exists. */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-gray-600">Your {demo.length} free contacts today. Message them one by one, or everyone at once with Pro Connect:</p>
+            <p className="text-xs font-semibold text-gray-600">Your {demo.length} free contacts today. Message them one by one, or everyone at once with Pro:</p>
             <HrBulkSendLocked whatsapp={data.pool.onWhatsApp} email={data.pool.emails} />
           </div>
           <HrFilters
@@ -658,7 +658,7 @@ function LockedView({
                 <b className="text-purple-800">
                   {(() => {
                     const n = filteredPoolCount(data.pool, roleFilter, jobFilter);
-                    return n > 0 ? `${n.toLocaleString("en-IN")} recruiters match them on Pro Connect.` : "Pro Connect shows every recruiter hiring for your roles.";
+                    return n > 0 ? `${n.toLocaleString("en-IN")} recruiters match them on Pro.` : "Pro shows every recruiter hiring for your roles.";
                   })()}
                 </b>
               </p>
@@ -666,7 +666,7 @@ function LockedView({
                 to="/dashboard/billing?plan=connect"
                 className="shrink-0 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-gray-950 shadow-sm hover:from-amber-300 hover:to-amber-400"
               >
-                Get Pro Connect to see all →
+                Get Pro to see all →
               </Link>
             </div>
           )}
@@ -682,7 +682,7 @@ function LockedView({
               ? `${preview.matchingYourRoles} recruiters hiring for your roles this week`
               : `${preview.freshThisWeek} recruiters shared their contact this week`
         }
-        description={`See every HR contact hiring for your roles (${data.pool.total} right now), WhatsApp-checked numbers and recruiter emails from real hiring posts, plus an email with new ones every morning. Includes everything in Pro.`}
+        description={`See every HR contact hiring for your roles (${data.pool.total} right now), WhatsApp-checked numbers and recruiter emails from real hiring posts, plus an email with new ones every morning. Includes everything in Starter.`}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {samples.map((d) => (

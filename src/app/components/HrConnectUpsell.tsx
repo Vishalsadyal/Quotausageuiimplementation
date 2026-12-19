@@ -1,4 +1,5 @@
 import { underPerDay } from "src/lib/per-day";
+import { PLAN_DAYS } from "src/lib/plans";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, BadgeCheck, Bot, Building2, Check, Clock, Lock, Mail, MessageCircle, ShieldCheck, Sparkles, Zap } from "lucide-react";
@@ -6,9 +7,9 @@ import type { HrPoolFacets } from "src/lib/hr-job-filters";
 import { useUpgradePrice } from "../hooks/useUpgradePrice";
 import { useAuth } from "../context/AuthContext";
 
-// Pro Connect upgrade card for HR Contacts, in the style of the dashboard promo banner (purple gradient,
+// Pro upgrade card for HR Contacts, in the style of the dashboard promo banner (purple gradient,
 // badges, ticks, one big button). Every number and every sample row is real (the user's own matching pool):
-// no countdown, no invented discount. HR Contacts are Pro Connect only, so the card says so plainly.
+// no countdown, no invented discount. HR Contacts are Pro only, so the card says so plainly.
 
 const fmt = (n: number) => n.toLocaleString("en-IN");
 
@@ -42,18 +43,18 @@ function SlimPriceBox({ count }: { count: number }) {
   const price = q?.finalRupees ?? 499;
   const list = q?.listRupees ?? 499;
   const lower = price < list;
-  // Pro users already pay for Pro: the step up is what matters to them.
-  const morePerDay = user?.plan === "pro" && pro ? Math.ceil(Math.max(0, price - pro.listRupees) / 30) : 0;
+  // Starter users already pay for Starter: the step up is what matters to them.
+  const morePerDay = user?.plan === "pro" && pro ? Math.max(0, Math.ceil(price / 30 - pro.listRupees / PLAN_DAYS.pro)) : 0;
   return (
     <div className="flex w-full shrink-0 flex-col gap-2.5 rounded-xl border border-white/15 bg-white/10 p-4 backdrop-blur-md md:w-64">
       <div className="text-center">
-        <div className="text-[11px] font-medium text-purple-200">{lower ? "Your price" : "30 days of Pro Connect"}</div>
+        <div className="text-[11px] font-medium text-purple-200">{lower ? "Your price" : "30 days of Pro"}</div>
         <div className="flex items-baseline justify-center gap-2">
           <span className="text-3xl font-black text-amber-300">₹{fmt(price)}</span>
           {lower ? <span className="text-sm text-purple-300 line-through">₹{fmt(list)}</span> : null}
         </div>
         <span className="mt-1 inline-block rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
-          {morePerDay > 0 ? `Only ₹${morePerDay}/day more than Pro` : underPerDay(price)}
+          {morePerDay > 0 ? `Only ₹${morePerDay}/day more than Starter` : underPerDay(price)}
         </span>
         {q?.credit ? (
           <div className="mt-1.5 text-[11px] font-semibold text-emerald-300">₹{q.credit.rupees} off for your {q.credit.daysLeft} unused days</div>
@@ -138,7 +139,7 @@ export function HrConnectUpsell({
   topRole?: string;
   // Real hiring posts from the user's matches (job title + company only; the contact stays hidden).
   samples?: Sample[];
-  // How many contacts match the page's current filters on Pro Connect (shown when a filter found no free contact).
+  // How many contacts match the page's current filters on Pro (shown when a filter found no free contact).
   matchingFilters?: number;
   compact?: boolean;
   // One short strip: headline, real counts and the button. No checklist, sample rows or countdown.
@@ -163,7 +164,7 @@ export function HrConnectUpsell({
           <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-purple-100">
-                <Lock className="h-3 w-3 text-amber-300" /> Pro Connect
+                <Lock className="h-3 w-3 text-amber-300" /> Pro
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-300/30">
                 <span className="relative flex h-1.5 w-1.5">
@@ -243,7 +244,7 @@ export function HrConnectUpsell({
                 {fmt(pool.newThisWeek)} new this week
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-purple-100 ring-1 ring-white/15">
-                <Lock className="h-3 w-3" /> Pro Connect
+                <Lock className="h-3 w-3" /> Pro
               </span>
             </div>
 
@@ -265,7 +266,7 @@ export function HrConnectUpsell({
                   "The full list, not 3 a day",
                   "WhatsApp-checked numbers & emails",
                   "New recruiters emailed every morning",
-                  "Everything in Pro: unlimited auto-apply",
+                  "Everything in Starter: unlimited auto-apply",
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2 text-[13px] font-medium text-purple-50">
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-300 to-emerald-500 shadow-sm shadow-emerald-900/40">

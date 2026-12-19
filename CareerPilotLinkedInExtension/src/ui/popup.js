@@ -149,7 +149,7 @@ async function updateLinkedInState() {
   }
 }
 
-const PLAN_NAMES = { free: "Free", pro: "Pro", connect: "Pro Connect", coach: "Career Coach" };
+const PLAN_NAMES = { free: "Free", pro: "Starter", connect: "Pro", coach: "Max" };
 
 // Paid plans have no Hires limit; the website sends 1000000 for them (src/lib/hires.ts getWalletSummary).
 function isUnlimitedPlan(plan, spendable) {

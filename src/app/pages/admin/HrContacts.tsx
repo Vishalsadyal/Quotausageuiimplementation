@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Contact, Loader2, Mail, Phone, RefreshCw, Se
 import { EXP_BUCKETS, JOB_TYPES, JobBadges, PostDescription, WORK_MODES } from "../../components/HrJobDetails";
 
 // Admin > HR Contacts: the shared recruiter pool (src/lib/hr-contacts.ts, app/api/admin/hr-contacts).
-// Who collected contacts (from their outreach), who received them (Pro Connect), and the pool itself.
+// Who collected contacts (from their outreach), who received them (Pro), and the pool itself.
 
 type Plan = "free" | "pro" | "coach" | "connect";
 type Person = { id: string; name: string; email: string; plan: Plan };
@@ -116,7 +116,7 @@ export default function HrContacts() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">HR Contacts</h1>
-            <p className="text-sm text-gray-500">The shared recruiter pool: who collected each contact, and who received them on Pro Connect.</p>
+            <p className="text-sm text-gray-500">The shared recruiter pool: who collected each contact, and who received them on Pro.</p>
           </div>
         </div>
         <button type="button" onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50">
@@ -131,7 +131,7 @@ export default function HrContacts() {
           <Stat label="New" value={`+${n(s.new7d)}`} hint={`last 7 days · +${n(s.new24h)} today`} />
           <Stat label="WhatsApp numbers" value={n(s.waValid)} hint={`on WhatsApp · ${n(s.waInvalid)} not · ${n(s.waUnknown)} unchecked`} />
           <Stat label="Emails checked" value={n(s.emailValid)} hint={`valid domain of ${n(s.emails)}`} />
-          <Stat label="Given to Pro Connect" value={n(s.deliveredTotal)} hint={`${n(s.deliveredToday)} today`} />
+          <Stat label="Given to Pro" value={n(s.deliveredTotal)} hint={`${n(s.deliveredToday)} today`} />
           <Stat label="Messaged by users" value={n(s.messagedTotal)} hint={s.deliveredTotal ? `${Math.round((s.messagedTotal / s.deliveredTotal) * 100)}% of given` : "of given contacts"} />
           <Stat label="Users' own outreach list" value={n(s.privateOutreach)} hint="saved in their HR Contacts tab" />
           <Stat label="Removal requests" value={n(s.removals)} hint="recruiters who asked to be removed" />
@@ -172,7 +172,7 @@ export default function HrContacts() {
 
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
           <div className="border-b border-gray-100 px-4 py-3">
-            <h2 className="font-semibold text-gray-900">Pro Connect receivers</h2>
+            <h2 className="font-semibold text-gray-900">Pro receivers</h2>
             <p className="text-xs text-gray-500">Contacts opened by each user (up to 300 a day) and how many the user actually messaged.</p>
           </div>
           <div className="overflow-x-auto">

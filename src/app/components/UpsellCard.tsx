@@ -6,7 +6,7 @@ import { underPerDay } from "src/lib/per-day";
 import { useAuth } from "../context/AuthContext";
 
 // The upgrade banner at the top of the dashboard for paid users (GET /api/user/upsell, src/lib/upsell.ts), in the
-// same style as the free plan's DashboardPromoBanner: Pro users see Pro Connect, Pro Connect users see Coach,
+// same style as the free plan's DashboardPromoBanner: Starter users see Pro, Pro users see Max,
 // each with their own numbers and their own price. A countdown only shows for a real offer with a real end
 // date. It has no close button: it shows on every visit.
 
@@ -25,6 +25,7 @@ type Card =
       freshContactsThisWeek: number;
       poolTotal: number;
       proRupees: number;
+      proDays: number;
       quote: Quote;
       trial: { eligible: boolean; applies: number; needed: number; days: number; used: boolean };
     }
@@ -146,7 +147,7 @@ export function UpsellCard() {
       const res = await fetch("/api/billing/connect-trial", { method: "POST", credentials: "include" });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) throw new Error(body?.message || "Could not start the trial");
-      toast.success(`Pro Connect is on for ${body.data.days} days. Your Pro days are kept for afterwards.`);
+      toast.success(`Pro is on for ${body.data.days} days. Your Starter days are kept for afterwards.`);
       await refreshUser();
       navigate("/dashboard/hr-contacts");
     } catch (err) {
@@ -159,7 +160,7 @@ export function UpsellCard() {
   const q = card.quote;
   const lower = q.finalRupees < q.listRupees;
   const isConnect = card.kind === "connect";
-  const planName = isConnect ? "Pro Connect" : "Career Coach";
+  const planName = isConnect ? "Pro" : "Max";
   // Only a real reason gets a badge: an offer, or credit for unused days.
   const badge = q.offer ? q.offer.label : q.credit ? `₹${q.credit.rupees} off: pay only the difference` : null;
 
@@ -188,15 +189,15 @@ export function UpsellCard() {
         ? { value: fmt(card.recruitersAtYourCompanies), label: "at your companies" }
         : { value: "Auto", label: "send to all in 1 click" },
     ];
-    nowLabel = "Pro (now)";
+    nowLabel = "Starter (now)";
     compare = [
       { feature: "Unlimited auto-apply", now: true },
       { feature: "Recruiter WhatsApp & email", now: false },
       { feature: "Auto-send to all recruiters", now: false },
       { feature: "Interview Call AI", now: false },
     ];
-    const more = Math.ceil(Math.max(0, q.finalRupees - card.proRupees) / 30);
-    perDayLine = more > 0 ? `Only ₹${more}/day more than Pro` : `${underPerDay(q.finalRupees)}`;
+    const more = Math.max(0, Math.ceil(q.finalRupees / 30 - card.proRupees / card.proDays));
+    perDayLine = more > 0 ? `Only ₹${more}/day more than Starter` : `${underPerDay(q.finalRupees)}`;
   } else {
     headline =
       card.appliesRecent >= 100 ? (
@@ -205,19 +206,19 @@ export function UpsellCard() {
         </>
       ) : (
         <>
-          Turn applications into <span className="text-amber-300">interview calls</span> with a Career Coach
+          Turn applications into <span className="text-amber-300">interview calls</span> with your own mentor
         </>
       );
     subline =
       card.appliesRecent >= 100
-        ? "If not, the problem is usually the CV or the pitch, not the number of applications. A coach fixes both, and you keep everything in Pro Connect."
-        : "A strong CV and pitch get more calls from the same applications. A coach works on both with you, and you keep everything in Pro Connect.";
+        ? "If not, the problem is usually the CV or the pitch, not the number of applications. A coach fixes both, and you keep everything in Pro."
+        : "A strong CV and pitch get more calls from the same applications. A coach works on both with you, and you keep everything in Pro.";
     stats = [
       { value: fmt(card.appliesRecent), label: `applied in ${card.days} days` },
       { value: "1-on-1", label: "with a real coach" },
-      { value: "100%", label: "of Pro Connect kept" },
+      { value: "100%", label: "of Pro kept" },
     ];
-    nowLabel = "Pro Connect (now)";
+    nowLabel = "Pro (now)";
     compare = [
       { feature: "Auto-apply + HR contacts", now: true },
       { feature: "1-on-1 CV & LinkedIn review", now: false },

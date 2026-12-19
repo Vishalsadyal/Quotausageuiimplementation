@@ -9,15 +9,17 @@
  * Map of all parts and functions: docs/CODE_MAP.md
  */
 
+/**
+ * The roles this run searches for and may apply to: the user's job titles. With only one or two titles, other
+ * names for the first one are added so the search doesn't run dry. No titles: the role typed in LinkedIn's
+ * search, if it names one ([] for "jobs").
+ */
 function getConfiguredSearchTerms(settings) {
   const userTerms = parseListSetting(settings?.searchTerms);
-  const activeKeyword = getCurrentSearchKeyword();
-  const baseTerm = userTerms.length > 0 ? userTerms[0] : activeKeyword;
-  if (!baseTerm) return userTerms;
-
-  const alternatives = getAlternativeKeywordsForTerm(baseTerm);
-  const combined = new Set([...userTerms, ...alternatives]);
-  return Array.from(combined);
+  if (userTerms.length > 2) return [...new Set(userTerms)];
+  const pageKeyword = getCurrentSearchKeyword();
+  const baseTerms = userTerms.length ? userTerms : isGenericSearchKeyword(pageKeyword) ? [] : [pageKeyword];
+  return [...new Set([...baseTerms, ...getAlternativeKeywordsForTerm(baseTerms[0] || "")])];
 }
 
 function getSwitchNumber(settings) {
@@ -275,7 +277,7 @@ function experienceLevelsToLinkedInParam(levels) {
 
 function workModeValueToLinkedInCode(value) {
   const normalized = normalizeLabel(value);
-  if (normalized === "on site" || normalized === "onsite") return "1";
+  if (normalized === "on site" || normalized === "onsite" || normalized === "on-site") return "1";
   if (normalized === "remote") return "2";
   if (normalized === "hybrid") return "3";
   return "";

@@ -1,5 +1,5 @@
 /**
- * LinkedIn to Email Job Outreach Pro - Gmail Web Automation Content Script
+ * LinkedIn to Email Job Outreach Starter - Gmail Web Automation Content Script
  * Injected on https://mail.google.com/*
  * Automatically detects compose window, triggers Send button, and closes tab to progress batch queue.
  */

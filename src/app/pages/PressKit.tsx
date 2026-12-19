@@ -48,7 +48,7 @@ export default function PressKit() {
         },
         {
           title: "Boilerplate",
-          description: "AutoApply CV is an AI job search platform that helps software engineers and tech professionals apply to LinkedIn Easy Apply, Naukri, and Indeed jobs faster without losing control. Its Chrome extension fills repetitive application forms with saved, truthful answers, skips jobs the user already applied to, and pauses when a question needs human input, while the dashboard tailors resumes for applicant tracking systems and tracks every application from submission to interview. The Pro Connect plan adds daily recruiter contacts from public LinkedIn hiring posts and Interview Call AI, which shows short answers from the user's own notes during live calls.",
+          description: "AutoApply CV is an AI job search platform that helps software engineers and tech professionals apply to LinkedIn Easy Apply, Naukri, and Indeed jobs faster without losing control. Its Chrome extension fills repetitive application forms with saved, truthful answers, skips jobs the user already applied to, and pauses when a question needs human input, while the dashboard tailors resumes for applicant tracking systems and tracks every application from submission to interview. The Pro plan adds daily recruiter contacts from public LinkedIn hiring posts and Interview Call AI, which shows short answers from the user's own notes during live calls.",
         },
         {
           title: "Product facts",
@@ -56,8 +56,8 @@ export default function PressKit() {
             "Product: AutoApply CV, a web dashboard plus the AutoApply CV Chrome extension (works on LinkedIn, Naukri, and Indeed).",
             "Distribution: Chrome Web Store.",
             "Platforms: LinkedIn Easy Apply; Naukri (applies with Naukri's own Apply and answers its recruiter chatbot); Indeed (\"Easily apply\" jobs only). All from the same Chrome extension.",
-            "Pricing: Free plan with 3 auto-apply actions per day plus 30 free recruiter messages on signup; Pro at ₹99 per month for unlimited auto-apply; Pro Connect at ₹499 per month (Pro plus HR Contacts and Interview Call AI); pay-as-you-go Hires wallet.",
-            "Core features: LinkedIn, Naukri, and Indeed auto-apply, answer bank, duplicate prevention, WhatsApp and email recruiter outreach, HR Contacts (the full list of recruiter contacts matching your roles, on Pro Connect), Interview Call AI, LinkedIn auto-commenter, AI resume tailoring, application tracker.",
+            "Pricing: Free plan with 3 auto-apply actions per day plus 30 free recruiter messages on signup; Starter at ₹99 for 7 days of unlimited auto-apply; Pro at ₹499 per month (Starter plus HR Contacts and Interview Call AI); pay-as-you-go Hires wallet.",
+            "Core features: LinkedIn, Naukri, and Indeed auto-apply, answer bank, duplicate prevention, WhatsApp and email recruiter outreach, HR Contacts (the full list of recruiter contacts matching your roles, on Pro), Interview Call AI, LinkedIn auto-commenter, AI resume tailoring, application tracker.",
           ],
         },
         {
@@ -107,9 +107,9 @@ export default function PressKit() {
             "AI resume builder and ATS optimisation using keywords from job descriptions.",
             "AI Assistant in the dashboard that knows the user's account.",
             "Recruiter outreach by WhatsApp and email from the user's own WhatsApp Web and Gmail, plus a LinkedIn auto-commenter.",
-            "HR Contacts (Pro Connect): every recruiter contact from public LinkedIn hiring posts that matches the user's target roles, with new ones emailed every morning.",
-            "Interview Call AI (Pro Connect): a live-call copilot that understands English, Hindi and Hinglish and shows short answers from the user's own notes and resume.",
-            "Upwork Proposal Copilot (Pro Connect): drafts cover letters and answers client questions. The user always reviews and submits.",
+            "HR Contacts (Pro): every recruiter contact from public LinkedIn hiring posts that matches the user's target roles, with new ones emailed every morning.",
+            "Interview Call AI (Pro): a live-call copilot that understands English, Hindi and Hinglish and shows short answers from the user's own notes and resume.",
+            "Upwork Proposal Copilot (Pro): drafts cover letters and answers client questions. The user always reviews and submits.",
             "Chrome side panel support for the extension.",
             "Team plans for agencies, with a team dashboard, bulk import, encrypted saved logins with consent and white label branding.",
           ],
@@ -118,11 +118,11 @@ export default function PressKit() {
           title: "Plans and prices (INR)",
           bullets: [
             "Free: ₹0, with 3 auto-applies per day and 30 free recruiter messages on signup.",
-            "Pro: ₹99 per month, unlimited auto-apply on LinkedIn, Naukri and Indeed, plus unlimited recruiter outreach.",
-            "Pro Connect: ₹499 per month, everything in Pro plus HR Contacts, Interview Call AI and Upwork Proposal Copilot.",
+            "Starter: ₹99 for 7 days, unlimited auto-apply on LinkedIn, Naukri and Indeed, plus unlimited recruiter outreach.",
+            "Pro: ₹499 per month, everything in Starter plus HR Contacts, Interview Call AI and Upwork Proposal Copilot.",
             "Hires: pay as you go, ₹1 = 1 Hire, minimum top-up ₹49. 1 Hire per successful application or recruiter message.",
             "Team plans: Team 50 at ₹5,000, Team 150 at ₹13,500 and Team 300 at ₹24,000 per month. 500+ candidates on a custom plan.",
-            "Plans are paid monthly, or yearly at the price of 10 months. Skipped or failed applications are never charged.",
+            "Starter is a one-time payment for 7 days. Pro and Max are paid monthly, or yearly at the price of 10 months. Skipped or failed applications are never charged.",
           ],
         },
         {

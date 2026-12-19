@@ -8,7 +8,7 @@ const FEATURE_LINKS = [
   { to: "/hr-whatsapp-contacts", title: "HR WhatsApp Contacts", description: "Every recruiter contact that matches your target roles." },
   { to: "/interview-call-ai", title: "Interview Call AI", description: "Short answers from your notes during live calls." },
   { to: "/auto-apply-chrome-extension", title: "Chrome Extension", description: "One extension for LinkedIn, Naukri and Indeed." },
-  { to: "/pricing", title: "Pricing", description: "Free, Pro ₹99/month and Pro Connect ₹499/month." },
+  { to: "/pricing", title: "Pricing", description: "Starter ₹99 for 7 days, Pro ₹499/month and Max ₹999/month." },
 ];
 
 /** Internal links between the feature landing pages, shown under each page. */

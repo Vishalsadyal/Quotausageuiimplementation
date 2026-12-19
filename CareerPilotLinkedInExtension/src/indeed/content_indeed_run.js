@@ -285,7 +285,7 @@ async function indeedHasHires() {
 function indeedHiresLabel() {
   const q = indeedQuota;
   if (!q) return "checking Hires…";
-  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
+  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return "Unlimited";
   const free = Number(q.freeRemaining);
   const hires = Number(q.hireBalance);
   if (Number.isFinite(free) && Number.isFinite(hires)) {
@@ -1003,7 +1003,12 @@ async function startIndeedRun() {
     addIndeedFeed(ICONS.alert, INDEED_OUT_OF_HIRES_HTML);
     return;
   }
-  const settings = await loadIndeedUserSettings();
+  let settings = await loadIndeedUserSettings();
+  if (!indeedSettingsProblem && !indeedList(settings.searchTerms).length) {
+    // Installed and opened Indeed before the dashboard sent the job titles: the extension fetches them now.
+    await Promise.resolve(chrome.runtime.sendMessage({ type: "CP_ENSURE_PREFERENCES" })).catch(() => null);
+    settings = await loadIndeedUserSettings();
+  }
   if (indeedSettingsProblem) {
     // Never run without the dashboard filters (it would apply to everything).
     addIndeedFeed(ICONS.alert, `Couldn't load your dashboard filters: ${indeedEscape(indeedSettingsProblem)} Press Start again in a moment.`);
@@ -1955,7 +1960,7 @@ function renderIndeedPanel() {
       badge.hidden = !count;
     }
   }
-  for (const tab of ["jobs", "company", "results", "feed"]) indeedPanel.querySelector(`#cp-tab-${tab}`)?.classList.toggle("cp-active", indeedTab === tab);
+  for (const tab of ["jobs", "results", "feed"]) indeedPanel.querySelector(`#cp-tab-${tab}`)?.classList.toggle("cp-active", indeedTab === tab);
   const active = run?.status === "running" || run?.status === "paused";
   const startLabel = indeedPanel.querySelector("#cp-start span");
   if (startLabel) startLabel.textContent = run?.status === "paused" ? "Resume" : run?.status === "running" ? "Running…" : "Start";
@@ -2075,11 +2080,10 @@ function mountIndeedPanel() {
     </div>
     <div class="cp-tab-bar">
       <button id="cp-tab-jobs" class="cp-tab"><span>Easily apply</span><b class="cp-tab-count" id="cp-count-jobs" hidden>0</b></button>
-      <button id="cp-tab-company" class="cp-tab" title="Apply on company site / expired: skipped"><span>Company</span><b class="cp-tab-count" id="cp-count-company" hidden>0</b></button>
       <button id="cp-tab-results" class="cp-tab"><span>Results</span><b class="cp-tab-count" id="cp-count-results" hidden>0</b></button>
       <button id="cp-tab-feed" class="cp-tab cp-active"><span>Activity</span></button>
     </div>
-    <div id="cp-indeed-wait" style="display:none;margin:0 12px 8px;padding:7px 12px;border:1px solid #d4ccff;border-radius:10px;background:#f4f2ff;color:#4f38e0;font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;align-items:center;gap:8px"><span style="display:inline-flex">${ICONS.clock}</span><span class="cp-indeed-wait-text"></span></div>
+    <div id="cp-indeed-wait" style="display:none;margin:10px 12px 10px;padding:7px 14px 7px 10px;min-height:40px;box-sizing:border-box;border:1px solid #d4ccff;border-radius:12px;background:#f4f2ff;color:#4f38e0;font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;align-items:center;gap:10px"><span class="cp-ai-orb cp-ai-orb-sm" aria-hidden="true">${aiOrbSvg(true)}</span><span class="cp-indeed-wait-text"></span></div>
     <div class="cp-log" id="cp-log" aria-live="polite"></div>`;
   Object.assign(panel.style, { top: "0", right: "0", bottom: "0", left: "auto", width: `${INDEED_PANEL_WIDTH}px`, zIndex: "2147483646" });
   if (prefs.collapsed) panel.classList.add("cp-sidebar-collapsed");
@@ -2094,7 +2098,7 @@ function mountIndeedPanel() {
     saveIndeedRun(null);
     renderIndeedPanel();
   });
-  for (const tab of ["jobs", "company", "results", "feed"]) {
+  for (const tab of ["jobs", "results", "feed"]) {
     panel.querySelector(`#cp-tab-${tab}`).addEventListener("click", () => {
 
       indeedTab = tab;

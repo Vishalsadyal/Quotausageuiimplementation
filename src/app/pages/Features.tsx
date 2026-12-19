@@ -73,13 +73,13 @@ export default function Features() {
     {
       icon: Phone,
       title: 'HR Contacts: Direct Recruiter WhatsApp Numbers',
-      description: 'Part of Pro Connect (₹499/month): the full list of recruiter contacts matching your target roles',
+      description: 'Part of Pro (₹499/month): the full list of recruiter contacts matching your target roles',
       details: [
         'WhatsApp-checked phone numbers and recruiter emails',
         'Taken from recruiters\' public LinkedIn hiring posts',
         'Emailed to you every morning',
         'Message them free with 1 click from the dashboard',
-        'Includes everything in Pro'
+        'Includes everything in Starter'
       ],
       image: 'https://images.unsplash.com/photo-1739298061766-e2751d92e9db?w=800',
       gradient: 'from-emerald-600 to-teal-600',
@@ -94,7 +94,7 @@ export default function Features() {
         'Works with Zoom, Google Meet, Teams, or a phone on speaker',
         'English, Hindi and Hinglish',
         'No extension needed, nothing from the call is saved',
-        'Included in Pro Connect'
+        'Included in Pro'
       ],
       image: 'https://images.unsplash.com/photo-1758518730380-04c8e0d57b68?w=800',
       gradient: 'from-amber-500 to-orange-600',

@@ -4,7 +4,7 @@ import { ArrowRight, Clock } from "lucide-react";
 
 type Announcement = { text: string; code: string; ctaLabel: string; ctaHref: string; endsAt: string | null };
 
-// The lime offer bar above the site nav. Rotates every ROTATE_MS between the standing Pro offer
+// The lime offer bar above the site nav. Rotates every ROTATE_MS between the standing Starter offer
 // and the promotion set in Admin > Growth (e.g. GOINDIA) while one is active. Hover pauses it.
 const ROTATE_MS = 5000;
 
@@ -37,14 +37,14 @@ export function SiteAnnouncementBar() {
   const proOffer = (
     <>
       <strong className="shrink-0 inline-flex items-center gap-1.5 font-extrabold">
-        <Clock className="w-3 h-3" /> Limited offer
+        <Clock className="w-3 h-3" /> New plan
       </strong>
       <p className="m-0 min-w-0 truncate text-[#496312]">
-        Pro is 80% off: unlimited auto-apply for ₹99/month, plus a free{" "}
+        Starter: 7 days of unlimited auto-apply for ₹99, plus a free{" "}
         <strong className="font-extrabold italic text-[#17142e]">WhatsApp &amp; email auto-sender to HR numbers and emails</strong>
       </p>
       <Link to="/pricing" className={cta}>
-        View Pro plan <ArrowRight className="w-3 h-3" />
+        View Starter plan <ArrowRight className="w-3 h-3" />
       </Link>
     </>
   );

@@ -5,7 +5,7 @@ import { writeAuditLog } from "src/lib/audit";
 import { grantRewardPlan } from "src/lib/plan-access";
 
 /**
- * Refer friends, earn Pro. Every user gets a code; /?ref=CODE stores it in the cp_ref cookie
+ * Refer friends, earn Starter. Every user gets a code; /?ref=CODE stores it in the cp_ref cookie
  * (middleware), signup attaches the new account to the referrer, and the friend "qualifies" when
  * they finish onboarding. Every `threshold` qualified friends earn one reward (ReferralReward,
  * unique per user + batch, so duplicate events can never pay twice).

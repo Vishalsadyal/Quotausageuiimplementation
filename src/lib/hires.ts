@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { isUnlimitedPlan, type UserPlanName } from "./plans";
 import { expirePlanIfDue } from "./plan-access";
 import { cacheDel } from "./cache";
+import { setupPaymentDue } from "./setup-lock";
 
 function invalidateUserQuota(userId: string) {
   cacheDel(`user:quota:${userId}`).catch(() => null);
@@ -18,7 +19,7 @@ function nextUtcMidnight(baseDate: Date) {
 }
 
 export function getDailyHireCap(plan: UserPlanName) {
-  // Pro is a subscription tier (₹99/month) intended to be effectively unlimited.
+  // Starter is a subscription tier (₹99 for 7 days) intended to be effectively unlimited.
   // Keep it as a very large daily cap to avoid edge cases and keep counters numeric.
   if (isUnlimitedPlan(plan)) return Number(process.env.QUOTA_PRO_DAILY || 1000000);
   return Number(process.env.QUOTA_FREE_DAILY || 3);
@@ -86,17 +87,20 @@ function getFreeRemaining(user: {
 
 export async function getWalletSummary(userId: string) {
   const user = await ensureHireWindow(userId);
-  const freeRemaining = getFreeRemaining(user);
+  // Setup not paid yet: no free applies and no outreach bonus, only Hires in the balance.
+  const paymentDue = await setupPaymentDue(user);
+  const freeRemaining = paymentDue ? 0 : getFreeRemaining(user);
   // Daily cap applies only to free credits; paid Hires can be used beyond the free daily cap.
-  const dailyRemaining = getRemainingDailyCap(user);
+  const dailyRemaining = paymentDue ? 0 : getRemainingDailyCap(user);
   const spendable =
     isUnlimitedPlan(user.plan)
       ? 1000000
       : Math.max(0, user.hireBalance + freeRemaining);
   // WhatsApp / email outreach can also use the signup outreach bonus; applies and comments can't.
-  const outreachBonus = Math.max(0, user.outreachBonusHires || 0);
+  const outreachBonus = paymentDue ? 0 : Math.max(0, user.outreachBonusHires || 0);
   return {
     user,
+    paymentDue,
     freeRemaining,
     dailyRemaining,
     spendable,
@@ -282,7 +286,7 @@ export async function creditOutreachBonus(input: {
 
 /**
  * Pay for one WhatsApp / email outreach message: the outreach bonus first, then the normal Hires
- * (consumeHiresForApplies). Pro is unlimited and never touches the bonus.
+ * (consumeHiresForApplies). Starter is unlimited and never touches the bonus.
  */
 export async function consumeHiresForOutreach(input: {
   userId: string;
@@ -292,7 +296,7 @@ export async function consumeHiresForOutreach(input: {
   metadataJson?: Prisma.InputJsonValue;
 }) {
   const user = await ensureHireWindow(input.userId);
-  if (isUnlimitedPlan(user.plan) || (user.outreachBonusHires || 0) <= 0) {
+  if (isUnlimitedPlan(user.plan) || (user.outreachBonusHires || 0) <= 0 || (await setupPaymentDue(user))) {
     return consumeHiresForApplies({ ...input, count: 1 });
   }
   const debitKey = `${input.idempotencyPrefix}:debit:bonus`;
@@ -395,7 +399,8 @@ export async function consumeHiresForApplies(input: {
     return { ok: true as const, consumed: input.count, sourceBreakdown: { free: input.count, paid: 0 } };
   }
 
-  const freeRemaining = getFreeRemaining(user);
+  const paymentDue = await setupPaymentDue(user);
+  const freeRemaining = paymentDue ? 0 : getFreeRemaining(user);
   const paidNeeded = Math.max(0, input.count - freeRemaining);
   if (user.hireBalance < paidNeeded) {
     return { ok: false as const, reason: "INSUFFICIENT_HIRES" as const };
@@ -411,7 +416,7 @@ export async function consumeHiresForApplies(input: {
     const refreshed = await tx.user.findUnique({ where: { id: user.id } });
     if (!refreshed) throw new Error("User not found");
 
-    const freeNow = Math.max(0, getDailyFreeHires(refreshed.plan) - refreshed.dailyHireUsed);
+    const freeNow = paymentDue ? 0 : Math.max(0, getDailyFreeHires(refreshed.plan) - refreshed.dailyHireUsed);
     const paidNow = Math.max(0, input.count - freeNow);
     if (refreshed.hireBalance < paidNow) {
       return { ok: false as const, reason: "INSUFFICIENT_HIRES" as const };

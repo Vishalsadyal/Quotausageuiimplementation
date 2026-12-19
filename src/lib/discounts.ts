@@ -34,6 +34,12 @@ export class DiscountValidationError extends Error {
   }
 }
 
+/**
+ * Codes stopped in the code, whatever their row in the database says, so they end in the same deploy as the
+ * new prices. GOINDIA gave 30 days of Pro for ₹99, the price of 7 days of Starter (stopped 2026-12-18, never used).
+ */
+export const RETIRED_DISCOUNT_CODES: readonly string[] = ["GOINDIA"];
+
 const DISCOUNT_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{2,31}$/;
 
 export function normalizeDiscountCode(input: unknown) {
@@ -108,6 +114,10 @@ export async function evaluateDiscountForOrder(input: {
       "INVALID_DISCOUNT_FORMAT",
       400,
     );
+  }
+
+  if (RETIRED_DISCOUNT_CODES.includes(normalized)) {
+    throw new DiscountValidationError("This offer has ended", "DISCOUNT_EXPIRED", 400);
   }
 
   const discountCode = await prisma.discountCode.findUnique({

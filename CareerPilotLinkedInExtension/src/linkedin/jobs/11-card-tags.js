@@ -72,6 +72,8 @@ function describeCardOutcome(status, label = "", options = {}) {
   const keyword = reason.match(/active keyword "([^"]+)"/i)?.[1] || "";
   const company = reason.match(/company blacklisted:\s*(.+)$/i)?.[1] || "";
   const aboutWord = reason.match(/blocked word:\s*(.+)$/i)?.[1] || "";
+  // "On-site job, you chose Remote" (13-skip-rules.js workModeSkipReason)
+  const workMode = reason.match(/^(On-site|Remote|Hybrid) job, you chose (.+)$/i);
   const titleWord = word || reason.match(/^"([^"]+)" found in the job title/i)?.[1] || "";
   const known = {
     ALREADY_APPLIED: { tone: "applied", title: "Already applied", detail: "You applied to this job before." },
@@ -82,6 +84,13 @@ function describeCardOutcome(status, label = "", options = {}) {
       detail: exp
         ? `This job needs ${exp[1]}+ years. Your experience is set to ${yearsSet} years on the dashboard.`
         : "This job needs more years of experience than you set on the dashboard.",
+    },
+    WORK_MODE_MISMATCH: {
+      tone: "skip",
+      title: workMode ? `Skipped: ${workMode[1]} job` : "Skipped: work mode",
+      detail: workMode
+        ? `This job is ${workMode[1]}. You chose ${workMode[2]} jobs on the dashboard.`
+        : "This job's work mode (Remote / Hybrid / On-site) is not one you chose on the dashboard.",
     },
     KEYWORD_MISMATCH: {
       tone: "skip",
@@ -179,7 +188,12 @@ function insertCardTag(container, outcome) {
   const tag = document.createElement("div");
   tag.className = `cp-card-outcome-tag cp-tag-${outcome.tone}`;
   tag.title = outcome.detail;
-  tag.innerHTML = `<span class="cp-tag-head"><span class="cp-tag-dot"></span><span class="cp-tag-brand">AutoApply</span><span class="cp-tag-title">${escapeHtml(outcome.title)}</span></span><span class="cp-tag-detail">${escapeHtml(outcome.detail)}</span>`;
+  const link = outcome.link?.href
+    ? `<a class="cp-tag-link" href="${escapeHtml(outcome.link.href)}" target="_blank" rel="noopener">${escapeHtml(outcome.link.text || "Open settings")} ↗</a>`
+    : "";
+  tag.innerHTML = `<span class="cp-tag-head"><span class="cp-tag-dot"></span><span class="cp-tag-brand">AutoApply</span><span class="cp-tag-title">${escapeHtml(outcome.title)}</span></span><span class="cp-tag-detail">${escapeHtml(outcome.detail)}</span>${link}`;
+  // A click on the link opens the dashboard only, not the job card underneath.
+  tag.querySelector(".cp-tag-link")?.addEventListener("click", (e) => e.stopPropagation(), true);
   // Inject into the title/entity area of the card
   const targetArea =
     container.querySelector(".artdeco-entity-lockup__content") ||
@@ -213,7 +227,10 @@ function showJobQueue(waiting, settings) {
     if (knownAppliedJobIds.has(key) || isAlreadyAppliedCard(card)) continue;
     const rule = shouldSkipByRules(card, settings);
     if (retry) queuedOutcomes.set(key, { title: "Will try again", detail: "It did not open the first time. One more try at the end of the list." });
-    else if (rule.skip) queuedOutcomes.set(key, { title: "Will be skipped", detail: describeCardOutcome("skipped", rule.reasonCode, rule).detail });
+    else if (rule.skip) {
+      const why = describeCardOutcome("skipped", rule.reasonCode, rule);
+      queuedOutcomes.set(key, { title: "Will be skipped", detail: why.detail, link: why.link });
+    }
     else if (!nextGiven) queuedOutcomes.set(key, { title: "Next", detail: "AutoApply CV opens this job next." });
     else queuedOutcomes.set(key, { title: "To be applied", detail: "Waiting for its turn." });
     if (queuedOutcomes.get(key).title === "Next") nextGiven = true;

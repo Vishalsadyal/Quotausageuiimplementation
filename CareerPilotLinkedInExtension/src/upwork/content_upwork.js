@@ -16,7 +16,7 @@
  * Job page (/jobs/~id): that job's score, activity, hidden client instructions and the draft.
  * Apply page (/proposals/job/~id/apply): fills the cover letter + extra questions (empty fields only), checks
  *   the client's hidden instructions and the first two lines, shows Connects. When the user clicks Submit,
- *   the proposal is logged to Applications (provider "upwork", not charged: Pro Connect feature).
+ *   the proposal is logged to Applications (provider "upwork", not charged: Pro feature).
  *
  * Upwork changes its markup often: selectors fall back to text patterns, and the job page is read from
  * both its page data (window.__NUXT__ JSON) and its text.
@@ -790,10 +790,10 @@
     return true;
   }
 
-  // ------------------------------------------------------------------ Pro Connect
-  // The Upwork copilot is a Pro Connect feature. The plan comes from the dashboard (portal quota, like the
+  // ------------------------------------------------------------------ Pro
+  // The Upwork copilot is a Pro feature. The plan comes from the dashboard (portal quota, like the
   // Hires balance). When it can't be read, nothing is locked here: the proposal API checks the plan itself.
-  const PRO_CONNECT_TEXT = "Upwork Proposal Copilot is part of Pro Connect.";
+  const PRO_CONNECT_TEXT = "Upwork Proposal Copilot is part of Pro.";
   let userPlan = "";
   async function refreshPlan() {
     const response = await message({ type: "CP_GET_PORTAL_QUOTA", refresh: true }, 30000);
@@ -1472,7 +1472,7 @@
 
   /** One line under the buttons: what the watcher does next (job timers are on their cards). */
   function statusLineHtml() {
-    if (planLocked()) return `${PRO_CONNECT_TEXT} <a href="${esc(UPGRADE_URL)}" target="_blank" rel="noopener">Upgrade to Pro Connect</a>`;
+    if (planLocked()) return `${PRO_CONNECT_TEXT} <a href="${esc(UPGRADE_URL)}" target="_blank" rel="noopener">Upgrade to Pro</a>`;
     if (!state.watching) return "⏹ Not watching. Press <b>Start</b> to catch new jobs as they're posted.";
     if (state.paused) return `⏸ Paused${state.pauseReason ? `: ${esc(state.pauseReason)}` : ""}`;
     if (!amOwner() && ownerFresh()) return "👀 Watching in another Upwork tab.";

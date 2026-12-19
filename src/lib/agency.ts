@@ -5,7 +5,7 @@ import { prisma } from "src/lib/prisma";
 import { writeAuditLog } from "src/lib/audit";
 import { getRazorpayClient } from "src/lib/billing";
 import { activatePurchasedPlan, PLAN_PERIOD_DAYS } from "src/lib/plan-access";
-import { PLAN_LABEL, type PaidPlan } from "src/lib/plans";
+import { PLAN_DAYS, PLAN_LABEL, type PaidPlan } from "src/lib/plans";
 
 /**
  * Admin > Agency. The admin adds a candidate, sends them a Razorpay Payment Link on WhatsApp, and the
@@ -52,7 +52,7 @@ export async function createAgencyPaymentLink(clientId: string, plan: PaidPlan, 
   const link = await razorpay.paymentLink.create({
     amount: amountPaise,
     currency: "INR",
-    description: `AutoApply CV ${PLAN_LABEL[plan]} - ${PLAN_PERIOD_DAYS} days`,
+    description: `AutoApply CV ${PLAN_LABEL[plan]} - ${PLAN_DAYS[plan]} days`,
     reference_id: `ag_${client.id}_${Date.now().toString(36)}`.slice(0, 40),
     expire_by: Math.floor((Date.now() + LINK_VALID_DAYS * DAY_MS) / 1000),
     customer: {
@@ -62,7 +62,7 @@ export async function createAgencyPaymentLink(clientId: string, plan: PaidPlan, 
     },
     notify: { sms: false, email: false },
     reminder_enable: false,
-    notes: { source: "agency", userId: client.user.id, clientId: client.id, plan },
+    notes: { source: "agency", userId: client.user.id, clientId: client.id, plan, days: PLAN_DAYS[plan] },
   });
 
   return prisma.agencyClient.update({
@@ -85,6 +85,8 @@ export async function createAgencyPaymentLink(clientId: string, plan: PaidPlan, 
 export async function activateAgencyPayment(input: {
   userId: string;
   plan: PaidPlan;
+  /** Days written on the payment link; links sent before 2026-12-18 have none and were 30 days. */
+  days?: number | string | null;
   paymentId: string;
   amountPaise: number;
   linkId?: string | null;
@@ -93,6 +95,7 @@ export async function activateAgencyPayment(input: {
 }) {
   const now = new Date();
   const finalRupees = Math.max(0, Math.round(input.amountPaise / 100));
+  const days = Math.floor(Number(input.days)) || (input.manual ? PLAN_DAYS[input.plan] : PLAN_PERIOD_DAYS);
 
   const activation = await prisma.$transaction(async (tx) => {
     const seen = await tx.paymentEvent.findUnique({ where: { eventId: input.paymentId } });
@@ -115,8 +118,8 @@ export async function activateAgencyPayment(input: {
         processedAt: now,
       },
     });
-    const activated = await activatePurchasedPlan(tx, input.userId, input.plan, now);
-    const periodEnd = activated.planExpiresAt || new Date(now.getTime() + PLAN_PERIOD_DAYS * DAY_MS);
+    const activated = await activatePurchasedPlan(tx, input.userId, input.plan, now, days);
+    const periodEnd = activated.planExpiresAt || new Date(now.getTime() + days * DAY_MS);
     const subscription = {
       provider: "razorpay",
       providerPlanId: `one_time_${input.plan}`,
@@ -150,6 +153,7 @@ export async function activateAgencyPayment(input: {
       targetId: input.paymentId,
       metadataJson: {
         plan: input.plan,
+        days,
         finalRupees,
         discountCode: null,
         expiresAt: activation.planExpiresAt?.toISOString() || null,
@@ -183,6 +187,7 @@ export async function refreshAgencyLink(clientId: string) {
         paymentId: payment.payment_id,
         amountPaise: Number(payment.amount) || Number(link.amount_paid) || client.linkAmountPaise || 0,
         linkId: client.linkId,
+        days: link.notes?.days,
       });
       return { status: "paid", activated: !result.alreadyDone };
     }
@@ -208,7 +213,7 @@ export function paymentLinkMessage(name: string, plan: PaidPlan, amountPaise: nu
   return [
     `Hi ${firstName},`,
     "",
-    `Here is your payment link for AutoApply CV ${PLAN_LABEL[plan]} (₹${Math.round(amountPaise / 100)} for ${PLAN_PERIOD_DAYS} days):`,
+    `Here is your payment link for AutoApply CV ${PLAN_LABEL[plan]} (₹${Math.round(amountPaise / 100)} for ${PLAN_DAYS[plan]} days):`,
     linkUrl,
     "",
     "Your plan is switched on automatically as soon as the payment goes through.",

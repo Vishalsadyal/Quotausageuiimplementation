@@ -70,7 +70,7 @@ export function Navigation() {
         </Link>
       </div>
 
-      {/* Offer bar: the admin promotion (Admin > Growth) when active, else the Pro offer */}
+      {/* Offer bar: the admin promotion (Admin > Growth) when active, else the Starter offer */}
       <SiteAnnouncementBar />
 
       {/* Navigation */}

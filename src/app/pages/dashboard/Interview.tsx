@@ -246,21 +246,21 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// Interview Call AI is part of Pro Connect (the APIs check it too: /api/ai/call-copilot, /api/ai/transcribe).
+// Interview Call AI is part of Pro (the APIs check it too: /api/ai/call-copilot, /api/ai/transcribe).
 export default function Interview() {
   const { user } = useAuth();
   if (user?.role === "admin" || hasInterviewAi(user?.plan)) return <CallCopilot />;
   return (
     <LockedPreview
       title="Interview coming up? Get a quick answer for every question, live"
-      description="Keep this page open during your interview or client call. It listens and shows a short answer, from your own notes, as soon as the other person stops talking. Works with any call app, in English, Hindi or Hinglish. Included in Pro Connect (and Coach) with the full list of HR contacts matching your roles and everything in Pro. On Pro already? Your unused days come off the price."
+      description="Keep this page open during your interview or client call. It listens and shows a short answer, from your own notes, as soon as the other person stops talking. Works with any call app, in English, Hindi or Hinglish. Included in Pro (and Max) with the full list of HR contacts matching your roles and everything in Starter. On Starter already? Your unused days come off the price."
     >
       <CallCopilot preview />
     </LockedPreview>
   );
 }
 
-// A made-up call shown blurred to people without Pro Connect, so the page looks like it does mid-interview.
+// A made-up call shown blurred to people without Pro, so the page looks like it does mid-interview.
 const PREVIEW_LINES: TranscriptLine[] = [
   { id: 1, text: "Can you walk me through a project you're proud of?" },
   { id: 2, text: "And how did you handle the deadline pressure on that?" },

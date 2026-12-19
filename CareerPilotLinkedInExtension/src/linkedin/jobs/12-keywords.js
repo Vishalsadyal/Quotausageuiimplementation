@@ -1,7 +1,8 @@
 /*
  * LinkedIn Jobs auto-apply - part 12: keywords
  *
- * Role keyword synonym dictionary and title/keyword matching against the configured search terms.
+ * Role keyword synonym dictionary: other names for a job title. The title check itself is cpTitleTargetReason
+ * (src/shared/role-match.js), the same one Naukri and Indeed use.
  *
  * Plain content script: every part shares one scope and loads in numeric order (see manifest.json).
  * Functions here may call functions from any part; only 29-init.js runs code at load time.
@@ -410,96 +411,22 @@ const KEYWORD_SYNONYM_DICTIONARY = {
   ]
 };
 
-const COMMON_ROLE_MODIFIERS = new Set([
-  "developer", "engineer", "specialist", "expert", "consultant", "analyst",
-  "manager", "lead", "senior", "junior", "intern", "associate", "staff",
-  "principal", "director", "head", "remote", "hybrid", "onsite", "freelance",
-  "contract", "full-time", "part-time", "job", "role", "position"
-]);
+// LinkedIn's own placeholder ("jobs") and other searches that name no role.
+const GENERIC_SEARCH_RE = /^((all|any|latest|new|remote|easy apply|jobs?|search|work|hiring|openings?|vacanc(y|ies))(\s+|$))*$/i;
 
+function isGenericSearchKeyword(keyword) {
+  return GENERIC_SEARCH_RE.test(String(keyword || "").trim());
+}
+
+/**
+ * Other names for the same role. Only when the dictionary entry names the whole role: "Sales Executive" gets the
+ * "sales" list, "Sales Operations Manager" doesn't (it used to search and take any sales job).
+ */
 function getAlternativeKeywordsForTerm(term) {
-  const norm = normalizeLabel(term);
-  if (!norm) return [];
+  const role = cpRoleTokens(term).sort().join(" ");
+  if (!role) return [];
   for (const [key, synonyms] of Object.entries(KEYWORD_SYNONYM_DICTIONARY)) {
-    const keyNorm = normalizeLabel(key);
-    if (norm === keyNorm || norm.includes(keyNorm) || keyNorm.includes(norm)) {
-      return synonyms;
-    }
+    if (cpRoleTokens(key).sort().join(" ") === role) return synonyms;
   }
   return [];
-}
-
-function isKnownDictionaryRole(jobTitleRaw) {
-  const title = normalizeLabel(jobTitleRaw);
-  if (!title) return false;
-
-  // 1. Direct dictionary key/synonym check
-  for (const [key, synonyms] of Object.entries(KEYWORD_SYNONYM_DICTIONARY)) {
-    const keyNorm = normalizeLabel(key);
-    if (keyNorm && (title.includes(keyNorm) || keyNorm.includes(title))) return true;
-    for (const syn of synonyms) {
-      const synNorm = normalizeLabel(syn);
-      if (synNorm && (title.includes(synNorm) || synNorm.includes(title))) return true;
-    }
-  }
-
-  // 2. Universal recognized professional / tech domain stems
-  const UNIVERSAL_DICTIONARY_ROLES = [
-    "developer", "software engineer", "programmer", "coder", "full stack",
-    "frontend", "backend", "web developer", "web designer", "ui designer",
-    "ux designer", "ui/ux", "product designer", "data analyst", "data scientist",
-    "data engineer", "database", "sql", "mysql", "postgresql", "mongodb", "devops", "cloud engineer", "qa engineer",
-    "software tester", "qa tester", "product manager", "project manager", "scrum master",
-    "joomla", "drupal", "cms", "wordpress", "php", "laravel", "react", "next.js", "node", "nodejs",
-    "python", "django", "fastapi", "java", "spring boot", ".net", "c#", "flutter",
-    "android", "ios", "angular", "vue", "nuxt", "typescript", "javascript", "html", "css"
-  ];
-
-  return UNIVERSAL_DICTIONARY_ROLES.some((kw) => title.includes(normalizeLabel(kw)));
-}
-
-function isJobMatchingSearchKeywords(jobTitleRaw, activeKeyword, settings) {
-  const title = normalizeLabel(jobTitleRaw);
-  if (!title) return true;
-  const active = normalizeLabel(activeKeyword);
-  if (!active) return true;
-
-  // 1. Direct exact/substring match
-  if (title.includes(active) || active.includes(title)) return true;
-
-  // 2. Split active keyword into core domain keywords (excluding generic words like developer/engineer/senior)
-  const activeWords = active.split(/\s+/).filter((w) => w.length >= 3 && !COMMON_ROLE_MODIFIERS.has(w));
-  if (activeWords.length > 0 && activeWords.some((w) => title.includes(w))) {
-    return true;
-  }
-
-  // 3. Check synonym dictionary for matches
-  const synonyms = getAlternativeKeywordsForTerm(active);
-  for (const syn of synonyms) {
-    const synNorm = normalizeLabel(syn);
-    if (title.includes(synNorm) || synNorm.includes(title)) return true;
-    const synWords = synNorm.split(/\s+/).filter((w) => w.length >= 3 && !COMMON_ROLE_MODIFIERS.has(w));
-    if (synWords.length > 0 && synWords.some((w) => title.includes(w))) {
-      return true;
-    }
-  }
-
-  // 4. Check user-configured searchTerms
-  const userTerms = parseListSetting(settings?.searchTerms);
-  for (const ut of userTerms) {
-    const utNorm = normalizeLabel(ut);
-    if (utNorm && (title.includes(utNorm) || utNorm.includes(title))) return true;
-    const utWords = utNorm.split(/\s+/).filter((w) => w.length >= 3 && !COMMON_ROLE_MODIFIERS.has(w));
-    if (utWords.length > 0 && utWords.some((w) => title.includes(w))) {
-      return true;
-    }
-  }
-
-  // 5. Smart Cross-Dictionary Match:
-  // If the job title matches ANY recognized role/skill in our dictionary (e.g. WordPress, PHP, React, SQL, Full Stack, Software Engineer, Data Analyst, etc.), accept it!
-  if (isKnownDictionaryRole(title)) {
-    return true;
-  }
-
-  return false;
 }

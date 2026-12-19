@@ -44,7 +44,7 @@ function offlineReply(latestUserText: string) {
   if (t.includes("pricing") || t.includes("plan") || t.includes("pro")) {
     add("Pricing:");
     add("- Free to start: daily cap applies.");
-    add("- Pro is intended to be effectively unlimited.");
+    add("- Starter is intended to be effectively unlimited.");
     add("- You can review details on `/pricing`.");
     return lines.join("\n");
   }

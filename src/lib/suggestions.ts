@@ -4,7 +4,7 @@ import { siteUrl } from "src/lib/agency";
 import { addTicketMessage } from "src/lib/tickets";
 
 // "Suggest a feature" (announcement bar on the dashboard, Admin > Suggestions).
-// The reward is Pro Connect: a few days for a useful idea, a month when we build it. One reward per
+// The reward is Pro: a few days for a useful idea, a month when we build it. One reward per
 // person per COOLDOWN_DAYS so it can't be farmed; marking the same idea "built" after "useful" tops
 // it up to the full month.
 
@@ -40,12 +40,12 @@ export function suggestionMessage(input: {
   const hi = `Hi ${firstName(input.name)}`;
   if (input.status === "built") {
     return rewarded
-      ? `${hi}, your idea "${idea}" is now live on AutoApply CV 🎉 As promised, you've got Pro Connect free for 1 month${until}: unlimited auto-apply + the full list of HR contacts matching your roles. Thank you for helping us build it! ${siteUrl()}/dashboard`
+      ? `${hi}, your idea "${idea}" is now live on AutoApply CV 🎉 As promised, you've got Pro free for 1 month${until}: unlimited auto-apply + the full list of HR contacts matching your roles. Thank you for helping us build it! ${siteUrl()}/dashboard`
       : `${hi}, your idea "${idea}" is now live on AutoApply CV 🎉 Thank you for helping us build it! ${siteUrl()}/dashboard`;
   }
   if (input.status === "useful") {
     return rewarded
-      ? `${hi}, thanks for your idea "${idea}". We loved it and added it to our plan 🙌 As a thank-you, you've got Pro Connect free for ${FEATURE_REWARD_USEFUL_DAYS} days${until}. If we build it, you get a full month. ${siteUrl()}/dashboard`
+      ? `${hi}, thanks for your idea "${idea}". We loved it and added it to our plan 🙌 As a thank-you, you've got Pro free for ${FEATURE_REWARD_USEFUL_DAYS} days${until}. If we build it, you get a full month. ${siteUrl()}/dashboard`
       : `${hi}, thanks for your idea "${idea}". We loved it and added it to our plan 🙌 We'll message you when it's live.`;
   }
   if (input.status === "ignored") {
@@ -55,7 +55,7 @@ export function suggestionMessage(input: {
 }
 
 /**
- * Admin marks a suggestion. "useful" / "built" give Pro Connect up to that status's days (only the
+ * Admin marks a suggestion. "useful" / "built" give Pro up to that status's days (only the
  * difference when it was already rewarded); "new" / "ignored" never take a reward back.
  */
 export async function reviewSuggestion(

@@ -8,7 +8,7 @@ import { reviewSuggestion, SUGGESTION_STATUSES, suggestionMessage, type Suggesti
 
 // Admin > Suggestions (src/lib/suggestions.ts).
 // GET   ?status=new|useful|built|ignored&page=   suggestions + counts per status
-// PATCH { id, status, adminNote? }                mark it; useful / built give Pro Connect days
+// PATCH { id, status, adminNote? }                mark it; useful / built give Pro days
 
 const userSelect = { id: true, name: true, email: true, phone: true, plan: true } as const;
 // The idea's ticket: the conversation shown (and answered) on the admin page.

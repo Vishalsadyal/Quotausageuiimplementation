@@ -30,8 +30,8 @@ export const ASSISTANT_FAQ: FaqEntry[] = [
     keywords: ["left", "remaining", "quota", "limit", "applies", "today", "how many", "balance"],
     answer: (f) =>
       f.plan === "pro" || f.plan === "connect"
-        ? "You're on **Pro**, so auto-apply is **unlimited**."
-        : `You have **${f.freeRemaining} free applies** left today and **${f.hireBalance} Hires** in your wallet, so **${f.spendable}** applications in total right now.\n\nYour free applies reset daily at ${resetTimeIst(f.resetAt)} IST. Need more? [Upgrade to Pro](/dashboard/billing) for unlimited, or top up Hires.`,
+        ? "You're on **Starter**, so auto-apply is **unlimited**."
+        : `You have **${f.freeRemaining} free applies** left today and **${f.hireBalance} Hires** in your wallet, so **${f.spendable}** applications in total right now.\n\nYour free applies reset daily at ${resetTimeIst(f.resetAt)} IST. Need more? [Upgrade to Starter](/dashboard/billing) for unlimited, or top up Hires.`,
   },
   {
     q: "Why did my last auto-apply run fail?",
@@ -54,10 +54,10 @@ export const ASSISTANT_FAQ: FaqEntry[] = [
       "1. Open [Auto Apply](/dashboard/jobs/linkedin) and set your target roles, locations and work mode.\n2. Make sure the extension is installed and pinned.\n3. Start the run and keep an eye on any paused questions.\n\nStart with a modest daily limit and review results in [Applications](/dashboard/applications).",
   },
   {
-    q: "What do I get with Pro?",
+    q: "What do I get with Starter?",
     keywords: ["pro", "upgrade", "premium", "benefits", "features", "plan", "subscription", "price", "cost"],
     answer:
-      "**Pro is ₹99/month** (limited 80% off offer) and includes:\n- Unlimited auto-apply\n- HR recruiter email & phone extractor\n- Advanced AI job matching and AI resume optimization\n- Interview prep AI tools and cover letter generator\n- Personal AI assistant that knows your account\n- Direct WhatsApp support\n- Priority support\n\n[Upgrade on Billing](/dashboard/billing).",
+      "**Starter is ₹99 for 7 days** and includes:\n- Unlimited auto-apply\n- HR recruiter email & phone extractor\n- Advanced AI job matching and AI resume optimization\n- Interview prep AI tools and cover letter generator\n- Personal AI assistant that knows your account\n- Direct WhatsApp support\n- Priority support\n\n[Upgrade on Billing](/dashboard/billing).\n\n**Pro (₹499/month)** adds the full list of HR contacts, Interview Call AI and the Upwork Proposal Copilot. **Max (₹999/month)** adds 1-on-1 help.",
   },
   {
     q: "What are Hires and how do I top up?",
@@ -75,7 +75,7 @@ export const ASSISTANT_FAQ: FaqEntry[] = [
     q: "How do I upgrade or pay?",
     keywords: ["pay", "payment", "razorpay", "checkout", "card", "upi", "buy"],
     answer:
-      "Go to [Billing](/dashboard/billing) and choose **Pro** or a Hires top-up. Payments are processed securely by Razorpay. If your plan doesn't update right away, wait a minute and refresh, as payment confirmation can take a moment to sync.",
+      "Go to [Billing](/dashboard/billing) and choose **Starter** or a Hires top-up. Payments are processed securely by Razorpay. If your plan doesn't update right away, wait a minute and refresh, as payment confirmation can take a moment to sync.",
   },
   {
     q: "How do I upload or update my resume?",
@@ -121,20 +121,20 @@ export const ASSISTANT_FAQ: FaqEntry[] = [
     q: "How do I email recruiters?",
     keywords: ["email", "recruiter", "hr", "cold email", "outreach", "contact"],
     answer:
-      "Use [Apply Email](/dashboard/cold-emails) to send cold emails to recruiters and [HR Outreach](/dashboard/hr-outreach) to manage recruiter contacts. The recruiter email & phone extractor is part of Pro.",
+      "Use [Apply Email](/dashboard/cold-emails) to send cold emails to recruiters and [HR Outreach](/dashboard/hr-outreach) to manage recruiter contacts. The recruiter email & phone extractor is part of Starter.",
   },
   {
     q: "How do I contact support?",
     keywords: ["support", "help", "contact", "human", "agent", "talk", "whatsapp"],
     answer:
-      "Use the [Contact page](/contact) and include the job URL and what the extension showed. **Pro users** get direct WhatsApp support from this assistant. [Upgrade on Billing](/dashboard/billing).",
+      "Use the [Contact page](/contact) and include the job URL and what the extension showed. **Starter users** get direct WhatsApp support from this assistant. [Upgrade on Billing](/dashboard/billing).",
   },
 ];
 
 export const ASSISTANT_FAQ_QUESTIONS = ASSISTANT_FAQ.map((e) => e.q);
 
 const FALLBACK_ANSWER =
-  "I don't have a ready answer for that one. Try one of the common questions below, ask \"which page has billing?\" to find a page, or [upgrade to Pro](/dashboard/billing) for AI answers about anything on your account, plus WhatsApp support.";
+  "I don't have a ready answer for that one. Try one of the common questions below, ask \"which page has billing?\" to find a page, or [upgrade to Starter](/dashboard/billing) for AI answers about anything on your account, plus WhatsApp support.";
 
 function normalize(text: string) {
   return ` ${text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim()} `;
@@ -163,13 +163,13 @@ const SMALL_TALK: Array<{ pattern: RegExp; answer: (f: FaqFacts) => string }> = 
     pattern: /^ (who are you|what are you|what is this|what can you do|help|what do you do|how can you help( me)?|menu|options) $/,
     answer: (f) =>
       "I'm the AutoApply CV assistant. I can:\n- Tell you how many applies you have left\n- Explain why a run failed and how to fix it\n- Help install the Chrome extension\n- Explain plans, Hires and billing\n- Point you to any page (try \"which page has billing?\")" +
-      (f.plan === "free" ? "\n\n[Upgrade to Pro](/dashboard/billing) for AI answers about anything on your account, plus WhatsApp support." : ""),
+      (f.plan === "free" ? "\n\n[Upgrade to Starter](/dashboard/billing) for AI answers about anything on your account, plus WhatsApp support." : ""),
   },
 ];
 
 // Pages users ask for by name ("which page has billing", "where is my resume").
 const PAGES: Array<{ label: string; path: string; names: string[]; about: string }> = [
-  { label: "Billing", path: "/dashboard/billing", names: ["billing", "payment", "payments", "plan", "plans", "upgrade", "subscription", "invoice", "wallet", "hires", "top up"], about: "plans, Pro upgrade, Hires top-up and your transactions" },
+  { label: "Billing", path: "/dashboard/billing", names: ["billing", "payment", "payments", "plan", "plans", "upgrade", "subscription", "invoice", "wallet", "hires", "top up"], about: "plans, Starter upgrade, Hires top-up and your transactions" },
   { label: "Applications", path: "/dashboard/applications", names: ["applications", "application", "applied", "tracker", "history"], about: "every submitted, skipped and failed application" },
   { label: "Resume", path: "/dashboard/resume", names: ["resume", "cv", "ats"], about: "uploading and tailoring your resume" },
   { label: "Auto Apply (LinkedIn)", path: "/dashboard/jobs/linkedin", names: ["auto apply", "autoapply", "jobs", "job search", "linkedin", "preferences", "pending questions", "run"], about: "search settings, starting runs and pending questions" },

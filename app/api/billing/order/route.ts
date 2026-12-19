@@ -7,7 +7,7 @@ import { getRazorpayClient } from "src/lib/billing";
 import { prisma } from "src/lib/prisma";
 import { getRazorpayKeyId } from "src/lib/payment-mode";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
-import { planAmountPaise, planYearlyPaise } from "src/lib/plans";
+import { hasYearly, PLAN_DAYS, PLAN_LABEL, planAmountPaise, planYearlyPaise, YEAR_DAYS } from "src/lib/plans";
 import { DiscountValidationError, evaluateDiscountForOrder, planDiscountContext } from "src/lib/discounts";
 import { quoteUpgrade } from "src/lib/upsell";
 
@@ -46,6 +46,8 @@ export async function POST(req: NextRequest) {
     }
 
     const yearly = body.cycle === "yearly";
+    if (yearly && !hasYearly(body.plan)) return fail(`${PLAN_LABEL[body.plan]} is a ${PLAN_DAYS[body.plan]}-day plan with no yearly price.`, 400, "NO_YEARLY");
+    const days = yearly ? YEAR_DAYS : PLAN_DAYS[body.plan];
     if (yearly && body.discountCode) return fail("Coupons work on monthly plans. The yearly price already has 2 months free.", 400, "COUPON_MONTHLY_ONLY");
     const listPaise = yearly ? planYearlyPaise(body.plan) : planAmountPaise(body.plan);
     const baseRupees = Math.round(listPaise / 100);
@@ -73,6 +75,7 @@ export async function POST(req: NextRequest) {
         plan: body.plan,
         mode: "one_time",
         cycle: body.cycle,
+        days: String(days),
         baseRupees: String(baseRupees),
         ...(coupon
           ? {
@@ -95,6 +98,7 @@ export async function POST(req: NextRequest) {
       currency: order.currency,
       plan: body.plan,
       cycle: body.cycle,
+      days,
       baseRupees,
       finalRupees: Math.round(Number(order.amount) / 100),
       discountCode: coupon?.code || null,

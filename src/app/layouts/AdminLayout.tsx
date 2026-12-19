@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import UsageLimitsBar from '../components/admin/UsageLimitsBar';
 import {
   Contact,
   Lightbulb,
@@ -8,7 +9,6 @@ import {
   BarChart3,
   Settings,
   Bell,
-  Search,
   Menu,
   X,
   LogOut,
@@ -27,7 +27,8 @@ import {
   MessageCircle,
   ShoppingCart,
   FlaskConical,
-  UsersRound
+  UsersRound,
+  Database
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AppLoader } from '../components/AppLoader';
@@ -64,6 +65,7 @@ export default function AdminLayout() {
     { name: 'Blogs', href: '/admin/blogs', icon: BookOpen },
     { name: 'Test reports', href: '/admin/test-reports', icon: FlaskConical },
     { name: 'System Status', href: '/admin/health', icon: Activity },
+    { name: 'Database space', href: '/admin/db-space', icon: Database },
     { name: 'Payments', href: '/admin/payments', icon: CreditCard },
     { name: 'Settings', href: '/admin/settings', icon: Settings },
   ];
@@ -177,14 +179,8 @@ export default function AdminLayout() {
             </button>
 
             <div className="flex-1 min-w-0 max-w-2xl mx-auto px-1 sm:px-4">
-              <div className="relative">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search users, jobs, or analytics..."
-                  className="w-full pl-12 pr-4 py-2.5 rounded-xl border border-white/60 bg-white/70 backdrop-blur focus:bg-white focus:border-purple-300 focus:ring-4 focus:ring-purple-100 transition-all outline-none shadow-sm"
-                />
-              </div>
+              {/* Neon + Vercel free-plan usage (was a search box that did nothing). */}
+              <UsageLimitsBar />
             </div>
 
             <div className="flex items-center gap-4">

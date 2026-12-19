@@ -20,6 +20,12 @@ const CP_ROLE_GENERIC = new Set(
   ).split(" "),
 );
 
+// Words that name a kind of job but not the field: "Manager" alone must not link "Sales Operations Manager" to
+// "Key Account Manager", nor "Data Analyst" to "Financial Analyst".
+const CP_ROLE_WEAK = new Set(
+  "manager managers management master director coordinator representative supervisor administrator admin analyst analysts architect".split(" "),
+);
+
 // Same role, different words.
 const CP_ROLE_SYNONYMS = {
   fullstack: ["full", "stack", "mern", "mean"],
@@ -33,12 +39,16 @@ const CP_ROLE_SYNONYMS = {
   nodejs: ["node"],
   dotnet: ["net"],
   golang: ["go"],
-  ml: ["machine", "learning"],
-  ai: ["artificial", "intelligence"],
+  genai: ["ai", "generative"],
+  finance: ["financial"],
+  audit: ["auditor"],
+  accountant: ["accounting", "accounts"],
+  operations: ["operation"],
   qa: ["quality", "test", "testing", "tester"],
   sdet: ["test", "testing", "qa", "automation"],
   devops: ["sre", "reliability"],
-  hr: ["human", "resources", "recruiter", "talent"],
+  hr: ["human", "resources", "recruiter", "recruitment", "talent"],
+  recruiter: ["recruitment", "recruiting"],
 };
 
 /** "Full-Stack .NET / React.js Developer (Java)" -> ["fullstack", "dotnet", "reactjs", "java"]. */
@@ -48,6 +58,11 @@ function cpRoleTokens(text) {
     .replace(/back[\s-]*end/g, " backend ")
     .replace(/front[\s-]*end/g, " frontend ")
     .replace(/spring[\s-]*boot/g, " springboot ")
+    // One role word each: "Business Intelligence" is not "Artificial Intelligence", "Learning & Development" not ML.
+    .replace(/business intelligence/g, " bi ")
+    .replace(/artificial intelligence/g, " ai ")
+    .replace(/(machine|deep)[\s-]+learning/g, " ml ")
+    .replace(/\bgen[\s-]*ai\b/g, " genai ")
     .replace(/react[\s.]*js/g, " reactjs ")
     .replace(/node[\s.]*js/g, " nodejs ")
     .replace(/\.net\b|\bdot[\s-]*net\b/g, " dotnet ")
@@ -75,7 +90,8 @@ function cpRoleList(value) {
 /**
  * Does the job title fit one of the target job titles? "" = yes (or no targets set), otherwise the reason.
  * A title fits when it shares a role word with any target ("Associate Software Engineer" fits "Software
- * Engineer", "Node Js Backend Developer" fits "Backend Engineer"); generic words like "Engineer" or "Intern" alone don't count.
+ * Engineer", "Node Js Backend Developer" fits "Backend Engineer"); generic words like "Engineer" or "Intern" alone
+ * don't count, and neither do "Manager" / "Analyst" without the field (CP_ROLE_WEAK).
  */
 function cpTitleTargetReason(title, searchTerms) {
   const targets = cpRoleList(searchTerms);
@@ -83,10 +99,19 @@ function cpTitleTargetReason(title, searchTerms) {
   const titleWords = cpRoleExpand(cpRoleTokens(title));
   if (!titleWords.size) return `"${String(title).slice(0, 50)}" doesn't name a role from your job titles`;
   for (const target of targets) {
-    const targetWords = cpRoleExpand(cpRoleTokens(target));
+    const targetTokens = [...new Set(cpRoleTokens(target))];
     // A target with no role word ("Fresher", "Intern", "IT Jobs") can't narrow anything: any title fits.
-    if (!targetWords.size) return "";
-    for (const w of targetWords) if (titleWords.has(w)) return "";
+    if (!targetTokens.length) return "";
+    const shared = targetTokens.filter((token) => [...cpRoleExpand([token])].some((w) => titleWords.has(w)));
+    if (!shared.length) continue;
+    const field = targetTokens.filter((token) => !CP_ROLE_WEAK.has(token));
+    // A target that is only "Manager" or "Analyst": that word is all there is to go by.
+    if (!field.length) return "";
+    if (!shared.some((token) => !CP_ROLE_WEAK.has(token))) continue;
+    // "Sales Operations Manager" needs two of its words ("Sales Manager", "Operations Manager"), or it would
+    // also take "Medical Sales Representative".
+    if (field.length >= 2 && field.length < targetTokens.length && shared.length < 2) continue;
+    return "";
   }
   const shown = targets.slice(0, 4).join(", ") + (targets.length > 4 ? ", ..." : "");
   return `Title doesn't match your job titles (${shown})`;

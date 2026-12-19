@@ -26,10 +26,10 @@ export function LockedPreview({
   bare?: boolean;
 }) {
   const previewRef = useRef<HTMLDivElement | null>(null);
-  // Default button: the user's own Pro Connect price (credit for unused days, offers).
+  // Default button: the user's own Pro price (credit for unused days, offers).
   const quote = useUpgradePrice("connect");
   const lower = !cta && quote && quote.finalRupees < quote.listRupees ? quote : null;
-  const buttonText = cta || (lower ? `Upgrade to Pro Connect · ₹${lower.finalRupees} for you` : "Upgrade to Pro Connect · ₹499/month");
+  const buttonText = cta || (lower ? `Upgrade to Pro · ₹${lower.finalRupees} for you` : "Upgrade to Pro · ₹499/month");
 
   // inert: nothing under the blur can be clicked, focused with Tab, or read by screen readers.
   useEffect(() => {
@@ -52,7 +52,7 @@ export function LockedPreview({
         ) : (
         <div className="sticky top-24 h-fit w-full max-w-md rounded-2xl border border-emerald-200 bg-white/95 p-5 text-center shadow-xl backdrop-blur-sm">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-            <Lock className="h-3 w-3" /> Pro Connect
+            <Lock className="h-3 w-3" /> Pro
           </div>
           <h2 className="mt-2 text-base font-bold text-gray-900">{title}</h2>
           <p className="mt-1 text-xs leading-relaxed text-gray-600">{description}</p>

@@ -39,14 +39,14 @@ test("Side panel mirrors the Naukri copilot and sends clicks and typing back", a
     await side.goto(`chrome-extension://${extensionId}/src/sidepanel/sidepanel.html?tab=${tabId}`);
     const mirror = side.locator("#cp-linkedin-copilot-panel");
     await expect(mirror.locator("#cp-start")).toBeVisible({ timeout: 15000 });
-    await expect(mirror.locator("#cp-tab-company")).toBeVisible();
+    await expect(mirror.locator("#cp-tab-results")).toBeVisible();
     // Connected: the floating button goes away.
     await expect(page.locator("#cp-sidepanel-open")).toHaveCount(0, { timeout: 10000 });
 
     // A click in the side panel switches the real sidebar's tab, and the copy follows.
-    await mirror.locator("#cp-tab-company").click();
-    await expect(page.locator("#cp-linkedin-copilot-panel #cp-tab-company")).toHaveClass(/cp-active/, { timeout: 10000 });
-    await expect(mirror.locator("#cp-tab-company")).toHaveClass(/cp-active/, { timeout: 10000 });
+    await mirror.locator("#cp-tab-results").click();
+    await expect(page.locator("#cp-linkedin-copilot-panel #cp-tab-results")).toHaveClass(/cp-active/, { timeout: 10000 });
+    await expect(mirror.locator("#cp-tab-results")).toHaveClass(/cp-active/, { timeout: 10000 });
 
     // Typing in the side panel lands in the real field.
     await page.evaluate(() => {

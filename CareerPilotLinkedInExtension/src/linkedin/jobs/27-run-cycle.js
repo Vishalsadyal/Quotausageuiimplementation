@@ -284,7 +284,7 @@ async function runCycle(settings) {
   if (!cards.length) {
     exhaustedSearchPageStreak = 0;
     captureDebugEvent("cycle", "NO_CARDS_FOUND", { durationMs: endTimer("runCycle") });
-    await logLine("No jobs found on current page", "warn");
+    await logLine(describeEmptySearchPage(), "warn");
     const rotatedRemoteLocation = await rotateRemoteLocationKeyword(settings);
     if (rotatedRemoteLocation) return true;
     const broadenedDate = await relaxDatePostedForEmptyResults(settings);
@@ -877,4 +877,26 @@ async function runCycle(settings) {
   await logLine("All search keywords and result pages exhausted. Run complete.", "info");
   await sendMessage({ type: "CP_STOP" });
   return false;
+}
+
+/** Why the results page is empty, in words: which search and filters LinkedIn had no jobs for. */
+function describeEmptySearchPage() {
+  let params;
+  try { params = new URL(window.location.href).searchParams; } catch { return "No jobs found on current page"; }
+  const parts = [];
+  const keywords = String(params.get("keywords") || "").trim();
+  if (keywords) parts.push(`"${keywords}"`);
+  const modes = { 1: "On-site", 2: "Remote", 3: "Hybrid" };
+  const wanted = String(params.get("f_WT") || "").split(",").map((c) => modes[c.trim()]).filter(Boolean);
+  if (wanted.length) parts.push(wanted.join(" / "));
+  const ages = { r86400: "past 24 hours", r604800: "past week", r2592000: "past month" };
+  const age = ages[String(params.get("f_TPR") || "")];
+  if (age) parts.push(age);
+  if (params.get("f_E")) parts.push("your experience level");
+  if (params.get("f_AL") === "true") parts.push("Easy Apply only");
+  const linkedInSaysEmpty = /no matching jobs found|no results found|we couldn.t find/i.test(
+    String(document.querySelector("main")?.innerText || document.body?.innerText || "").slice(0, 20000)
+  );
+  if (!parts.length) return "No jobs found on current page";
+  return `${linkedInSaysEmpty ? "LinkedIn has no jobs" : "No jobs found"} for ${parts.join(", ")}. Widening the search...`;
 }

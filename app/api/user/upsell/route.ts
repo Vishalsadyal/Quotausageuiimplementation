@@ -2,7 +2,7 @@ import { requireAuth } from "src/lib/guards";
 import { handleApiError, ok } from "src/lib/api";
 import { upsellFor } from "src/lib/upsell";
 
-/** GET /api/user/upsell: the dashboard's upgrade card (Pro -> Pro Connect, Pro Connect -> Coach), with the user's own numbers. */
+/** GET /api/user/upsell: the dashboard's upgrade card (Starter -> Pro, Pro -> Max), with the user's own numbers. */
 export async function GET() {
   try {
     const authResult = await requireAuth();

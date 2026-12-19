@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { salaryKindOf, singleAnswerKindOf, SINGLE_ANSWER_KEYS } from "src/lib/salary-answers";
 import { groqChat, hasGroqKey } from "src/lib/groq";
 import { z } from "zod";
 import { requireAuth } from "src/lib/guards";
@@ -97,8 +98,16 @@ export async function POST(req: NextRequest) {
       if (answer && !avoidSet.has(answer.toLowerCase())) return ok("Your own answer", { answer, alternatives: [], source: "screening_answers" });
     }
     if (rule && !avoidSet.has(rule.answer.toLowerCase()) && !badAnswerReason(payload.question, rule.answer)) {
-      if (!rule.jobOnly) await saveGeneratedAnswer(userId, payload.question, rule.answer, payload.options.length ? "choice" : payload.questionType);
+      // Salary amounts come from the two saved CTC answers: no per-question copy (src/lib/salary-answers.ts).
+      if (!rule.jobOnly && !salaryKindOf(payload.question)) await saveGeneratedAnswer(userId, payload.question, rule.answer, payload.options.length ? "choice" : payload.questionType);
       return ok("Screening answer from your profile", { answer: rule.answer, alternatives: [], source: "profile_rule", group: rule.group });
+    }
+
+    // Any "summary" question: the user's one professional summary (src/lib/salary-answers.ts).
+    const isSummary = singleAnswerKindOf(payload.question) === "summary" && !payload.options.length;
+    if (isSummary) {
+      const summary = String(savedAnswers[SINGLE_ANSWER_KEYS.summary.key] || "").trim();
+      if (summary && !avoidSet.has(summary.toLowerCase())) return ok("Your professional summary", { answer: summary, alternatives: [], source: "screening_answers" });
     }
 
     // PAN / Aadhaar / date of birth / employee ID: only the user knows these. Never let the AI make one up:
@@ -231,7 +240,9 @@ Do NOT answer with: ${extraAvoid.map((a) => JSON.stringify(a)).join(", ")} (that
     }
 
     // Auto-save the generated answer so future identical questions are instant
-    await saveGeneratedAnswer(userId, payload.question, answer, isChoice ? "choice" : payload.questionType);
+    // Salary: no per-question copy. Summary: kept once, as the professional summary every summary question uses.
+    if (isSummary) await saveGeneratedAnswer(userId, SINGLE_ANSWER_KEYS.summary.label, answer, "text", SINGLE_ANSWER_KEYS.summary.key);
+    else if (!salaryKindOf(payload.question)) await saveGeneratedAnswer(userId, payload.question, answer, isChoice ? "choice" : payload.questionType);
 
     const rejected = new Set(payload.avoid.map((a) => a.trim().toLowerCase()));
     const uniqueAlternatives = [...new Set(alternatives)]
@@ -249,7 +260,7 @@ Do NOT answer with: ${extraAvoid.map((a) => JSON.stringify(a)).join(", ")} (that
 }
 
 /** Saves an answer so the same question is instant next time (never a copied question or a non-answer). */
-async function saveGeneratedAnswer(userId: string, question: string, answer: string, answerType: string) {
+async function saveGeneratedAnswer(userId: string, question: string, answer: string, answerType: string, key?: string) {
   if (badAnswerReason(question, answer)) return;
   await writeAuditLog({
     actorUserId: userId,
@@ -257,7 +268,7 @@ async function saveGeneratedAnswer(userId: string, question: string, answer: str
     targetType: "screening_answer",
     targetId: question.slice(0, 100),
     metadataJson: {
-      questionKey: question.slice(0, 100).toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+      questionKey: key || question.slice(0, 100).toLowerCase().replace(/[^a-z0-9]+/g, "_"),
       questionLabel: question,
       answer,
       answerType,

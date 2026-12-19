@@ -20,7 +20,7 @@ const RELATED: Record<string, Array<{ to: string; label: string }>> = {
     { to: '/interview-call-ai', label: 'Interview Call AI' },
   ],
   'Pricing & Plans': [
-    { to: '/pricing', label: 'Compare Free, Pro and Pro Connect pricing' },
+    { to: '/pricing', label: 'Compare Free, Starter and Pro pricing' },
     { to: '/recruitment-agency', label: 'Team plans for recruitment agencies' },
   ],
   'Privacy & Security': [

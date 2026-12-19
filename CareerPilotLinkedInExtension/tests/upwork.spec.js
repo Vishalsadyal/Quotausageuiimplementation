@@ -191,8 +191,8 @@ test("Upwork copilot: watch, score, draft, fill, log on user submit", async () =
   }
 });
 
-// Pro Connect feature: a Free-plan user can't start the watcher.
-test("Upwork copilot is locked without Pro Connect", async () => {
+// Pro feature: a Free-plan user can't start the watcher.
+test("Upwork copilot is locked without Pro", async () => {
   test.setTimeout(90000);
   const api = await startApi({ plan: "free" });
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "cp-upwork-lock-"));
@@ -218,7 +218,7 @@ test("Upwork copilot is locked without Pro Connect", async () => {
     const page = await context.newPage();
     await page.goto("https://www.upwork.com/nx/search/jobs/?sort=recency#autoapply-module=upwork");
     await page.locator("#cp-start").click();
-    await expect(page.locator("#cp-linkedin-copilot-panel")).toContainText("part of Pro Connect", { timeout: 20000 });
+    await expect(page.locator("#cp-linkedin-copilot-panel")).toContainText("part of Pro", { timeout: 20000 });
     const watching = await sw.evaluate(async () => (await chrome.storage.local.get("cpUpworkState")).cpUpworkState?.watching || false);
     expect(watching).toBe(false);
   } finally {

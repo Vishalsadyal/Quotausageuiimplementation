@@ -8,7 +8,7 @@ import { expireDuePlans } from "src/lib/plan-access";
 /**
  * POST /api/internal/hr-contacts/daily   (header x-worker-secret: WORKER_SECRET)
  *
- * Run once every morning (e.g. 03:30 UTC = 9 AM IST): ends timed plans that ran out, then gives every Pro Connect user today's 20
+ * Run once every morning (e.g. 03:30 UTC = 9 AM IST): ends timed plans that ran out, then gives every Pro user today's 20
  * contacts and emails them the list. Safe to re-run: assignment tops up to 20 and each contact is
  * emailed once. Users who open the page before the job runs get their contacts assigned there.
  */

@@ -32,7 +32,7 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/user/hr-contacts?history=1&more=1&role=&mode=&type=&exp=&location=&q=&exclude=
  *
- * Pro Connect: every pool contact matching their roles (job title or post description), HR_PAGE_SIZE at a
+ * Pro: every pool contact matching their roles (job title or post description), HR_PAGE_SIZE at a
  * time: the first page on open, the next with more=1 (best match first, honouring the filters), up to
  * HR_DAILY_VIEW_CAP a day. With history=1, earlier days too. Other plans: FREE_DEMO_CONTACTS real contacts a
  * day as a free demo, plus a locked preview. Both get `pool`: filter counts over all matching contacts.

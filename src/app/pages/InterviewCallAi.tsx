@@ -5,7 +5,7 @@ import { INTERVIEW_CALL_AI_FAQS, faqBullets, type FeatureFaq } from "../seo/feat
 // Extra questions shown on the page only. The FAQPage JSON-LD still uses INTERVIEW_CALL_AI_FAQS.
 const MORE_INTERVIEW_FAQS: FeatureFaq[] = [
   {
-    question: "Where do I find Interview Call AI after I buy Pro Connect?",
+    question: "Where do I find Interview Call AI after I buy Pro?",
     answer:
       "Log in to your AutoApply CV dashboard and open the Interview page (/dashboard/interview). That is where you add your notes and start listening.",
   },
@@ -40,7 +40,7 @@ export default function InterviewCallAi() {
   return (
     <>
       <MarketingInfoPage
-        eyebrow="Interview Call AI · Pro Connect"
+        eyebrow="Interview Call AI · Pro"
         title="Interview Call AI: Your Live AI Interview Assistant"
         description="Keep Interview Call AI open during an interview or client call. It listens, and when the other person stops talking it shows a short answer to their question, built from your own notes. Works with any call app, in English, Hindi or Hinglish."
         metrics={[
@@ -248,17 +248,17 @@ export default function InterviewCallAi() {
           {
             title: "What Interview Call AI costs",
             description:
-              "Interview Call AI is part of the Pro Connect plan. It is not on the Free or Pro plans.",
+              "Interview Call AI is part of the Pro plan. It is not on the Free or Starter plans.",
             cards: [
               {
-                kicker: "Pro Connect",
+                kicker: "Pro",
                 title: "₹499/month",
                 description:
-                  "Interview Call AI, plus all HR contacts matching your roles (WhatsApp numbers and emails), plus everything in Pro, including unlimited auto-applies on LinkedIn, Naukri and Indeed.",
+                  "Interview Call AI, plus all HR contacts matching your roles (WhatsApp numbers and emails), plus everything in Starter, including unlimited auto-applies on LinkedIn, Naukri and Indeed.",
               },
               {
-                kicker: "Pro",
-                title: "₹99/month",
+                kicker: "Starter",
+                title: "₹99 for 7 days",
                 description: "Unlimited auto-applies. Does not include Interview Call AI or HR Contacts.",
               },
               {
@@ -274,8 +274,8 @@ export default function InterviewCallAi() {
           },
         ]}
         ctaTitle="Walk into your next interview with your notes on screen"
-        ctaDescription="Interview Call AI comes with Pro Connect at ₹499/month, together with daily HR contacts and unlimited auto apply."
-        primaryAction={{ label: "Get Pro Connect", to: "/signup?plan=connect" }}
+        ctaDescription="Interview Call AI comes with Pro at ₹499/month, together with daily HR contacts and unlimited auto apply."
+        primaryAction={{ label: "Get Pro", to: "/signup?plan=connect" }}
         secondaryAction={{ label: "Compare plans", to: "/pricing" }}
       />
       <FeatureLinks current="/interview-call-ai" />

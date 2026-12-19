@@ -26,11 +26,12 @@ export const announcementSchema = z.object({
 export type SiteAnnouncement = z.infer<typeof announcementSchema>;
 
 export const DEFAULT_ANNOUNCEMENT: SiteAnnouncement = {
-  enabled: true,
-  text: "Special Offer: Get Pro Connect for ₹99 with code GOINDIA.",
-  code: "GOINDIA",
-  ctaLabel: "Claim offer",
-  ctaHref: "/dashboard/billing?coupon=GOINDIA",
+  // Off until an offer is set in Admin > Growth (the GOINDIA offer ended 2026-12-18).
+  enabled: false,
+  text: "Starter: 7 days of unlimited auto-apply for ₹99.",
+  code: "",
+  ctaLabel: "See plans",
+  ctaHref: "/pricing",
   startsAt: null,
   endsAt: null,
 };

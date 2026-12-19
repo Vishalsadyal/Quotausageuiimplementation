@@ -121,7 +121,7 @@ export const GUIDE_ARTICLES: Record<string, string> = {
     </ul>
 
     <h2>How AutoApply CV measures up</h2>
-    <p>AutoApply CV is a Chrome extension that works in your own logged-in tab on <a href="/auto-apply-linkedin">LinkedIn Easy Apply</a>, <a href="/naukri-auto-apply">Naukri</a> and <a href="/indeed-auto-apply">Indeed</a>. It applies only to jobs that match your dashboard filters, answers screening questions from your saved answers (and asks you when it isn't sure), waits between jobs, stops at daily limits and logs every application in one tracker. It is free to start with 3 auto-applies a day, and Pro is ₹99/month for unlimited applies. See <a href="/pricing">pricing</a>.</p>
+    <p>AutoApply CV is a Chrome extension that works in your own logged-in tab on <a href="/auto-apply-linkedin">LinkedIn Easy Apply</a>, <a href="/naukri-auto-apply">Naukri</a> and <a href="/indeed-auto-apply">Indeed</a>. It applies only to jobs that match your dashboard filters, answers screening questions from your saved answers (and asks you when it isn't sure), waits between jobs, stops at daily limits and logs every application in one tracker. It is free to start with 3 auto-applies a day, and Starter is ₹99 for 7 days for unlimited applies. See <a href="/pricing">pricing</a>.</p>
 
     <h2>Quick answers</h2>
     <h3>Do auto apply tools really work?</h3>

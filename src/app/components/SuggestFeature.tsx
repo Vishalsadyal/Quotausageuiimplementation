@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Lightbulb, X } from 'lucide-react';
 
-// "Suggest a feature" bar above the dashboard for Free and Pro users. "Suggest" opens the Rate us
+// "Suggest a feature" bar above the dashboard for Free and Starter users. "Suggest" opens the Rate us
 // popup (components/FeedbackPrompt.tsx), whose first screen is the idea. Useful idea = a week of
-// Pro Connect, built idea = a month (src/lib/suggestions.ts).
+// Pro, built idea = a month (src/lib/suggestions.ts).
 
 const DISMISS_KEY = 'aacv:suggest-bar-dismissed';
 const DISMISS_DAYS = 7;
@@ -26,7 +26,7 @@ export function SuggestFeatureBar({ onOpen }: { onOpen: () => void }) {
         <Lightbulb className="hidden h-4 w-4 shrink-0 text-amber-200 sm:block" />
         <p className="min-w-0 flex-1 sm:flex-none">
           <span className="font-semibold">Suggest a feature.</span>{' '}
-          <span className="text-white/90">If we build it, you get <b className="text-white">Pro Connect free for 1 month</b>.</span>
+          <span className="text-white/90">If we build it, you get <b className="text-white">Pro free for 1 month</b>.</span>
         </p>
         <button
           type="button"
@@ -58,14 +58,14 @@ export function SuggestFeatureBar({ onOpen }: { onOpen: () => void }) {
 
 /**
  * "Suggest a feature" as one small button in the dashboard header (where the search box used to be).
- * The reward (Pro Connect free for a month) is in the tooltip and in the popup it opens.
+ * The reward (Pro free for a month) is in the tooltip and in the popup it opens.
  */
 export function SuggestFeatureInline({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      title="If we build your idea, you get Pro Connect free for 1 month."
+      title="If we build your idea, you get Pro free for 1 month."
       className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 transition-all hover:border-violet-300 hover:bg-violet-100"
     >
       <Lightbulb className="h-3.5 w-3.5 text-amber-500" />

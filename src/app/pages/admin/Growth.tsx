@@ -211,7 +211,7 @@ export default function Growth() {
                 </div>
                 <div>
                   <label className={label} htmlFor="ann-href">Button link</label>
-                  <input id="ann-href" className={field} value={announcement.ctaHref} placeholder="/dashboard/billing?coupon=GOINDIA" onChange={(e) => setAnnouncement({ ...announcement, ctaHref: e.target.value })} />
+                  <input id="ann-href" className={field} value={announcement.ctaHref} placeholder="/dashboard/billing?coupon=YOURCODE" onChange={(e) => setAnnouncement({ ...announcement, ctaHref: e.target.value })} />
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -256,8 +256,8 @@ export default function Growth() {
                 <div>
                   <label className={label} htmlFor="ref-plan">Reward plan</label>
                   <select id="ref-plan" className={field} value={config.rewardPlan} onChange={(e) => setConfig({ ...config, rewardPlan: e.target.value as ReferralConfig["rewardPlan"] })}>
-                    <option value="pro">Pro</option>
-                    <option value="connect">Pro Connect</option>
+                    <option value="pro">Starter</option>
+                    <option value="connect">Pro</option>
                   </select>
                 </div>
                 <div>
@@ -334,7 +334,7 @@ export default function Growth() {
             <TrendingUp className="h-4 w-4 text-gray-400" />
             {Object.entries(summary.purchases.byPlan).map(([plan, p]) => (
               <span key={plan} className="rounded-lg bg-gray-50 px-3 py-1">
-                <b>{plan === "connect" ? "Pro Connect" : plan}</b>: {p.count} sold ({p.withCoupon} with coupon) · {inr(p.revenue)}
+                <b>{plan === "connect" ? "Pro" : plan}</b>: {p.count} sold ({p.withCoupon} with coupon) · {inr(p.revenue)}
               </span>
             ))}
           </div>

@@ -67,10 +67,10 @@ export async function teamCoverage(userId: string, now = new Date()) {
 const PLAN_RANK: Record<string, number> = { free: 0, pro: 1, connect: 2, coach: 3 };
 
 /**
- * Candidates of a team get Pro until the team plan ends, so their dashboard and the extension work like a paying
+ * Candidates of a team get Starter until the team plan ends, so their dashboard and the extension work like a paying
  * user's (no free-plan limits or upgrade prompts). Uses the normal timed plan: planExpiresAt = team end date,
  * planAfterExpiry = their earlier paid plan, so it falls back by itself (src/lib/plan-access.ts expirePlanIfDue).
- * Never lowers a better plan (Pro Connect / Coach) or a permanent Pro, never shortens a longer Pro.
+ * Never lowers a better plan (Pro / Max) or a permanent Starter, never shortens a longer Starter.
  * Returns what happened, for the audit log.
  */
 export async function syncTeamCandidatePro(userId: string, team: Pick<Team, "status" | "planExpiresAt">, now = new Date()) {
@@ -89,7 +89,7 @@ export async function syncTeamCandidatePro(userId: string, team: Pick<Team, "sta
       plan: "pro",
       quotaTotal: getPlanQuota("pro"),
       planExpiresAt: until,
-      // Timed Pro already: keep where it falls back to. Free: back to free.
+      // Timed Starter already: keep where it falls back to. Free: back to free.
       planAfterExpiry: user.plan === "pro" ? user.planAfterExpiry : null,
       ...(user.plan === "pro" ? {} : { planAfterExpiryUntil: null }),
     },

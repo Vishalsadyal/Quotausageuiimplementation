@@ -177,7 +177,7 @@ export async function GET(req: Request) {
     lastSessions(ids, now),
     // Applied / skipped / failed per user (this page only).
     ids.length ? prisma.application.groupBy({ by: ["userId", "status"], where: { userId: { in: ids } }, _count: { _all: true } }) : Promise.resolve([]),
-    // Candidates managed by an agency team: which team (their Pro may come from it).
+    // Candidates managed by an agency team: which team (their Starter may come from it).
     ids.length
       ? prisma.teamCandidate.findMany({ where: { userId: { in: ids } }, select: { userId: true, team: { select: { id: true, name: true, planExpiresAt: true, status: true } } } })
       : Promise.resolve([]),

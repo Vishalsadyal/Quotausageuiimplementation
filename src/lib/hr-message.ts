@@ -62,9 +62,9 @@ export function recruiterTemplate(myName: string, about?: AboutMe) {
   ].join("\n\n");
 }
 
-/** One of our own earlier default messages, not something the user wrote. */
+/** One of our own earlier default messages, not something the user wrote (or changed: any added text makes it theirs). */
 export const isStockMessage = (text: string) =>
-  /^Hi \{name\}[!,]\s+I saw your hiring post on LinkedIn about the \{job_title\} role( at \{company\})?\.\s+I am actively looking for new opportunities[^]*(share more details|Thank you for your time)\.\s+Best regards/.test(text) ||
+  /^Hi \{name\}[!,]\s+I saw your hiring post on LinkedIn about the \{job_title\} role( at \{company\})?\.\s+I am actively looking for new opportunities( and would be glad to share my profile)?\.(\s+Here is my work, if useful:\s+\S+)?\s+(I would love to connect and share more details|Thank you for your time)\.\s+Best regards(,\s*[^\n]*)?\s*$/.test(text) ||
   /^Hi \{name\},\s+I saw your post about the \{job_title\} role at \{company\} and I'd love to be considered\. I think my experience is a strong fit\.\s+Thanks,/.test(text);
 
 // ---------------------------------------------------------------- LinkedIn outreach placeholders

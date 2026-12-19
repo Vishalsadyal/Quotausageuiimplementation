@@ -22,6 +22,7 @@ const RELATED_GROUP_RULES = [
   ["Where did you hear about us", /hear_about/],
   ["Reason for leaving current job", /reason_for_moving/],
   ["Industry worked in", /industry_worked/],
+  ["Professional summary", /^(description|summary)$|professional_description|professional_summary|summary_of_experience/],
 ];
 
 // group -> the question types it may fill. Free-text and number fields only for the salary and
@@ -37,6 +38,7 @@ const RELATED_USABLE_GROUPS = {
   "Where did you hear about us": ["text"],
   "Reason for leaving current job": ["text"],
   "Industry worked in": ["text"],
+  "Professional summary": ["text"],
 };
 
 // A salary saved in LPA must not fill a field asking for INR, monthly or hourly pay.

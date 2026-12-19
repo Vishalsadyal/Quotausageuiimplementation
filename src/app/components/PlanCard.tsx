@@ -79,7 +79,7 @@ export function PlanCard() {
             className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-xs hover:shadow-purple-500/20 transition-all cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5 fill-white text-white" />
-            <span>Pro ₹99 · {underPerDay(99)}</span>
+            <span>Starter ₹99 for 7 days · {underPerDay(99, 7)}</span>
           </Link>
           <Link
             to="/dashboard/billing"

@@ -31,11 +31,11 @@ type AdminUser = {
   lastDevice: string | null;
   activeSessions: number;
   applications?: { submitted: number; skipped: number; failed: number };
-  /** Candidate in an agency team (their Pro can come from that team). */
+  /** Candidate in an agency team (their Starter can come from that team). */
   candidateOfTeam?: { id: string; name: string; free: boolean; status: string } | null;
   /** Created by an agency team, then removed from it (account kept). */
   removedFromTeam?: { id: string; name: string } | null;
-  /** Timed plan already over: shown as Free (Pro ended). */
+  /** Timed plan already over: shown as Free (Starter ended). */
   planEnded?: boolean;
 };
 
@@ -683,7 +683,7 @@ export default function Users() {
                           title={`Their ${u.plan} plan has ended. It switches to Free the next time they log in.`}
                           className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${planBadgeClass.free}`}
                         >
-                          FREE <span className="ml-1 font-medium normal-case text-gray-500">({u.plan === 'pro' ? 'Pro' : u.plan === 'connect' ? 'Pro Connect' : u.plan === 'coach' ? 'Coach' : u.plan} ended)</span>
+                          FREE <span className="ml-1 font-medium normal-case text-gray-500">({u.plan === 'pro' ? 'Starter' : u.plan === 'connect' ? 'Pro' : u.plan === 'coach' ? 'Max' : u.plan} ended)</span>
                         </span>
                       ) : (
                         <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold uppercase ${planBadgeClass[u.plan]}`}>
@@ -951,15 +951,15 @@ export default function Users() {
                   className="w-full rounded-lg border border-gray-200 px-3 py-2 outline-none focus:border-indigo-400"
                 >
                   <option value="free">Free</option>
-                  <option value="pro">Pro</option>
-                  <option value="coach">Coach</option>
-                  <option value="connect">Pro Connect</option>
+                  <option value="pro">Starter</option>
+                  <option value="coach">Max</option>
+                  <option value="connect">Pro</option>
                   <option value="agency">Agency team plan (Team 50 / 150 / 300)</option>
                 </select>
                 {editForm.role === "agency" ? (
                   <div className="mt-1 text-xs text-gray-500">
                     Agency owner. Pick the team plan below. Their own plan stays{" "}
-                    {{ free: "Free", pro: "Pro", coach: "Coach", connect: "Pro Connect" }[editForm.plan]}.
+                    {{ free: "Free", pro: "Starter", coach: "Max", connect: "Pro" }[editForm.plan]}.
                   </div>
                 ) : null}
               </label>

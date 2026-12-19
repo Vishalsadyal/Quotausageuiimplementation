@@ -14,7 +14,7 @@ import { postUrlFromUrn, recordContactFromOutreach } from "src/lib/hr-contacts";
  *
  * Called by the extension right BEFORE it sends one outreach message, so nothing is sent unless it
  * was paid for. 1 Hire per message (WhatsApp / email: the signup outreach bonus first; then free daily
- * Hires, then the paid balance; Pro is unlimited). The same recipient / post is charged once: a retry of a send that already went
+ * Hires, then the paid balance; Starter is unlimited). The same recipient / post is charged once: a retry of a send that already went
  * through (or failed after charging) costs nothing.
  *
  * Body: { channel: "whatsapp" | "email" | "comment", targetId: phone / email / post URN, contact? }

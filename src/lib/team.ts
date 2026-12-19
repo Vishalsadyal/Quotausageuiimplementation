@@ -388,7 +388,7 @@ export async function addTeamCandidate(team: Team, actorUserId: string, input: N
   if (input.targetRoles) await saveCandidateRoles(user.id, input.targetRoles);
   if (input.experienceYears) await saveCandidateExperience(user.id, input.experienceYears);
   await saveCandidateDetails(user.id, { ...input, preferredCities: input.preferredCities || input.city });
-  // Pro until the team plan ends (the team pays), so the candidate works like a paying user.
+  // Starter until the team plan ends (the team pays), so the candidate works like a paying user.
   await syncTeamCandidatePro(user.id, team).catch(() => null);
 
   if (resume && parsed) {
@@ -410,7 +410,7 @@ export async function addTeamCandidate(team: Team, actorUserId: string, input: N
 
 /**
  * Removes a candidate from the team: only the TeamCandidate link is deleted. The person's account, CV, profile and
- * applications stay. Pro the team gave them (timed Pro ending with the team plan) ends now and their own earlier plan
+ * applications stay. Starter the team gave them (timed Starter ending with the team plan) ends now and their own earlier plan
  * comes back (plan-access expirePlanIfDue). Returns whether Team Pro was ended.
  */
 /**
@@ -424,7 +424,7 @@ export async function removeTeamCandidates(team: Pick<Team, "id" | "planExpiresA
   const now = new Date();
   await prisma.$transaction([
     prisma.teamCandidate.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } }),
-    // Team Pro (timed Pro ending exactly with the team plan) ends now; plan-access puts their own plan back
+    // Team Pro (timed Starter ending exactly with the team plan) ends now; plan-access puts their own plan back
     // the next time the account is read (expirePlanIfDue).
     ...(team.planExpiresAt
       ? [prisma.user.updateMany({ where: { id: { in: userIds }, plan: "pro", planExpiresAt: team.planExpiresAt }, data: { planExpiresAt: now } })]

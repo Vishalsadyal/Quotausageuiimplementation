@@ -9,7 +9,7 @@ import { extractJobDetails, stripPostHeader } from "src/lib/hr-job-details";
 
 /**
  * HR Contacts: a shared pool of recruiter contacts (phone / email) that users messaged from public
- * LinkedIn hiring posts. Pro Connect users get DAILY_LIMIT new contacts a day, matched to their
+ * LinkedIn hiring posts. Pro users get DAILY_LIMIT new contacts a day, matched to their
  * target roles, and an email with the same list.
  *
  *   recordContactFromOutreach  capture on every paid send (if the user shares)
@@ -19,7 +19,7 @@ import { extractJobDetails, stripPostHeader } from "src/lib/hr-job-details";
  *   removeContact              recruiter opt-out (keeps only a hash)
  */
 
-// Kept for older callers: the first page size (Pro Connect now sees every matching contact, see HR_PAGE_SIZE).
+// Kept for older callers: the first page size (Pro now sees every matching contact, see HR_PAGE_SIZE).
 export const DAILY_LIMIT = 50;
 /** A recruiter goes to at most this many users per 7 days, so nobody gets flooded. */
 export const WEEKLY_PER_CONTACT_CAP = 25;
@@ -299,7 +299,7 @@ function scoreContact(
 }
 
 /**
- * Pro Connect sees every pool contact that matches their roles (title or post description), not 20 a day:
+ * Pro sees every pool contact that matches their roles (title or post description), not 20 a day:
  * HR_PAGE_SIZE are added when the page opens, "Load more" adds the next HR_PAGE_SIZE (best match first,
  * honouring the page's filters), up to HR_DAILY_VIEW_CAP a day so the pool can't be scraped in one go.
  */
@@ -479,7 +479,7 @@ export async function assignMoreContacts(
 }
 
 /**
- * Today's first page for a Pro Connect user (the daily job and the first page open): tops the day up to
+ * Today's first page for a Pro user (the daily job and the first page open): tops the day up to
  * HR_PAGE_SIZE matching contacts they have never received. Safe to call repeatedly.
  */
 export async function assignDailyContacts(userId: string, day = istDay()) {
@@ -524,11 +524,11 @@ export const DELIVERY_SELECT = {
   },
 } as const;
 
-/** Free plans see this many real contacts a day, so they know what Pro Connect gives. */
+/** Free plans see this many real contacts a day, so they know what Pro gives. */
 export const FREE_DEMO_CONTACTS = 3;
 
 /**
- * Today's free demo contacts for a user without Pro Connect: the best role matches, verified first.
+ * Today's free demo contacts for a user without Pro: the best role matches, verified first.
  * Not stored as deliveries, so it never eats into the 20 a day after upgrading. The pick is the same
  * all day (seeded by user + day) and differs between users, so the same recruiters are not shown to everyone.
  */
@@ -597,7 +597,7 @@ function contactRowHtml(c: { kind: string; value: string; recruiterName: string;
   </tr>`;
 }
 
-/** Emails today's contacts to a Pro Connect user (once per contact). Returns how many were sent. */
+/** Emails today's contacts to a Pro user (once per contact). Returns how many were sent. */
 export async function sendDailyContactsEmail(userId: string, day = istDay()) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -621,7 +621,7 @@ export async function sendDailyContactsEmail(userId: string, day = istDay()) {
         <p style="margin:0 0 16px;color:#6b7280;font-size:14px;">Hi ${esc(firstName)}, these recruiters recently posted roles that match what you're looking for.</p>
         <table width="100%" cellpadding="0" cellspacing="0">${deliveries.map((d) => contactRowHtml(d.contact)).join("")}</table>
         <p style="margin:20px 0 0;"><a href="${appUrl}/dashboard/hr-contacts" style="background:#4f46e5;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Message them from your dashboard</a></p>
-        <p style="margin:20px 0 0;color:#9ca3af;font-size:11px;">Pro Connect · Keep it personal: one short, relevant message per recruiter. Turn this email off on the HR Contacts page.</p>
+        <p style="margin:20px 0 0;color:#9ca3af;font-size:11px;">Pro · Keep it personal: one short, relevant message per recruiter. Turn this email off on the HR Contacts page.</p>
       </td></tr>
     </table>
   </td></tr></table></body></html>`;
@@ -641,7 +641,7 @@ export async function sendDailyContactsEmail(userId: string, day = istDay()) {
 }
 
 /**
- * The Pro Connect offer this user can use right now (e.g. GOINDIA: ₹99 for 30 days), for the HR Contacts upgrade
+ * The Pro offer this user can use right now (a coupon for that plan), for the HR Contacts upgrade
  * card: an active plan_connect code that has started, has not ended, has uses left and this user has not used.
  * `endsAt` is the code's real end date (null = no end date set, so the page shows no "offer ends" timer).
  */

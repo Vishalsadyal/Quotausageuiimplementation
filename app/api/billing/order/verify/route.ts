@@ -8,7 +8,7 @@ import { prisma } from "src/lib/prisma";
 import { verifyRazorpayOrderPaymentSignature, getRazorpayClient } from "src/lib/billing";
 import { enforceRateLimit, rateLimitKey } from "src/lib/rate-limit";
 import { planDiscountContext, registerDiscountRedemption } from "src/lib/discounts";
-import { activatePurchasedPlan } from "src/lib/plan-access";
+import { activatePurchasedPlan, PLAN_PERIOD_DAYS } from "src/lib/plan-access";
 import { writeAuditLog } from "src/lib/audit";
 
 /**
@@ -74,6 +74,8 @@ export async function POST(req: NextRequest) {
     // Yearly: 365 days, and the order must be the full yearly price (no coupons on yearly).
     const yearly = notes.cycle === "yearly";
     if (yearly && Number(order.amount) !== planYearlyPaise(plan)) return fail("Payment amount does not match the yearly plan", 400, "AMOUNT_MISMATCH");
+    // The days sold are written on the order; orders opened before that existed were 30 days.
+    const days = yearly ? YEAR_DAYS : Math.floor(Number(notes.days)) || PLAN_PERIOD_DAYS;
     const finalRupees = Math.round(Number(order.amount) / 100);
     const discountRupees = Math.max(0, Math.floor(Number(notes.discountRupees || 0)));
     const baseRupees = Math.max(finalRupees, Math.floor(Number(notes.baseRupees || 0)) || finalRupees + discountRupees);
@@ -95,6 +97,7 @@ export async function POST(req: NextRequest) {
             paymentId: body.razorpay_payment_id,
             plan,
             cycle: yearly ? "yearly" : "monthly",
+            days,
             baseRupees,
             discountRupees,
             finalRupees,
@@ -107,8 +110,8 @@ export async function POST(req: NextRequest) {
         },
       });
       // Credited days are used up; otherwise a lower timed plan is paused and comes back afterwards.
-      const activated = await activatePurchasedPlan(tx, userId, plan, now, yearly ? YEAR_DAYS : undefined, upgradeCreditRupees > 0);
-      const periodEnd = activated.planExpiresAt || new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const activated = await activatePurchasedPlan(tx, userId, plan, now, days, upgradeCreditRupees > 0);
+      const periodEnd = activated.planExpiresAt || new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
       await tx.subscription.upsert({
         where: { userId },
         create: {
@@ -155,7 +158,7 @@ export async function POST(req: NextRequest) {
       action: "billing.plan_purchased",
       targetType: "payment",
       targetId: body.razorpay_payment_id,
-      metadataJson: { plan, cycle: yearly ? "yearly" : "monthly", finalRupees, discountCode: notes.discountCode || null, offerKey, upgradeCreditRupees, expiresAt: activation.planExpiresAt?.toISOString() || null },
+      metadataJson: { plan, cycle: yearly ? "yearly" : "monthly", days, finalRupees, discountCode: notes.discountCode || null, offerKey, upgradeCreditRupees, expiresAt: activation.planExpiresAt?.toISOString() || null },
     }).catch(() => null);
 
     return ok("Payment verified and plan activated", {

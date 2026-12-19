@@ -16,6 +16,13 @@ async function prepareRun(settings) {
     await pauseRunForDailyEasyApplyLimit(settings, "LinkedIn daily submission limit reached before run preparation");
     return false;
   }
+  // No job titles and a search that names no role: every job on LinkedIn would fit. Never apply blindly.
+  if (!getConfiguredSearchTerms(settings).length) {
+    await botChat("Add your job titles first, so I only apply to jobs that fit you: AutoApply CV dashboard > Auto Apply > Preferences. Keep the dashboard open and signed in, then press Start again.", "warn");
+    await logLine("Run stopped: no job titles saved in the extension.", "warn");
+    await sendMessage({ type: "CP_STOP" });
+    return false;
+  }
   // The location ID goes into every search URL built below, so look it up first (cached after once).
   await resolveSearchGeo(settings);
   if (isPostApplySearchPage()) {

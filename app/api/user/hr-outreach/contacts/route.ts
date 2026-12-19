@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/user/hr-outreach/contacts
  * The signed-in user's own saved HR contacts. Shared recruiter contacts live in HR Contacts
- * (/api/user/hr-contacts, Pro Connect), never here.
+ * (/api/user/hr-contacts, Pro), never here.
  */
 export async function GET() {
   try {

@@ -25,8 +25,38 @@ function textHasExcludedWord(text, word) {
   return ` ${splitWordsForMatch(text)} `.includes(` ${w} `);
 }
 
+// The workplace a job card shows: "Bengaluru, Karnataka, India (On-site)", or a line that is only "Remote" /
+// "Hybrid" / "On-site". "" when the card doesn't say (then the job is never skipped for it).
+function cardWorkplaceType(card, titleRaw) {
+  const lines = String(card?.innerText || "").split("\n").map((l) => l.trim()).filter((l) => l && l !== titleRaw);
+  for (const line of lines) {
+    const m = line.match(/\((on-?site|remote|hybrid)\)\s*$/i) || line.match(/^(on-?site|remote|hybrid)$/i);
+    if (m) return m[1].toLowerCase().replace("-", "") === "onsite" ? "onsite" : m[1].toLowerCase();
+  }
+  return "";
+}
+
+// LinkedIn's Remote filter (f_WT) lets some on-site / hybrid jobs through: the card's own label decides.
+function workModeSkipReason(card, settings, titleRaw) {
+  const wanted = new Set(
+    parseListSetting(settings?.onSite)
+      .map((v) => String(v || "").toLowerCase().replace(/[^a-z]/g, ""))
+      .map((v) => (v === "fullyremote" || v === "wfh" || v === "workfromhome" ? "remote" : v))
+      .filter((v) => v === "onsite" || v === "remote" || v === "hybrid"),
+  );
+  if (!wanted.size || wanted.size === 3) return "";
+  const shown = cardWorkplaceType(card, titleRaw);
+  if (!shown || wanted.has(shown)) return "";
+  const label = { onsite: "On-site", remote: "Remote", hybrid: "Hybrid" };
+  return `${label[shown]} job, you chose ${[...wanted].map((w) => label[w]).join(" / ")}`;
+}
+
 function shouldSkipByRules(card, settings) {
   const { title, titleRaw, company } = extractCardMeta(card);
+  const workModeReason = workModeSkipReason(card, settings, titleRaw);
+  if (workModeReason) {
+    return { skip: true, reasonCode: "WORK_MODE_MISMATCH", reason: workModeReason };
+  }
   const blacklistCompanies = parseListSetting(settings.blacklistedCompanies).map((s) => normalizeLabel(s));
 
   if (company && blacklistCompanies.some((name) => name && company.includes(name))) {
@@ -49,13 +79,11 @@ function shouldSkipByRules(card, settings) {
     return { skip: true, reasonCode: "EXPERIENCE_TOO_HIGH", reason: seniorReason };
   }
 
-  const activeKeyword = getCurrentSearchKeyword() || parseListSetting(settings?.searchTerms)[0] || "";
-  if (activeKeyword && !isJobMatchingSearchKeywords(titleRaw || title, activeKeyword, settings)) {
-    return {
-      skip: true,
-      reasonCode: "KEYWORD_MISMATCH",
-      reason: `Title "${titleRaw || title}" does not match active keyword "${activeKeyword}" or related dictionary skills`
-    };
+  // The title must fit the user's own job titles, whatever LinkedIn's search is: matching the page's keyword
+  // ("jobs") or any known role sent 22% of LinkedIn applies to jobs outside the user's titles (Dec 2026).
+  const roleReason = cpTitleTargetReason(titleRaw || title, getConfiguredSearchTerms(settings));
+  if (roleReason) {
+    return { skip: true, reasonCode: "KEYWORD_MISMATCH", reason: roleReason };
   }
 
   return { skip: false, reasonCode: "", reason: "" };

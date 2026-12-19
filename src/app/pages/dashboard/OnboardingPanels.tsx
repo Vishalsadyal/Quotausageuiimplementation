@@ -318,7 +318,7 @@ export function MapPanel({ query }: { query: string }) {
 // Plan screen: Free next to the plan picked on the left. Same features as the Billing page cards.
 const PLAN_COMPARE: Record<"pro" | "connect" | "coach", { name: string; rows: Array<[string, string, string]> }> = {
   pro: {
-    name: "Pro",
+    name: "Starter",
     rows: [
       ["Auto-applies per day", "3", "Unlimited"],
       ["Recruiter outreach", "Hires", "Unlimited"],
@@ -328,7 +328,7 @@ const PLAN_COMPARE: Record<"pro" | "connect" | "coach", { name: string; rows: Ar
     ],
   },
   connect: {
-    name: "Pro Connect",
+    name: "Pro",
     rows: [
       ["Auto-applies per day", "3", "Unlimited"],
       ["Recruiter outreach", "Hires", "Unlimited"],
@@ -339,7 +339,7 @@ const PLAN_COMPARE: Record<"pro" | "connect" | "coach", { name: string; rows: Ar
     ],
   },
   coach: {
-    name: "Career Coach",
+    name: "Max",
     rows: [
       ["Auto-applies per day", "3", "Unlimited"],
       ["Resume & LinkedIn review", "No", "1-on-1"],
@@ -552,7 +552,7 @@ export function InsightPanel({
   const compare = PLAN_COMPARE[plan] || PLAN_COMPARE.pro;
   return (
     <Panel title={`Free vs ${compare.name}`} icon={Crown}>
-      {plan === "connect" ? <DemoClip src="/videos/hr-contacts-demo.mp4" poster="/videos/hr-contacts-demo.jpg" label="HR Contacts in Pro Connect" /> : null}
+      {plan === "connect" ? <DemoClip src="/videos/hr-contacts-demo.mp4" poster="/videos/hr-contacts-demo.jpg" label="HR Contacts in Pro" /> : null}
       <ul className="space-y-2 text-sm">
         <li className="grid grid-cols-[1fr_2.75rem_4.5rem] items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">
           <span />

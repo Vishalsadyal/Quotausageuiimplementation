@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AlertCircle, Check, FileText, Loader2, MessageCircle, Mail, MessageSquareText, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, Check, FileText, Loader2, MessageCircle, Mail, MessageSquareText, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "../../context/AuthContext";
+import { forgetHrBulkMessage } from "../../components/HrBulkSend";
 import { resumeUrl } from "src/lib/resume-version";
 import { addDetailsPlaceholders, addPostLink, fillMyDetails, missingOutreachPlaceholders, outreachTemplate, RESUME_LINK } from "src/lib/hr-message";
 
@@ -261,6 +264,7 @@ export default function OutreachMessages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [userName, userLink, suggestedKeywords.join("|")],
   );
+  const { user } = useAuth();
   const [messages, setMessages] = useState<Messages>(defaults);
   const [tool, setTool] = useState<ToolId>("wa");
   const [loading, setLoading] = useState(true);
@@ -439,6 +443,23 @@ export default function OutreachMessages({
     }
   };
 
+  // Only the text (and the email subject) of the open tab; how the tool runs stays as it is. Nothing is kept until Save.
+  const defaultText = (id: ToolId): Partial<Messages[ToolId]> =>
+    id === "wa"
+      ? { messageTemplate: defaults.wa.messageTemplate }
+      : id === "email"
+        ? { subjectTemplate: defaults.email.subjectTemplate, messageTemplate: defaults.email.messageTemplate }
+        : { commentText: defaults.comment.commentText };
+  const isDefaultText = (id: ToolId) => Object.entries(defaultText(id)).every(([key, value]) => (messages[id] as Record<string, unknown>)[key] === value);
+  const resetToDefault = () => {
+    const id = tool;
+    const patch = defaultText(id);
+    const before = Object.fromEntries(Object.keys(patch).map((key) => [key, (messages[id] as Record<string, unknown>)[key]])) as Partial<Messages[ToolId]>;
+    update(id, patch);
+    setUpgraded(false);
+    toast("Default text is back. Press Save messages to keep it.", { action: { label: "Undo", onClick: () => update(id, before) } });
+  };
+
   const save = async () => {
     setSaving(true);
     setError("");
@@ -451,6 +472,7 @@ export default function OutreachMessages({
       });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) throw new Error(body?.message || "Could not save your messages.");
+      if (user?.id) forgetHrBulkMessage(user.id); // HR Contacts "Message all" uses the new text
       setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
       if (extensionInstalled) {
         const sent = await callExtension("CP_WEB_SYNC_OUTREACH", messages);
@@ -560,6 +582,15 @@ export default function OutreachMessages({
                       {addingResume ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileText className="h-3 w-3" />} Add my resume
                     </button>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={resetToDefault}
+                    disabled={isDefaultText(tool)}
+                    title={isDefaultText(tool) ? "This is the default text" : "Replace this text with the default"}
+                    className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Reset to default
+                  </button>
                 </div>
               </div>
               <textarea

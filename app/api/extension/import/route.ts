@@ -236,7 +236,7 @@ export async function POST(req: NextRequest) {
         orderBy: { createdAt: "desc" },
       });
       const prevStatus = existingApp?.status ? String(existingApp.status) : "";
-      // Upwork proposals are a Pro Connect plan feature (src/lib/upwork.ts), not paid per apply with Hires.
+      // Upwork proposals are a Pro plan feature (src/lib/upwork.ts), not paid per apply with Hires.
       const shouldCharge = entry.outcomeType === "APPLIED" && provider !== "upwork" && !isTester && !teamCovered && (!existingApp || prevStatus !== "submitted");
       // Upwork extras for Connects tracking: score, Connects spent, client activity when the user submitted.
       const upworkMeta = provider === "upwork" && data.upwork && typeof data.upwork === "object" ? { upwork: JSON.parse(JSON.stringify(data.upwork)) } : {};

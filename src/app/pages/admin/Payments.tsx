@@ -17,9 +17,9 @@ const CHECKS: Array<[keyof Status, string]> = [
   ["keyId", "Key ID"],
   ["keySecret", "Key secret"],
   ["webhookSecret", "Webhook secret"],
-  ["planPro", "Pro plan ID"],
+  ["planPro", "Starter plan ID"],
   ["planConnect", "Connect plan ID"],
-  ["planCoach", "Coach plan ID"],
+  ["planCoach", "Max plan ID"],
 ];
 
 export default function Payments() {

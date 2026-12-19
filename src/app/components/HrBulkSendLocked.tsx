@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { ArrowRight, Bot, Check, Lock, Mail, MessageCircle, Send, X, Zap } from "lucide-react";
 import { useUpgradePrice } from "../hooks/useUpgradePrice";
 
-// "Message all" for people without Pro Connect (HR Contacts, free and Pro): the same button as the real one
+// "Message all" for people without Pro (HR Contacts, free and Starter): the same button as the real one
 // (HrBulkSend) with a lock, so they see the feature exists. Clicking explains what it does and links to the
 // upgrade. It never sends anything.
 
@@ -21,12 +21,12 @@ export function HrBulkSendLocked({ whatsapp, email }: { whatsapp: number; email:
         type="button"
         onClick={() => setOpen(true)}
         className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
-        title="Pro Connect: message every recruiter in one click"
+        title="Pro: message every recruiter in one click"
       >
         <Send className="h-3.5 w-3.5" />
         Message all ({fmt(whatsapp)} WhatsApp · {fmt(email)} email)
         <span className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">
-          <Lock className="h-3 w-3" /> Pro Connect
+          <Lock className="h-3 w-3" /> Pro
         </span>
       </button>
 
@@ -83,7 +83,7 @@ export function HrBulkSendLocked({ whatsapp, email }: { whatsapp: number; email:
                 Unlock Message all · ₹{fmt(price)}
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <p className="mt-2 text-center text-[11px] text-gray-500">Pro Connect · Chrome extension needed for automatic sending</p>
+              <p className="mt-2 text-center text-[11px] text-gray-500">Pro · Chrome extension needed for automatic sending</p>
             </div>
           </div>
         </div>

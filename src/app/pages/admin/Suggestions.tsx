@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Check, ChevronLeft, ChevronRight, Gift, Lightbulb, Loader2, MessageCircle, RefreshCw, X } from "lucide-react";
 
 // Admin > Suggestions: ideas from the dashboard "Suggest a feature" bar (src/lib/suggestions.ts).
-// "Useful" gives 7 days of Pro Connect, "Built" tops it up to 1 month (one reward per person per
+// "Useful" gives 7 days of Pro, "Built" tops it up to 1 month (one reward per person per
 // 90 days). Each idea is a ticket: marking it posts the reward message there (My Tickets + bell),
 // and the reply box below answers in the same ticket. "Send on WhatsApp" also tells them there.
 
@@ -29,14 +29,14 @@ type Pagination = { page: number; limit: number; total: number; totalPages: numb
 
 const TABS: Array<{ id: Status; title: string; hint: string }> = [
   { id: "new", title: "New", hint: "Not reviewed yet, oldest first" },
-  { id: "useful", title: "Useful", hint: "Got 7 days of Pro Connect" },
-  { id: "built", title: "Built", hint: "Got 1 month of Pro Connect" },
+  { id: "useful", title: "Useful", hint: "Got 7 days of Pro" },
+  { id: "built", title: "Built", hint: "Got 1 month of Pro" },
   { id: "ignored", title: "Not planned", hint: "No reward" },
 ];
 
 const REWARD_NOTE: Record<string, string> = {
   applied: "Reward given",
-  not_needed: "Already on Pro Connect or higher: no reward needed",
+  not_needed: "Already on Pro or higher: no reward needed",
   cooldown: "No reward: already rewarded in the last 90 days",
 };
 
@@ -142,7 +142,7 @@ export default function Suggestions() {
             <div className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${item.rewardStatus === "applied" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
               <Gift className="h-3.5 w-3.5" />
               {item.rewardStatus === "applied"
-                ? `${item.rewardDays} days of Pro Connect${item.rewardExpiresAt ? `, till ${fmt(item.rewardExpiresAt)}` : ""}`
+                ? `${item.rewardDays} days of Pro${item.rewardExpiresAt ? `, till ${fmt(item.rewardExpiresAt)}` : ""}`
                 : REWARD_NOTE[item.rewardStatus] || item.rewardStatus}
             </div>
           ) : null}
@@ -224,7 +224,7 @@ export default function Suggestions() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Feature suggestions</h1>
-            <p className="text-sm text-gray-500">Useful = 7 days of Pro Connect. Built = 1 month. One reward per person every 90 days.</p>
+            <p className="text-sm text-gray-500">Useful = 7 days of Pro. Built = 1 month. One reward per person every 90 days.</p>
           </div>
         </div>
         <button type="button" onClick={() => { setJustMarked([]); void load(); }} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50">

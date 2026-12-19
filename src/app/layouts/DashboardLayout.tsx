@@ -234,18 +234,37 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
 
   // Agency owners also get a link to their team dashboard (/team).
   const [hasTeam, setHasTeam] = useState(false);
+  // Asked once a day per account (6 hours while there is no team; kept in localStorage): it ran on every dashboard load (2026-12-18 logs: 7% of calls).
   useEffect(() => {
+    if (!user?.id) return;
+    const key = `cp:hasTeam:${user.id}`;
     let cancelled = false;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(key) || 'null') as { hasTeam: boolean; at: number } | null;
+      if (saved && Date.now() - saved.at < (saved.hasTeam ? 24 : 6) * 60 * 60 * 1000) {
+        setHasTeam(Boolean(saved.hasTeam));
+        return;
+      }
+    } catch {
+      // storage blocked: ask the server
+    }
     fetch('/api/team/me', { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
-        if (!cancelled && body?.data?.hasTeam) setHasTeam(true);
+        if (!body?.success) return;
+        const has = Boolean(body.data?.hasTeam);
+        try {
+          window.localStorage.setItem(key, JSON.stringify({ hasTeam: has, at: Date.now() }));
+        } catch {
+          // storage blocked
+        }
+        if (!cancelled) setHasTeam(has);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user?.id]);
 
   // "HR Contacts (300 new)": recruiters who posted this week for the user's roles. Kept in localStorage for
   // 24 hours (the count reads the whole pool, so not on every page); the HR Contacts page refreshes it on open.
@@ -499,7 +518,7 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                     className="mx-3 mt-1 mb-1 flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs hover:from-purple-500 hover:to-indigo-500"
                   >
                     <Zap className="h-3.5 w-3.5 fill-white text-white" />
-                    Pro ₹99 · {underPerDay(99)}
+                    Starter ₹99 for 7 days · {underPerDay(99, 7)}
                   </Link>
                 )}
                 {showJobsSubItems && (
@@ -628,8 +647,8 @@ function DashboardLayoutInner({ registerOpenMenu }: { registerOpenMenu: (open: (
                 </form>
               </div>
 
-              {/* Suggest a feature (where the search box was). Free and Pro only: Pro Connect is the reward,
-                  so it means nothing to Pro Connect / Coach. */}
+              {/* Suggest a feature (where the search box was). Free and Starter only: Pro is the reward,
+                  so it means nothing to Pro / Max. */}
               <div className="hidden shrink-0 md:block">
                 {user && onboardingComplete && (user.plan === 'free' || user.plan === 'pro') && (
                   <SuggestFeatureInline onOpen={() => setFeedbackSignal((n) => n + 1)} />

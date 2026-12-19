@@ -1,7 +1,7 @@
 // Answers screening questions from the user's own profile, by question group (src/lib/screening-groups.ts),
 // before any AI call. LinkedIn, Naukri and Indeed all ask /api/ai/answer when a question has no saved answer,
 // so this is the one place that makes them answer the same way:
-//   "How many years of Kafka?"           -> years if Kafka is on the resume / skills, else 0
+//   "How many years of Kafka?"           -> the main experience (total years), for any skill
 //   "Do you have 3+ years in Java?"       -> Yes only with Java on the resume and 3+ years
 //   "Current CTC in Lacs?"                -> the saved current CTC in that unit (0 for a fresher)
 //   "Comfortable with night shifts?"      -> No when "night shift" is in the user's exclude keywords
@@ -384,12 +384,13 @@ export function ruleAnswer(question: string, typeRaw: string, optionsRaw: string
     case "Years with a skill": {
       if (facts.totalYears === null) return null;
       const skill = hasAskedSkill(question, facts);
-      const years = skill === false ? 0 : facts.totalYears;
       if (yn) {
         const min = askedMinYears(key);
-        return done(yesNo(skill !== false && (min === null ? years > 0 : facts.totalYears >= min), options));
+        return done(yesNo(skill !== false && (min === null ? facts.totalYears > 0 : facts.totalYears >= min), options));
       }
-      return done(yearsAnswer(years, key, type, options));
+      // A number of years: always the main experience, even for a skill not on the resume (the user's rule,
+      // 2026-12-18: a set 4 years must never come out as 0, 1 or 2).
+      return done(yearsAnswer(facts.totalYears, key, type, options));
     }
     case "Experience with a skill (yes / no)": {
       if (/laptop|wifi|wi_fi|internet|broadband|two_wheeler|bike|vehicle|driving_licen[cs]e|passport|pan_card|aadhaa?r|smartphone|own_(system|device|pc)/.test(key)) return done(yesNo(true, options));
@@ -487,9 +488,16 @@ export function buildScreeningFacts(
 ): ScreeningFacts {
   const read = (...keys: string[]) => keys.map((k) => String(answers[k] ?? "").trim()).find(Boolean) || "";
   const totalYears = parseNumber(read("cp_pref_years_of_experience", "careerpilot_preference_years_of_experience")) ?? parseNumber(parsed?.yearsOfExperience) ?? parseNumber(read("years_of_experience"));
-  const ctcText = read("current_ctc", "cp_pref_current_ctc", "current_salary");
+  // The usual keys first; else any saved answer about the same thing ("What Is Your Current Compensation":
+  // 1300000), so a CTC saved under another question's wording is still used, never a guess.
+  const fromGroup = (group: string) =>
+    Object.entries(answers)
+      .filter(([k, v]) => String(v ?? "").trim() && parseNumber(v) !== null && screeningGroupFor(k) === group)
+      .sort(([a], [b]) => Number(/current|present|cctc/.test(b)) - Number(/current|present|cctc/.test(a)))
+      .map(([, v]) => String(v).trim())[0] || "";
+  const ctcText = read("current_ctc", "cp_pref_current_ctc", "current_salary") || fromGroup("Current salary / CTC");
   const currentCtc = ctcText ? (parseNumber(ctcText) === 0 ? 0 : savedYearlyPay(ctcText, read("country") || "India")) : null;
-  const expText = read("expected_ctc", "cp_pref_expected_ctc", "cp_pref_salary_min", "salary_range_min", "desired_salary");
+  const expText = read("expected_ctc", "cp_pref_expected_ctc", "cp_pref_salary_min", "salary_range_min", "desired_salary") || fromGroup("Expected salary / CTC");
   const expectedCtc = expText ? savedYearlyPay(expText, read("country") || "India") : null;
   // The onboarding answer, or the extension's catch-all key for any relocation question ("comfortable_relocation").
   const relocateKey = ["willing_to_relocate", "cp_pref_willing_to_relocate", "comfortable_relocation"].find((k) => String(answers[k] ?? "").trim()) ||

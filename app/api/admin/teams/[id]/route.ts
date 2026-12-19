@@ -179,7 +179,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       planExpiresAt = new Date(from + extendDays * DAY_MS);
     }
     const updated = await prisma.team.update({ where: { id }, data: { ...fields, ...(planExpiresAt ? { planExpiresAt } : {}) } });
-    // Renewed or resumed: candidates' Pro runs until the new end date.
+    // Renewed or resumed: candidates' Starter runs until the new end date.
     if (extendDays || fields.status === "active") {
       const members = await prisma.teamCandidate.findMany({ where: { teamId: id, status: "active" }, select: { userId: true } });
       for (const m of members) await syncTeamCandidatePro(m.userId, updated).catch(() => null);

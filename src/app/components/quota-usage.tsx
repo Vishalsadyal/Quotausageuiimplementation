@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { isUnlimitedPlan } from "src/lib/plans";
+import { isUnlimitedPlan, PLAN_LABEL } from "src/lib/plans";
 import { Zap, Clock, Lock, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useExtensionPipelineStats } from '../hooks/useExtensionPipelineStats';
@@ -33,7 +33,7 @@ export function QuotaUsage({ quotaResetTime, onUpgradeClick }: QuotaUsageProps) 
   const totalLabel = isUnlimitedPlan(user?.plan) ? 'Unlimited' : String(total);
   const planLabel =
     isUnlimitedPlan(user?.plan)
-      ? 'Pro (₹99/mo)'
+      ? PLAN_LABEL[user?.plan || 'free']
       : balance > 0
       ? 'Custom (Top-up)'
       : 'Free';

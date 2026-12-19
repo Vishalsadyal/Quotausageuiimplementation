@@ -123,7 +123,7 @@ export const PROFILE_ARTICLES: Record<string, string> = {
     <p>That is specific, short, and checkable in an interview.</p>
 
     <h2>When to generate one</h2>
-    <p>Generated letters make sense in the middle band: the field is required or strongly suggested, the job is a reasonable fit, but you are not going to spend 20 minutes on it. AutoApply CV Pro includes a cover letter generator, and the same rules apply to any tool you use.</p>
+    <p>Generated letters make sense in the middle band: the field is required or strongly suggested, the job is a reasonable fit, but you are not going to spend 20 minutes on it. AutoApply CV Starter includes a cover letter generator, and the same rules apply to any tool you use.</p>
     <ul>
       <li><strong>Feed it the actual job post.</strong> A letter generated from your resume alone will be generic.</li>
       <li><strong>Read it before it goes out.</strong> Check every claim. If it says you "led a team" and you did not, delete it.</li>
@@ -199,7 +199,7 @@ export const PROFILE_ARTICLES: Record<string, string> = {
     </ul>
 
     <h2>Using recruiter contacts and cold email</h2>
-    <p>LinkedIn connection requests have limits, and many recruiters rarely check LinkedIn messages. Email often works better for the follow-up. AutoApply CV Pro includes HR Outreach, which gives you recruiter contact details, and an Apply Email feature for sending cold emails to recruiters from your dashboard. You can see how these fit with the rest of the product on the <a href="/features">features page</a>.</p>
+    <p>LinkedIn connection requests have limits, and many recruiters rarely check LinkedIn messages. Email often works better for the follow-up. AutoApply CV Starter includes HR Outreach, which gives you recruiter contact details, and an Apply Email feature for sending cold emails to recruiters from your dashboard. You can see how these fit with the rest of the product on the <a href="/features">features page</a>.</p>
     <p>The same rules apply to email: one relevant role in the subject line ("Application: Backend Engineer, 3 yrs Java"), a short body, your resume attached or linked, and a single follow-up. Do not send the same email to a large list without personalising the first line. Recruiters can tell, and it hurts your reputation with that company.</p>
 
     <h2>How to tell if it is working</h2>
@@ -469,7 +469,7 @@ export const PROFILE_ARTICLES: Record<string, string> = {
     <h2>Limits and billing</h2>
 
     <h3>How many jobs can I apply to on the free plan?</h3>
-    <p>The free plan includes 3 auto-apply actions per day. The allowance resets daily at 00:00 UTC, which is 5:30 AM in India. Pro removes the daily cap. Current plan details are on the <a href="/pricing">pricing page</a>.</p>
+    <p>The free plan includes 3 auto-apply actions per day. The allowance resets daily at 00:00 UTC, which is 5:30 AM in India. Starter removes the daily cap. Current plan details are on the <a href="/pricing">pricing page</a>.</p>
 
     <h3>What counts as a charged application?</h3>
     <p>Only an application that was successfully submitted. On the free plan that uses one of your daily actions; on a paid plan it counts as one submitted application. Jobs skipped because they need a company-site application, jobs skipped because you already applied, and runs paused on a question or validation error are not charged.</p>

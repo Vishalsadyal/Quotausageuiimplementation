@@ -1,6 +1,6 @@
 // Hand-written bodies for the feature-launch posts (Naukri, Indeed, multi-site, HR contacts,
 // Interview Call AI) listed in FEATURE_POSTS (src/content/blogPosts.ts), keyed by slug.
-// Prices must match src/lib/plans.ts (Pro ₹99/month, Pro Connect ₹499/month).
+// Prices must match src/lib/plans.ts (Starter ₹99 for 7 days, Pro ₹499/month).
 export const FEATURE_ARTICLES: Record<string, string> = {
   "naukri-auto-apply-step-by-step-guide": `
     <p>To auto apply on Naukri, install the AutoApply CV Chrome extension, log in to Naukri in the same browser, set your job filters and chatbot answers once in the AutoApply CV dashboard, then press start in the sidebar that opens on naukri.com. The extension searches with your filters, opens each matching job, applies with Naukri's own Apply button and replies to the recruiter chatbot for you. The setup takes about twenty minutes, and most of that time goes into two things that decide whether the applications are any good: your filters and your answers. This guide walks through both, with the mistakes Indian job seekers most often make on Naukri.</p>
@@ -52,7 +52,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>There are two separate limits, and it helps to know which one you are hitting.</p>
     <ul>
       <li><strong>Naukri's own daily apply limit.</strong> Naukri caps how many jobs one account can apply to per day. The extension stays within it and stops when the cap is reached. No plan can lift this, because it is Naukri's rule.</li>
-      <li><strong>Your AutoApply CV allowance.</strong> On the free plan each confirmed application uses one of your 3 free daily auto-applies, then one Hire. Pro at ₹99/month is unlimited. Jobs that are skipped or fail are not charged. See <a href="/pricing">pricing</a> for the current plans.</li>
+      <li><strong>Your AutoApply CV allowance.</strong> On the free plan each confirmed application uses one of your 3 free daily auto-applies, then one Hire. Starter at ₹99 for 7 days is unlimited. Jobs that are skipped or fail are not charged. See <a href="/pricing">pricing</a> for the current plans.</li>
       <li><strong>Pace.</strong> Either way, the extension moves at a human-like pace with pauses between jobs, rather than clicking as fast as it can.</li>
     </ul>
 
@@ -68,7 +68,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
 
     <h2>Frequently asked questions</h2>
     <h3>Is Naukri auto apply free?</h3>
-    <p>You can start free: 3 auto-applies a day plus 30 free recruiter messages on signup. Pro (₹99/month) removes the AutoApply CV limit, though Naukri's own daily cap still applies.</p>
+    <p>You can start free: 3 auto-applies a day plus 30 free recruiter messages on signup. Starter (₹99 for 7 days) removes the AutoApply CV limit, though Naukri's own daily cap still applies.</p>
     <h3>Does it apply to "Apply on company site" jobs?</h3>
     <p>No. It only applies to jobs that use Naukri's own Apply button. Company-site jobs are skipped so you can apply to them by hand if you want.</p>
     <h3>What if the chatbot asks something unusual?</h3>
@@ -121,7 +121,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>If Indeed shows a "verify you're human" check, the extension pauses. Solve it yourself and the run carries on. Do not leave a run going unattended for hours if you know Indeed is likely to ask; check back now and then.</p>
 
     <h2>How Indeed applications are counted</h2>
-    <p>Each confirmed Indeed application uses 1 free daily apply, or 1 Hire once the free applies are used. The free plan includes 3 auto-applies a day and 30 free recruiter messages on signup. Pro at ₹99/month is unlimited across Indeed, LinkedIn and Naukri, with no Hires spent. Jobs that are skipped are not charged. Every confirmed application appears in the Applications tracker on your dashboard. Compare plans on the <a href="/pricing">pricing page</a>.</p>
+    <p>Each confirmed Indeed application uses 1 free daily apply, or 1 Hire once the free applies are used. The free plan includes 3 auto-applies a day and 30 free recruiter messages on signup. Starter at ₹99 for 7 days is unlimited across Indeed, LinkedIn and Naukri, with no Hires spent. Jobs that are skipped are not charged. Every confirmed application appears in the Applications tracker on your dashboard. Compare plans on the <a href="/pricing">pricing page</a>.</p>
 
     <h2>Who gets the most from Indeed in India</h2>
     <p>Indeed India has a broad mix of listings: IT and non-IT, office and on-site, large companies and small ones. It tends to suit:</p>
@@ -203,7 +203,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
 
     <h2>How one dashboard handles three sites</h2>
     <ul>
-      <li><strong>One allowance.</strong> LinkedIn, Naukri and Indeed share the same daily applies and Hires. The free plan gives 3 auto-applies a day plus 30 free recruiter messages on signup; Pro at ₹99/month is unlimited on all three. Skipped and failed jobs are not charged.</li>
+      <li><strong>One allowance.</strong> LinkedIn, Naukri and Indeed share the same daily applies and Hires. The free plan gives 3 auto-applies a day plus 30 free recruiter messages on signup; Starter at ₹99 for 7 days is unlimited on all three. Skipped and failed jobs are not charged.</li>
       <li><strong>One tracker.</strong> Every confirmed application, from any of the three sites, appears in the Applications tracker with role, company and date.</li>
       <li><strong>One answer bank.</strong> Notice period, CTC and relocation answers are saved once and reused.</li>
       <li><strong>Site-specific filters.</strong> Each site has its own search settings, because a good Naukri search and a good Indeed search do not look the same.</li>
@@ -219,7 +219,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>For a broader comparison that also covers company career sites, see <a href="/blog/auto-apply-job-boards-linkedin-indeed-company">LinkedIn vs Indeed vs company sites</a>.</p>
 
     <h2>Beyond applying: reaching recruiters directly</h2>
-    <p>Applications are one channel. On LinkedIn, many recruiters publish hiring posts with their email or WhatsApp number, and AutoApply CV can help you reach them by WhatsApp or email. If you want those contacts delivered to you, the Pro Connect plan (₹499/month) adds the full list of <a href="/hr-whatsapp-contacts">HR contacts</a> matching your roles on top of everything in Pro.</p>
+    <p>Applications are one channel. On LinkedIn, many recruiters publish hiring posts with their email or WhatsApp number, and AutoApply CV can help you reach them by WhatsApp or email. If you want those contacts delivered to you, the Pro plan (₹499/month) adds the full list of <a href="/hr-whatsapp-contacts">HR contacts</a> matching your roles on top of everything in Starter.</p>
 
     <h2>Frequently asked questions</h2>
     <h3>Do I need three different tools?</h3>
@@ -243,7 +243,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>Avoid paid "HR database" lists sold on Telegram or WhatsApp groups. The numbers are often old, the people on them never agreed to be contacted, and messaging them is far more likely to get you reported than hired.</p>
 
     <h2>Getting matched contacts without searching every day</h2>
-    <p>Searching LinkedIn posts by hand works, but it takes time every day. AutoApply CV's HR Contacts feature does the collecting for you: it gathers recruiter numbers and emails that recruiters shared publicly in LinkedIn hiring posts, checks that phone numbers are on WhatsApp, and matches them to the target roles in your profile. You get every recruiter contact that matches your roles, listed in your dashboard, with new ones emailed every morning at about 9 AM IST, where you can message them free in one click. It is part of the Pro Connect plan at ₹499/month, which also includes everything in Pro. Details are on the <a href="/hr-whatsapp-contacts">HR WhatsApp contacts page</a>.</p>
+    <p>Searching LinkedIn posts by hand works, but it takes time every day. AutoApply CV's HR Contacts feature does the collecting for you: it gathers recruiter numbers and emails that recruiters shared publicly in LinkedIn hiring posts, checks that phone numbers are on WhatsApp, and matches them to the target roles in your profile. You get every recruiter contact that matches your roles, listed in your dashboard, with new ones emailed every morning at about 9 AM IST, where you can message them free in one click. It is part of the Pro plan at ₹499/month, which also includes everything in Starter. Details are on the <a href="/hr-whatsapp-contacts">HR WhatsApp contacts page</a>.</p>
 
     <h2>What to send: the first message</h2>
     <p>A recruiter with an open role may receive dozens of messages a day on WhatsApp. Yours should take ten seconds to read and give them everything they need to decide. Include:</p>
@@ -289,7 +289,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>Yes, when the recruiter shared the number for hiring and your message is short, relevant and sent during working hours.</p>
     <h3>Should I send my resume in the first message?</h3>
     <p>Yes. Attach it as a PDF so the recruiter doesn't need to ask.</p>
-    <h3>How many contacts does Pro Connect include?</h3>
+    <h3>How many contacts does Pro include?</h3>
     <p>The full list of recruiter contacts matching your target roles. See <a href="/pricing">pricing</a> for plan details.</p>
 
     <h2>Your next step</h2>
@@ -307,7 +307,7 @@ export const FEATURE_ARTICLES: Record<string, string> = {
       <li>There is no extension to install and no bot joins your meeting.</li>
       <li>Nothing from the call is saved.</li>
     </ul>
-    <p>It is included in the Pro Connect plan at ₹499/month, with HR Contacts and everything in Pro. More detail is on the <a href="/interview-call-ai">Interview Call AI page</a>.</p>
+    <p>It is included in the Pro plan at ₹499/month, with HR Contacts and everything in Starter. More detail is on the <a href="/interview-call-ai">Interview Call AI page</a>.</p>
 
     <h2>Your notes are the whole product</h2>
     <p>Because answers are built from your notes, the quality of what you see depends on what you write before the call. Generic notes give generic prompts. Specific notes give you the exact project name, number or example you were trying to remember. Spend 30 to 45 minutes preparing them for each important interview.</p>
@@ -360,6 +360,6 @@ export const FEATURE_ARTICLES: Record<string, string> = {
     <p>No tool can promise that. It helps you remember your own points under pressure; your preparation and your answers do the rest.</p>
 
     <h2>Your next step</h2>
-    <p>Before your next interview, write your 60-second introduction and three project stories as short bullet points. That is useful with or without any tool. If you want those notes on screen during the call, Interview Call AI comes with Pro Connect; see <a href="/pricing">pricing</a> or <a href="/signup">sign up</a> to start.</p>
+    <p>Before your next interview, write your 60-second introduction and three project stories as short bullet points. That is useful with or without any tool. If you want those notes on screen during the call, Interview Call AI comes with Pro; see <a href="/pricing">pricing</a> or <a href="/signup">sign up</a> to start.</p>
   `,
 };

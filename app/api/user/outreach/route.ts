@@ -10,7 +10,7 @@ import { isUnlimitedPlan } from "src/lib/plans";
  *
  * Outreach counters for the dashboard cards: messages sent per channel (total and today) and the
  * Hires left to send more (1 Hire per message). spendable = free daily Hires + paid balance + the
- * signup outreach bonus (WhatsApp / email); commentSpendable leaves the bonus out (very large for Pro).
+ * signup outreach bonus (WhatsApp / email); commentSpendable leaves the bonus out (very large for Starter).
  */
 export async function GET() {
   try {

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Loader2, Mail, MessageCircle, Send, X } from "lucide-react";
+import { ChevronDown, Loader2, Mail, MessageCircle, Pencil, Send, X } from "lucide-react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { CHROME_STORE_URL } from "src/lib/extension-store";
 import { fillMyDetails, isStockMessage, recruiterTemplate, type AboutMe } from "src/lib/hr-message";
 import { ResumeButton, type HrResume } from "./HrResume";
+import { jobsSectionPath } from "../pages/dashboard/jobsSections";
 
 // HR Contacts "Message all": one click sends a WhatsApp or an email to every contact in view. The extension does
 // the sending from the user's own WhatsApp Web and Gmail (background.js, "HR Contacts: message many recruiters"),
@@ -45,6 +47,14 @@ const STATUS: Record<ItemStatus, { label: string; tone: string }> = {
 /** Only an email has to be asked about. A WhatsApp chat is looked at before anything is sent to it again. */
 const asks = (i: { status: ItemStatus; kind: string }) => i.status === "unsure" && i.kind === "email";
 const SAVED_KEY = "cp:hrBulkMessage";
+/** After saving on Auto Apply > Messages: drop the copy kept by "Message all", or it would win over the new text. */
+export function forgetHrBulkMessage(userId: string) {
+  try {
+    window.localStorage.removeItem(`${SAVED_KEY}:${userId}`);
+  } catch {
+    // storage blocked: nothing was kept either
+  }
+}
 // Phones and tablets can't run the extension: there each contact is messaged with its own WhatsApp / Email button.
 const onPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
@@ -264,6 +274,13 @@ export function HrBulkSend({
       <div className="flex flex-col items-start gap-1 sm:items-end">
         <div className="flex flex-wrap items-center gap-2">
         <ResumeButton resume={resume} />
+        <Link
+          to={jobsSectionPath("linkedin", "messages")}
+          title="Change the WhatsApp and email messages sent to recruiters"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+        >
+          <Pencil className="h-3.5 w-3.5 text-emerald-600" /> Edit messages
+        </Link>
         <div ref={menuRef} className="relative inline-flex">
           <button
             type="button"

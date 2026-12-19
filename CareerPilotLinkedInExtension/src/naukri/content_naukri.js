@@ -595,11 +595,11 @@ async function naukriHasHires() {
   return !Number.isFinite(spendable) || spendable > 0;
 }
 
-/** "2 free + 27 Hires left" (or "29 left" / "Unlimited (Pro)"), from the latest balance. */
+/** "2 free + 27 Hires left" (or "29 left" / "Unlimited"), from the latest balance. */
 function naukriHiresLabel() {
   const q = naukriQuota;
   if (!q) return "checking Hires…";
-  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return "Unlimited (Pro)";
+  if (q.unlimited || q.plan === "pro" || q.plan === "connect" || q.plan === "coach" || Number(q.spendable) >= 1000000) return "Unlimited";
   const free = Number(q.freeRemaining);
   const hires = Number(q.hireBalance);
   if (Number.isFinite(free) && Number.isFinite(hires)) {
@@ -847,7 +847,12 @@ async function startNaukriRun() {
     naukriCampaignEvent("no_hires", "No applies left today");
     return;
   }
-  const settings = await loadNaukriUserSettings();
+  let settings = await loadNaukriUserSettings();
+  if (!naukriList(settings.searchTerms).length) {
+    // Installed and opened Naukri before the dashboard sent the job titles: the extension fetches them now.
+    await Promise.resolve(chrome.runtime.sendMessage({ type: "CP_ENSURE_PREFERENCES" })).catch(() => null);
+    settings = await loadNaukriUserSettings();
+  }
   // This page's search first, then every target job title from the dashboard.
   // This page's search only when it fits the dashboard job titles: a run started on a "photography" page
   // searched (and applied to) photography first.
@@ -1074,7 +1079,9 @@ function readNaukriQuestion(root) {
 
   const radios = Array.from(root.querySelectorAll("input.ssrc__radio")).filter((input) => naukriShown(input.closest(".ssrc__radio-btn-container") || input));
   const checkboxes = Array.from(root.querySelectorAll(".multicheckboxes-container input[type='checkbox'], .multiselectcheckboxes input[type='checkbox']")).filter((input) => naukriShown(input.closest("div") || input));
-  const chips = Array.from(root.querySelectorAll(".chatbot_Chip, .chipsContainer .chip")).filter(naukriShown);
+  // "Skip this question" under a text box is a chip too: alone it doesn't make the question pick-one.
+  const allChips = Array.from(root.querySelectorAll(".chatbot_Chip, .chipsContainer .chip")).filter(naukriShown);
+  const chips = allChips.some((chip) => !NAUKRI_SKIP_OPTION.test(naukriClean(chip.textContent))) ? allChips : [];
   const select = Array.from(root.querySelectorAll("select")).find(naukriShown);
   const text = Array.from(root.querySelectorAll(".textArea[contenteditable='true']")).find(naukriShown);
   const labelOf = (input) =>
@@ -1149,11 +1156,13 @@ let naukriSignedOut = false; // signed out of AutoApply CV, seen on the last que
 let naukriLastQuestion = "";
 
 /** Answer bank first, then AI from the resume (background CP_AI_ANSWER, shared with LinkedIn). */
-function askNaukriAnswer(question, type, options) {
+function askNaukriAnswer(question, type, options, flags = null) {
+  // The box's own format hint goes along, so the answer comes back in that form ("7 lakhs" -> a number of lakhs).
+  const hint = flags ? [flags.numeric ? "Answer with a number only." : "", flags.example ? `Answer in the same form as the example shown in the box: "${flags.example}".` : "", flags.maxLength ? `At most ${flags.maxLength} characters.` : ""].filter(Boolean).join(" ") : "";
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(""), 25000);
     try {
-      chrome.runtime.sendMessage({ type: "CP_AI_ANSWER", question, questionType: type, options, skipSaved: cpForeignSalary(question), jobContext: { source: "naukri" } }, (response) => {
+      chrome.runtime.sendMessage({ type: "CP_AI_ANSWER", question, questionType: type, options, skipSaved: cpForeignSalary(question), validationMessage: hint, jobContext: { source: "naukri" } }, (response) => {
         void chrome.runtime.lastError;
         clearTimeout(timer);
         naukriSignedOut = response?.reason === "NOT_SIGNED_IN";
@@ -1214,6 +1223,12 @@ async function fillNaukriAnswer(question, answer, { allowSkip = false } = {}) {
     if (/\b(lacs?|lakhs?|lpa)\b/i.test(question.text) && Number.isFinite(rupees) && rupees >= 1000) {
       value = String(Math.round((naukriYearlyRupees(rupees) / 100000) * 10) / 10);
     }
+    // A number-only box gets just the number ("13 LPA" -> "13", "30 days" -> "30"); a length limit is kept.
+    if (question.flags?.numeric) {
+      const n = value.replace(/,/g, "").match(/\d+(\.\d+)?/);
+      if (n) value = n[0];
+    }
+    if (question.flags?.maxLength) value = value.slice(0, question.flags.maxLength);
     const box = question.input;
     box.focus();
     document.execCommand("selectAll", false);
@@ -1308,6 +1323,35 @@ async function naukriChatbotSettled() {
  *               re-enables Save here (~1 s) before the next question: that is NOT a question to answer
  *   "done"      "Thank you for your responses" / applied text
  */
+// Naukri's greeting before the first question ("Hi X, thank you for showing interest. Kindly answer all the
+// recruiter's questions to successfully apply"). Its text box is already drawn then, so it looked like a text
+// question: an answer typed and saved into it left the real question unanswered (406 "incomplete information").
+const NAUKRI_INTRO_SENTENCE = /^(hi|hello|dear|hey)\b[^.!?]*[.!?]?$|thank(s| you) for (showing |your )?interest|(kindly|please) answer (all )?(the )?(recruiter'?s'? |following |few )?questions|to (successfully )?(complete|apply|submit)|answer (a few|some|these) questions|^let'?s (get )?(started|begin)/i;
+
+/** True when a bot message is only greeting / instructions, with no question of its own. */
+function naukriIsIntroMessage(text) {
+  const sentences = naukriClean(text).split(/(?<=[.!?])\s+/).filter(Boolean);
+  if (!sentences.length) return false;
+  return sentences.every((s) => NAUKRI_INTRO_SENTENCE.test(s) || !/[a-z]{3}/i.test(s));
+}
+
+// Naukri's reply when it didn't take an answer ("Please enter a valid number", "This field is required").
+const NAUKRI_RETRY_TEXT = /please (enter|select|provide|give|type|choose) (a |an )?(valid|correct|proper|numeric)|(invalid|not a valid|incorrect|wrong) (answer|input|value|response|format|number)|only (numbers|numeric|digits)|(should|must) be (a )?(number|numeric|between|less|more|in)|(field|answer) is (required|mandatory)|cannot be (empty|blank)|didn'?t (get|understand) (that|your)|please try again/i;
+
+// Every chat message from Naukri goes to the feed once (greeting, each question, replies to our answers).
+const naukriChatSeen = new Set();
+function logNewNaukriChatMessages(root) {
+  if (!root) return;
+  const bots = Array.from(root.querySelectorAll(".botItem .botMsg, .chatbot_ListItem .botMsg")).map((el) => naukriClean(el.textContent)).filter(Boolean);
+  bots.forEach((text, i) => {
+    const key = `${i}|${text}`;
+    if (naukriChatSeen.has(key)) return;
+    naukriChatSeen.add(key);
+    if (naukriIsIntroMessage(text)) addNaukriFeed(ICONS.sparkle, `Naukri says: ${naukriEscape(text.slice(0, 200))}`);
+    else if (NAUKRI_RETRY_TEXT.test(text)) addNaukriFeed(ICONS.alert, `Naukri didn't accept the answer: <strong>${naukriEscape(text.slice(0, 200))}</strong>`);
+  });
+}
+
 function naukriChatTurn(root) {
   if (!root) return "thinking";
   if (NAUKRI_DONE_TEXT.test(root.innerText || "")) return "done";
@@ -1316,6 +1360,8 @@ function naukriChatTurn(root) {
   const last = items[items.length - 1];
   if (!last || !last.classList.contains("botItem")) return "thinking";
   const q = readNaukriQuestion(root);
+  // The greeting: the real question is still on its way.
+  if (q.text && naukriIsIntroMessage(q.text)) return "thinking";
   return q.type && q.text ? "asking" : "thinking";
 }
 
@@ -1330,6 +1376,7 @@ function naukriWaitForQuestion() {
     if (isNaukriApplyConfirmationPage()) return "confirmation";
     const root = naukriChatbot();
     if (!root) return null;
+    logNewNaukriChatMessages(root);
     const turn = naukriChatTurn(root);
     if (turn === "done") return "done";
     if (turn !== "asking") {
@@ -1343,7 +1390,8 @@ function naukriWaitForQuestion() {
       since = Date.now();
       return null;
     }
-    return Date.now() - since >= 600 ? "asking" : null;
+    // Steady for a while: Naukri draws its next bubble with a short "typing" delay.
+    return Date.now() - since >= 1500 ? "asking" : null;
   }, { baseMs: 15000, maxMs: 60000, everyMs: 200, busy: () => naukriNet().chat > 0 });
 }
 
@@ -1509,8 +1557,66 @@ function askNaukriInSidebar(question, suggestion) {
  * Answer every recruiter question: answer bank / AI first; when that doesn't fit, ask in the sidebar.
  * Returns "confirmation" | "closed" | "done" | "signed-out" | "manual-timeout".
  */
+// ── What each chat question expects ──
+// Field type, required (Naukri marks optional questions with a "Skip this question" button), the example it shows
+// in the box ("For example: 7 lakhs"), a length limit and number-only fields. Shown as tags in the feed, sent to the
+// answer (format hint) and used when typing (a number-only box gets just the number).
+const NAUKRI_TYPE_LABEL = { text: "Text box", radio: "Pick one", checkbox: "Pick many", select: "Dropdown" };
+function naukriQuestionFlags(question, root) {
+  const box = question.input;
+  const scope = root || naukriChatbot() || document;
+  const attr = (name) => String(box?.getAttribute?.(name) || "").trim();
+  const placeholderEl = Array.from(scope.querySelectorAll("[class*='placeholder' i], [data-placeholder]")).find((el) => naukriShown(el) && naukriClean(el.textContent || el.getAttribute("data-placeholder")));
+  const rawExample = attr("placeholder") || attr("data-placeholder") || attr("aria-placeholder") || naukriClean(placeholderEl?.textContent || placeholderEl?.getAttribute("data-placeholder") || "");
+  const example = rawExample.replace(/^(for example|e\.?g\.?|example|ex)\s*[:.-]?\s*/i, "").replace(/^type (your )?(answer|message)( here)?\.*$/i, "").trim();
+  const skip = Array.from(scope.querySelectorAll(".chatbot_Chip, .chipsContainer .chip, button, [role='button']")).some((el) => naukriShown(el) && NAUKRI_SKIP_OPTION.test(naukriClean(el.textContent)));
+  const maxLength = Number(attr("maxlength") || attr("data-maxlength") || 0) || null;
+  const numeric =
+    question.type === "text" &&
+    (/^(numeric|decimal)$/i.test(attr("inputmode")) || attr("type") === "number" || /^\d+(\.\d+)?(\s*(lakhs?|lacs?|lpa|days?|years?|yrs?|months?|%))?$/i.test(example) ||
+      /\b(in (lacs?|lakhs?|lpa|days|years|months)|how many|number of|no\.? of|percentage)\b/i.test(question.text));
+  return {
+    type: NAUKRI_TYPE_LABEL[question.type] || question.type || "Unknown",
+    required: !skip,
+    example,
+    maxLength,
+    numeric,
+    options: question.options?.length || 0,
+  };
+}
+function naukriFlagTags(flags) {
+  const tag = (text, bg, fg) => `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:6px;background:${bg};color:${fg};font-size:10.5px;font-weight:700">${naukriEscape(text)}</span>`;
+  return [
+    tag(flags.type, "#ede9fe", "#5b21b6"),
+    flags.required ? tag("Required", "#fee2e2", "#b91c1c") : tag("Optional", "#f3f4f6", "#4b5563"),
+    flags.numeric ? tag("Number only", "#dbeafe", "#1d4ed8") : "",
+    flags.example ? tag(`e.g. ${flags.example.slice(0, 40)}`, "#fef3c7", "#92400e") : "",
+    flags.maxLength ? tag(`max ${flags.maxLength} chars`, "#f3f4f6", "#4b5563") : "",
+    flags.options ? tag(`${flags.options} options`, "#f3f4f6", "#4b5563") : "",
+  ].join("");
+}
+const naukriFlagText = (f) => [f.type, f.required ? "required" : "optional", f.numeric ? "number only" : "", f.example ? `e.g. ${f.example}` : "", f.maxLength ? `max ${f.maxLength}` : ""].filter(Boolean).join(", ");
+
+/** The questions of this job's chat and what was answered (kept in the run: the confirmation page is a new page). */
+function noteNaukriChat(entry) {
+  const run = loadNaukriRun();
+  if (!run) return;
+  if (!entry) run.chatAnswers = [];
+  else {
+    const list = run.chatAnswers || [];
+    const same = list.findIndex((c) => c.q === entry.q);
+    if (same >= 0) list[same] = { q: entry.q, a: entry.a || list[same].a, f: entry.f || list[same].f };
+    else list.push({ q: entry.q, a: entry.a, f: entry.f });
+    run.chatAnswers = list.slice(-10);
+  }
+  saveNaukriRun(run);
+}
+
 async function answerNaukriChatbot() {
   const until = Date.now() + 8 * 60000;
+  naukriChatSeen.clear();
+  noteNaukriChat(null); // a new chat: forget the last job's questions
+  let previous = null; // the last question answered, for Naukri's "please enter a valid ..." replies
   while (Date.now() < until) {
     if (isNaukriApplyConfirmationPage()) return "confirmation";
     const root = await naukriChatbotSettled();
@@ -1529,17 +1635,39 @@ async function answerNaukriChatbot() {
       await naukriSleep(500);
       continue;
     }
+    logNewNaukriChatMessages(naukriChatbot() || root);
+    // The chat asks for a resume ("Upload Resume" button / file box): never press it as an answer, the run pauses.
+    if (NAUKRI_RESUME_ASK.test(question.text) || question.options.some((o) => NAUKRI_RESUME_ASK.test(naukriClean(o.text))) || naukriVisibleResumeButton(naukriChatbot() || root)) {
+      naukriResumeAskText = question.text;
+      return "resume";
+    }
 
-    addNaukriFeed(ICONS.edit, `Recruiter asks: <strong>${naukriEscape(question.text)}</strong>`);
+    // Naukri refused the last answer: don't guess again, ask the user (with Naukri's words and the question).
+    if (previous && NAUKRI_RETRY_TEXT.test(question.text)) {
+      const retry = { ...question, text: `${previous.text} (Naukri: ${question.text})` };
+      setNaukriStatus("Your answer needed");
+      setNaukriWait("Waiting for your answer", 180000);
+      const moved = await askNaukriInSidebar(retry, "");
+      if (!moved) return "manual-timeout";
+      if (moved !== "next") return moved;
+      continue;
+    }
+
+    const flags = naukriQuestionFlags(question, naukriChatbot() || root);
+    question.flags = flags;
+    addNaukriFeed(ICONS.edit, `Recruiter asks: <strong>${naukriEscape(question.text)}</strong><br>${naukriFlagTags(flags)}`);
+    noteNaukriChat({ q: question.text, a: "", f: naukriFlagText(flags) });
     const reading = naukriRandom(NAUKRI_READ_QUESTION_MS);
     setNaukriWait("Reading the question", reading);
-    const [answer] = await Promise.all([askNaukriAnswer(question.text, question.type, question.options.map((o) => o.text).filter((t) => !NAUKRI_SKIP_OPTION.test(naukriClean(t)))), naukriSleep(reading)]);
+    const [answer] = await Promise.all([askNaukriAnswer(question.text, question.type, question.options.map((o) => o.text).filter((t) => !NAUKRI_SKIP_OPTION.test(naukriClean(t))), flags), naukriSleep(reading)]);
     naukriLastQuestion = question.text;
+    previous = question;
     if (!answer && naukriSignedOut) return "signed-out";
     const entered = answer ? await fillNaukriAnswer(question, answer) : "";
     let moved = null;
     if (entered) {
       addNaukriFeed(ICONS.check, `Answered: ${naukriEscape(entered)}`);
+      noteNaukriChat({ q: question.text, a: entered });
       await naukriSleep(naukriRandom(NAUKRI_BEFORE_SAVE_MS));
       await sendNaukriAnswer(root, question);
       moved = await naukriQuestionChanged(question, 15000);
@@ -1595,6 +1723,44 @@ function naukriJobDescriptionText() {
   if (direct?.innerText?.trim()) return direct.innerText;
   const heading = Array.from(document.querySelectorAll("h1, h2, h3, div, span")).find((el) => el.children.length === 0 && /^job description$/i.test(naukriClean(el.textContent)));
   return heading?.closest("section")?.innerText || heading?.parentElement?.parentElement?.innerText || "";
+}
+
+// ------------------------------------------------------------------ no resume on Naukri
+// Without a CV on the Naukri profile, Apply opens an "upload your resume" box (or Naukri's apply call says so)
+// instead of applying. The run can't upload for the user here: it pauses and links to the profile page.
+let naukriResumeAskText = "";
+// Naukri's chat always holds a hidden file input for attachments: only a VISIBLE button / link that says
+// "Upload resume" counts, never the hidden input itself.
+function naukriVisibleResumeButton(root) {
+  return Array.from(root?.querySelectorAll("button, [role='button'], a, label, .chatbot_Chip, .chip") || []).some(
+    (el) => naukriShown(el) && NAUKRI_RESUME_ASK.test(naukriClean(el.textContent).slice(0, 80))
+  );
+}
+const NAUKRI_PROFILE_URL = "https://www.naukri.com/mnjuser/profile?id=&altresid";
+const NAUKRI_RESUME_ASK = /\b(upload|attach|add|share|send)\s+(your\s+|a\s+|an\s+|the\s+)?(updated\s+|latest\s+|recent\s+|current\s+)?(resume|cv)\b|\b(resume|cv)\s+(is\s+)?(required|mandatory|missing|not (found|uploaded|available))|\bno\s+(resume|cv)\b/i;
+
+/** Naukri's words if it asks for a resume after Apply (a box on the page or its apply answer), else "". */
+function naukriAsksForResume(since = 0) {
+  const message = naukriLastApplyMessage && naukriLastApplyMessage.at >= since ? naukriLastApplyMessage : null;
+  if (message) {
+    const words = [message.message, ...(message.jobs || []).map((j) => j?.message)].map((t) => naukriClean(t || "")).find((t) => NAUKRI_RESUME_ASK.test(t));
+    if (words) return words.slice(0, 160);
+  }
+  // Only boxes that open over the job page (dialogs, drawers, the chatbot), never the page's own text.
+  const boxes = document.querySelectorAll("[role='dialog'], [aria-modal='true'], [class*='modal' i], [class*='drawer' i], [class*='chatbot' i]");
+  for (const box of boxes) {
+    if (box.closest("#cp-naukri-panel, [id^='cp-']") || !box.getClientRects().length) continue;
+    const text = naukriClean(box.innerText || "").slice(0, 600);
+    if (text && NAUKRI_RESUME_ASK.test(text)) return text.match(NAUKRI_RESUME_ASK)[0];
+  }
+  return "";
+}
+
+/** Pauses on this job (not counted, tried again after Resume) and asks the user to upload a resume on Naukri. */
+function pauseNaukriForResume(run, job, said) {
+  addNaukriFeed(ICONS.alert, `Naukri asked for a resume${said ? ` ("${naukriEscape(said)}")` : ""} on <strong>${naukriEscape(job.title || "this job")}</strong>.`);
+  pauseNaukriRun(`Your Naukri profile has no resume, so Naukri can't take applications. <a href="${NAUKRI_PROFILE_URL}" target="_blank" rel="noopener" style="color:#6d28d9;font-weight:700;text-decoration:underline">Upload your resume on Naukri</a>, then come back to this tab and press <strong>Resume</strong>. This job will be tried again.`);
+  setNaukriStatus("Upload your resume");
 }
 
 async function applyOnNaukriJobPage(run) {
@@ -1671,6 +1837,7 @@ async function applyOnNaukriJobPage(run) {
   const outcome = await naukriWaitWhileBusy(() => {
     if (isNaukriApplyConfirmationPage()) return { kind: "confirmation-page" };
     const message = naukriLastApplyMessage && naukriLastApplyMessage.at >= clickedAt ? naukriLastApplyMessage : null;
+    if (naukriAsksForResume(clickedAt)) return { kind: "resume" };
     if (message) {
       const quota = message.customErrorCode === 403009 || /quota/i.test(message.message);
       if (quota) return { kind: "quota" };
@@ -1684,6 +1851,7 @@ async function applyOnNaukriJobPage(run) {
   }, { baseMs: 25000, maxMs: 120000, expectedMs: 4000 });
 
   if (outcome?.kind === "confirmation-page") return; // the tick handles the confirmation page
+  if (outcome?.kind === "resume") return pauseNaukriForResume(run, job, naukriAsksForResume(clickedAt));
   if (outcome?.kind === "quota") {
     stopNaukriRun("Naukri says today's application quota is used up. Stopped; try again tomorrow.");
     return;
@@ -1692,6 +1860,8 @@ async function applyOnNaukriJobPage(run) {
     addNaukriFeed(ICONS.sparkle, "The recruiter has questions: answering from your answer bank…");
     const chat = await answerNaukriChatbot();
     if (chat === "confirmation") return; // the tick reads the confirmation page
+    if (chat === "resume") return pauseNaukriForResume(run, job, naukriResumeAskText);
+    if (naukriAsksForResume(clickedAt)) return pauseNaukriForResume(run, job, naukriAsksForResume(clickedAt));
     if (chat === "signed-out") return pauseNaukriRun("You are signed out of AutoApply CV, so recruiter questions can't be answered. Sign in at <strong>autoapplycv.in</strong>, then press <strong>Resume</strong>.");
     if (chat === "manual-timeout") return finishNaukriJob(run, job, "failed", `A recruiter question waited 3 minutes without an answer: "${naukriLastQuestion.slice(0, 110)}"`);
     // "Thank you for your responses" is not the application yet: Naukri submits a few seconds later and
@@ -1717,6 +1887,7 @@ async function applyOnNaukriJobPage(run) {
     return finishNaukriApplied(run, job, outcome.proof);
   }
   if (!outcome && naukriPageProblem() && handleNaukriProblem(run, naukriPageProblem())) return;
+  if (naukriAsksForResume(clickedAt)) return pauseNaukriForResume(run, job, naukriAsksForResume(clickedAt));
   const said = naukriSaidAbout(loadNaukriRun(), job);
   return finishNaukriJob(run, job, "failed", outcome?.detail || `No answer from Naukri after clicking Apply, even after waiting${said ? `. Naukri says: "${said}"` : ""}. Open the job to check.`);
 }
@@ -1867,7 +2038,9 @@ async function naukriRunTick() {
       stopNaukriRun("Naukri says today's application quota is used up. Stopped; try again tomorrow.");
     } else if (Number.isFinite(status)) {
       const said = naukriSaidAbout(run, job);
-      finishNaukriJob(run, job, "failed", `Naukri answered ${status} instead of 200 (applied)${said ? `: "${said}"` : ""}.`);
+      // Which questions were in the chat, so a 406 "incomplete information" shows what Naukri may have refused.
+      const chat = (run.chatAnswers || []).map((c) => `"${c.q.slice(0, 70)}"${c.f ? ` [${c.f}]` : ""} -> ${c.a ? `"${c.a.slice(0, 40)}"` : "NOT ANSWERED"}`).join("; ");
+      finishNaukriJob(run, job, "failed", `Naukri answered ${status} instead of 200 (applied)${said ? `: "${said}"` : ""}.${chat ? ` Chat: ${chat}.` : ""}`);
     } else {
       finishNaukriJob(run, job, "failed", "Naukri's confirmation page did not include this job. Open the job to check.");
     }
@@ -2007,7 +2180,7 @@ function renderNaukriPanel() {
       badge.hidden = !count;
     }
   }
-  for (const tab of ["jobs", "company", "results", "feed"]) {
+  for (const tab of ["jobs", "results", "feed"]) {
     naukriPanel.querySelector(`#cp-tab-${tab}`)?.classList.toggle("cp-active", naukriTab === tab);
   }
 
@@ -2128,11 +2301,10 @@ function mountNaukriPanel() {
     </div>
     <div class="cp-tab-bar">
       <button id="cp-tab-jobs" class="cp-tab"><span>Easy Apply</span><b class="cp-tab-count" id="cp-count-jobs" hidden>0</b></button>
-      <button id="cp-tab-company" class="cp-tab" title="Apply on company site: skipped"><span>Company</span><b class="cp-tab-count" id="cp-count-company" hidden>0</b></button>
       <button id="cp-tab-results" class="cp-tab"><span>Results</span><b class="cp-tab-count" id="cp-count-results" hidden>0</b></button>
       <button id="cp-tab-feed" class="cp-tab cp-active"><span>Activity</span></button>
     </div>
-    <div id="cp-naukri-wait" style="display:none;margin:0 12px 8px;padding:7px 12px;border:1px solid #d4ccff;border-radius:10px;background:#f4f2ff;color:#4f38e0;font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;align-items:center;gap:8px"><span style="display:inline-flex">${ICONS.clock}</span><span class="cp-naukri-wait-text"></span></div>
+    <div id="cp-naukri-wait" style="display:none;margin:10px 12px 10px;padding:7px 14px 7px 10px;min-height:40px;box-sizing:border-box;border:1px solid #d4ccff;border-radius:12px;background:#f4f2ff;color:#4f38e0;font:600 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;align-items:center;gap:10px"><span class="cp-ai-orb cp-ai-orb-sm" aria-hidden="true">${aiOrbSvg(true)}</span><span class="cp-naukri-wait-text"></span></div>
     <div class="cp-log" id="cp-log" aria-live="polite"></div>
   `;
   panel.style.top = "0";
@@ -2154,7 +2326,7 @@ function mountNaukriPanel() {
     saveNaukriRun(null);
     renderNaukriPanel();
   });
-  for (const tab of ["jobs", "company", "results", "feed"]) {
+  for (const tab of ["jobs", "results", "feed"]) {
     panel.querySelector(`#cp-tab-${tab}`).addEventListener("click", () => {
       naukriTab = tab;
       renderNaukriPanel();

@@ -407,7 +407,7 @@ export default function TeamCandidates() {
               <ul className="mt-4 space-y-1.5 rounded-xl bg-gray-50 p-3 text-sm text-gray-700">
                 <li>• They leave your candidate list and free up {removing.length === 1 ? '1 place' : `${removing.length} places`} in your plan</li>
                 <li>• Your staff can no longer see them or apply for them</li>
-                <li>• Pro given by your team ends now; they go back to their own plan</li>
+                <li>• Team Pro from your team ends now; they go back to their own plan</li>
               </ul>
               <div className="mt-5 flex justify-end gap-2">
                 <button onClick={() => setRemoving(null)} disabled={removeBusy} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">

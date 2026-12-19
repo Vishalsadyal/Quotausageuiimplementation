@@ -25,9 +25,9 @@ const MORE_HR_FAQS: FeatureFaq[] = [
       "No. They come from public LinkedIn hiring posts where recruiters shared their number or email so candidates could contact them. Any recruiter can ask for their details to be removed at /remove-my-contact.",
   },
   {
-    question: "Can I get HR Contacts on the Pro plan?",
+    question: "Can I get HR Contacts on the Starter plan?",
     answer:
-      "No. HR Contacts is only on Pro Connect (₹499/month). Pro (₹99/month) has unlimited auto apply and recruiter outreach from public hiring posts, but not the full list of matching HR contacts.",
+      "No. HR Contacts is only on Pro (₹499/month). Starter (₹99 for 7 days) has unlimited auto apply and recruiter outreach from public hiring posts, but not the full list of matching HR contacts.",
   },
 ];
 
@@ -35,14 +35,14 @@ export default function HrWhatsappContacts() {
   return (
     <>
       <MarketingInfoPage
-        eyebrow="HR Contacts · Pro Connect"
+        eyebrow="HR Contacts · Pro"
         title="Direct HR WhatsApp Numbers for Your Job Search"
         description="Get every recruiter contact that matches the roles you want: WhatsApp-checked HR numbers and recruiter emails that recruiters shared publicly in their LinkedIn hiring posts. New ones are emailed to you every morning, and free to message in one click."
         metrics={[
           { label: "New contacts", value: "20 / day", note: "Matched to your job roles" },
           { label: "Phone numbers", value: "WhatsApp-checked", note: "Plus recruiter emails" },
           { label: "Delivery", value: "Every morning", note: "Straight to your inbox" },
-          { label: "Plan", value: "₹499/month", note: "Pro Connect, includes Pro" },
+          { label: "Plan", value: "₹499/month", note: "Pro, includes Starter" },
         ]}
         sections={[
           {
@@ -52,9 +52,9 @@ export default function HrWhatsappContacts() {
             cards: [
               {
                 kicker: "Step 1",
-                title: "Choose Pro Connect",
+                title: "Choose Pro",
                 description:
-                  "Sign up and pick the Pro Connect plan. Add the job roles you are targeting to your profile so the contacts can be matched to them.",
+                  "Sign up and pick the Pro plan. Add the job roles you are targeting to your profile so the contacts can be matched to them.",
               },
               {
                 kicker: "Step 2",
@@ -198,17 +198,17 @@ export default function HrWhatsappContacts() {
           },
           {
             title: "What HR Contacts costs",
-            description: "HR Contacts is only on the Pro Connect plan.",
+            description: "HR Contacts is only on the Pro plan.",
             cards: [
               {
-                kicker: "Pro Connect",
+                kicker: "Pro",
                 title: "₹499/month",
                 description:
-                  "The full list of recruiter contacts matching your roles, new ones emailed every morning, free one-click messaging, Interview Call AI, and everything in Pro.",
+                  "The full list of recruiter contacts matching your roles, new ones emailed every morning, free one-click messaging, Interview Call AI, and everything in Starter.",
               },
               {
-                kicker: "Pro",
-                title: "₹99/month",
+                kicker: "Starter",
+                title: "₹99 for 7 days",
                 description: "Unlimited auto-applies on LinkedIn, Naukri and Indeed. Does not include HR Contacts.",
               },
               {
@@ -229,8 +229,8 @@ export default function HrWhatsappContacts() {
           },
         ]}
         ctaTitle="Get the full list of recruiters hiring for your roles"
-        ctaDescription="HR Contacts comes with Pro Connect at ₹499/month, together with Interview Call AI and unlimited auto apply."
-        primaryAction={{ label: "Get Pro Connect", to: "/signup?plan=connect" }}
+        ctaDescription="HR Contacts comes with Pro at ₹499/month, together with Interview Call AI and unlimited auto apply."
+        primaryAction={{ label: "Get Pro", to: "/signup?plan=connect" }}
         secondaryAction={{ label: "Compare plans", to: "/pricing" }}
       />
       <FeatureLinks current="/hr-whatsapp-contacts" />

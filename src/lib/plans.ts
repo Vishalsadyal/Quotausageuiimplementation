@@ -1,6 +1,8 @@
-// Plans in one place. "connect" (Pro Connect, ₹499/month) is Pro plus HR Contacts (20 matched
-// recruiter contacts a day, emailed daily, with free outreach to them), Interview Call AI and the
-// Upwork Proposal Copilot.
+// Plans in one place. The codes in the database, Razorpay and the extension are older than the names shown:
+//   pro     = "Starter"  ₹99 for 7 days (until 2026-12-18 sold as "Pro", ₹99 for 30 days)
+//   connect = "Pro"      ₹499 a month: Starter plus HR Contacts, Interview Call AI and the Upwork Proposal Copilot
+//                        (until 2026-12-18 "Pro Connect")
+//   coach   = "Max"      ₹999 a month: Pro plus 1-on-1 help (until 2026-12-18 "Coach")
 export type UserPlanName = "free" | "pro" | "coach" | "connect";
 export type PaidPlan = Exclude<UserPlanName, "free">;
 
@@ -8,15 +10,26 @@ export const PAID_PLANS = ["pro", "coach", "connect"] as const;
 
 export const PLAN_LABEL: Record<UserPlanName, string> = {
   free: "Free",
-  pro: "Pro",
-  coach: "Coach",
-  connect: "Pro Connect",
+  pro: "Starter",
+  coach: "Max",
+  connect: "Pro",
 };
 
-/** Monthly price in paise. Overridable per env so prices can change without a deploy. */
+/** Days one purchase lasts (yearly: YEAR_DAYS). A payment keeps the days written on its order when it was opened. */
+export const PLAN_DAYS: Record<PaidPlan, number> = { pro: 7, connect: 30, coach: 30 };
+/** "7 days" / "30 days": the length shown next to a price. */
+export const planDaysLabel = (plan: PaidPlan) => `${PLAN_DAYS[plan]} days`;
+
+/** Starter is a one-time week: no autopay and no yearly price. */
+export function hasYearly(plan: PaidPlan) {
+  return plan !== "pro";
+}
+export const hasAutopay = hasYearly;
+
+/** Price in paise for PLAN_DAYS days. Overridable per env so prices can change without a deploy. */
 export function planAmountPaise(plan: PaidPlan) {
   if (plan === "pro") return Number(process.env.PLAN_PRO_PAISE || 9900);
-  if (plan === "coach") return Number(process.env.PLAN_COACH_PAISE || 184900);
+  if (plan === "coach") return Number(process.env.PLAN_COACH_PAISE || 99900);
   return Number(process.env.PLAN_CONNECT_PAISE || 49900);
 }
 
@@ -36,9 +49,9 @@ export const PLAN_RAZORPAY_ENV: Record<PaidPlan, string> = {
 };
 
 export const PLAN_RAZORPAY_NAME: Record<PaidPlan, string> = {
-  pro: "AutoApply CV Pro Monthly",
-  coach: "AutoApply CV Coach Monthly",
-  connect: "AutoApply CV Pro Connect Monthly",
+  pro: "AutoApply CV Starter Monthly", // not sold any more: only for subscribers from before
+  coach: "AutoApply CV Max Monthly",
+  connect: "AutoApply CV Pro Monthly",
 };
 
 /** Unlimited applies and outreach (no Hires spent). Coach added 2026-11-26: the extension already treated it as unlimited. */
@@ -46,17 +59,17 @@ export function isUnlimitedPlan(plan: string | null | undefined) {
   return plan === "pro" || plan === "connect" || plan === "coach";
 }
 
-/** Access to HR Contacts: Pro Connect, and Coach above it (Coach includes everything in Pro Connect). */
+/** Access to HR Contacts: Pro, and Max above it. */
 export function hasHrContacts(plan: string | null | undefined) {
   return plan === "connect" || plan === "coach";
 }
 
-/** Access to Interview Call AI (/dashboard/interview): Pro Connect, and Coach above it. */
+/** Access to Interview Call AI (/dashboard/interview): Pro, and Max above it. */
 export function hasInterviewAi(plan: string | null | undefined) {
   return plan === "connect" || plan === "coach";
 }
 
-/** Access to the Upwork Proposal Copilot (extension src/upwork): Pro Connect, and Coach above it. */
+/** Access to the Upwork Proposal Copilot (extension src/upwork): Pro, and Max above it. */
 export function hasUpworkCopilot(plan: string | null | undefined) {
   return plan === "connect" || plan === "coach";
 }

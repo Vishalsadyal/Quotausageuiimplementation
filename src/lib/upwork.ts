@@ -1,7 +1,7 @@
 // Upwork Proposal Copilot (plan: docs/upwork-applier-plan.md).
 // The extension writes the proposal and fills the form; the user always clicks Submit (Upwork's bot rules).
 
-/** Upwork is a Pro Connect feature (src/lib/plans.ts hasUpworkCopilot). Set to false to open it to every plan. */
+/** Upwork is a Pro feature (src/lib/plans.ts hasUpworkCopilot). Set to false to open it to every plan. */
 export const UPWORK_REQUIRES_PRO_CONNECT = true;
 
 /** Beta: the card and sidebar entry show only in browsers that opened the dashboard once with ?upwork_beta=1

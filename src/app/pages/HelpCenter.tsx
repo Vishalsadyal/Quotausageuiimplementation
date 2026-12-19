@@ -76,7 +76,7 @@ export default function HelpCenter() {
             {
               kicker: "Charged",
               title: "Application submitted",
-              description: "The LinkedIn Easy Apply, Naukri, or Indeed application was completed and submitted. Counts as one free daily apply or one Hire credit (unlimited on Pro and Pro Connect).",
+              description: "The LinkedIn Easy Apply, Naukri, or Indeed application was completed and submitted. Counts as one free daily apply or one Hire credit (unlimited on Starter and Pro).",
             },
             {
               kicker: "Not charged",
@@ -99,8 +99,8 @@ export default function HelpCenter() {
           title: "Plans and limits",
           bullets: [
             "Free plan: 3 auto-apply actions per day plus 30 free recruiter messages on signup.",
-            "Pro plan: unlimited auto-apply for ₹99 per month, with advanced job matching and priority support.",
-            "Pro Connect plan: ₹499 per month, everything in Pro plus the full list of recruiter contacts matching your roles (HR Contacts) and Interview Call AI.",
+            "Starter plan: 7 days of unlimited auto-apply for ₹99, with advanced job matching and priority support.",
+            "Pro plan: ₹499 per month, everything in Starter plus the full list of recruiter contacts matching your roles (HR Contacts) and Interview Call AI.",
             "Hires wallet: pay as you go, where 1 Hire equals 1 submitted application, with no monthly subscription.",
             "Skipped, paused, or stopped jobs are never charged.",
           ],
@@ -228,14 +228,14 @@ export default function HelpCenter() {
               description: "3 auto-applies per day plus 30 free recruiter messages on signup. Good for trying the product on a few jobs.",
             },
             {
-              kicker: "Pro",
-              title: "₹99 per month",
+              kicker: "Starter",
+              title: "₹99 for 7 days",
               description: "Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, AI Assistant, AI resume tools and WhatsApp support.",
             },
             {
-              kicker: "Pro Connect",
+              kicker: "Pro",
               title: "₹499 per month",
-              description: "Everything in Pro, plus HR Contacts (all matching recruiter contacts), Interview Call AI and the Upwork Proposal Copilot.",
+              description: "Everything in Starter, plus HR Contacts (all matching recruiter contacts), Interview Call AI and the Upwork Proposal Copilot.",
             },
             {
               kicker: "Hires",
@@ -245,7 +245,7 @@ export default function HelpCenter() {
             {
               kicker: "Duration",
               title: "Monthly or yearly",
-              description: "Plans are paid monthly, or yearly at the price of 10 months (2 months free). Check your plan and expiry date on the billing page of the dashboard.",
+              description: "Starter is a one-time payment for 7 days. Pro and Max are paid monthly, or yearly at the price of 10 months (2 months free). Check your plan and expiry date on the billing page of the dashboard.",
             },
             {
               kicker: "Payment help",
@@ -260,8 +260,8 @@ export default function HelpCenter() {
             "Recruiter outreach finds recruiters from public LinkedIn hiring posts and helps you send them a WhatsApp message or email.",
             "Every message is sent from your own WhatsApp Web or Gmail, so replies come straight to you.",
             "The LinkedIn auto-commenter can post comments on hiring posts for you, so recruiters notice your interest.",
-            "Free accounts get 30 recruiter messages on signup. Pro has unlimited outreach. On Hires, each message uses 1 Hire.",
-            "HR Contacts on Pro Connect gives you every recruiter contact that matches your target roles, with new ones emailed to you every morning.",
+            "Free accounts get 30 recruiter messages on signup. Starter has unlimited outreach. On Hires, each message uses 1 Hire.",
+            "HR Contacts on Pro gives you every recruiter contact that matches your target roles, with new ones emailed to you every morning.",
             "HR Contacts include WhatsApp-checked phone numbers and recruiter emails taken from public hiring posts. You can message them in one click.",
             "Write short, polite, personal messages. Mention the role and one reason you fit. Do not send the same contact many messages.",
             "Recruiters who do not want to be listed can ask to be removed at /remove-my-contact.",
@@ -269,7 +269,7 @@ export default function HelpCenter() {
         },
         {
           title: "Interview Call AI basics",
-          description: "Interview Call AI is part of Pro Connect. It helps you remember your own points during a live call.",
+          description: "Interview Call AI is part of Pro. It helps you remember your own points during a live call.",
           bullets: [
             "Open /dashboard/interview in your browser before the call starts.",
             "Add your notes and make sure your resume is up to date. Answers are based on these.",

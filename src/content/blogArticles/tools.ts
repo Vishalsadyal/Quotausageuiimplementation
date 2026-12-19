@@ -84,7 +84,7 @@ export const TOOLS_ARTICLES: Record<string, string> = {
     <p><strong>What it is:</strong> LinkedIn’s own short application flow, using your profile and an uploaded resume. <strong>Pick it if:</strong> you apply to a handful of roles a week and want full control. <strong>Why:</strong> it costs nothing, carries no automation risk, and every answer is typed by you. The limit is time: it is still one form per job. Our piece on <a href="/blog/linkedin-easy-apply-does-it-work">whether Easy Apply works</a> covers when it gets results.</p>
 
     <h3>2. AutoApply CV</h3>
-    <p><strong>What it is:</strong> our own tool. A Chrome extension that automates LinkedIn Easy Apply, Naukri and Indeed Easily apply jobs, plus a dashboard for ATS resume tailoring, application tracking and recruiter outreach. <strong>Pick it if:</strong> you mainly apply through LinkedIn Easy Apply and want guardrails: it uses your saved truthful screening answers, skips jobs you have already applied to, pauses when a question needs you, and records company-website jobs as skipped. <strong>Why:</strong> it is built around controlled daily volume rather than maximum volume. The free plan includes 3 auto-apply actions per day; see <a href="/pricing">pricing</a> for Pro.</p>
+    <p><strong>What it is:</strong> our own tool. A Chrome extension that automates LinkedIn Easy Apply, Naukri and Indeed Easily apply jobs, plus a dashboard for ATS resume tailoring, application tracking and recruiter outreach. <strong>Pick it if:</strong> you mainly apply through LinkedIn Easy Apply and want guardrails: it uses your saved truthful screening answers, skips jobs you have already applied to, pauses when a question needs you, and records company-website jobs as skipped. <strong>Why:</strong> it is built around controlled daily volume rather than maximum volume. The free plan includes 3 auto-apply actions per day; see <a href="/pricing">pricing</a> for Starter.</p>
 
     <h3>3. LazyApply</h3>
     <p><strong>What it is:</strong> a Chrome extension that automates applications across several boards, including LinkedIn, Indeed and ZipRecruiter. <strong>Pick it if:</strong> you want one tool for multiple job boards and your priority is reach. <strong>Why:</strong> its design leans toward volume, so it rewards careful filter setup. We wrote a fair comparison in <a href="/blog/lazyapply-alternative">LazyApply alternative</a>.</p>
@@ -192,7 +192,7 @@ export const TOOLS_ARTICLES: Record<string, string> = {
 
     <h2>Category F: Outreach and contact tools (entries 24–27)</h2>
     <ol start="24">
-      <li><strong>Recruiter contact finders</strong>: tools that surface recruiter emails or profiles for a company. AutoApply CV Pro includes recruiter contacts.</li>
+      <li><strong>Recruiter contact finders</strong>: tools that surface recruiter emails or profiles for a company. AutoApply CV Starter includes recruiter contacts.</li>
       <li><strong>Cold email tools</strong>: send short, personal notes to hiring managers; our dashboard has an Apply Email feature.</li>
       <li><strong>LinkedIn messaging and InMail</strong>: the native way to reach people on the platform.</li>
       <li><strong>Referral communities</strong>: alumni groups, Slack and Discord communities where employees share openings.</li>
@@ -312,7 +312,7 @@ export const TOOLS_ARTICLES: Record<string, string> = {
       <li><strong>Analytics:</strong> callback rates, trends, weekly reports.</li>
       <li><strong>Support:</strong> faster or more personal help.</li>
     </ul>
-    <p>If you only need what the free plan includes, there is no reason to upgrade. On AutoApply CV, the free plan also includes basic job matching, the application tracker, the resume builder and email notifications; the <a href="/pricing">pricing page</a> lists what Pro adds.</p>
+    <p>If you only need what the free plan includes, there is no reason to upgrade. On AutoApply CV, the free plan also includes basic job matching, the application tracker, the resume builder and email notifications; the <a href="/pricing">pricing page</a> lists what Starter adds.</p>
 
     <h2>Costs that do not appear on a pricing page</h2>
     <p>A tool can be free in money and still expensive in other ways:</p>

@@ -493,7 +493,7 @@ export default function AdminBlogEditor() {
 
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="text-sm font-semibold text-slate-800">Call to action</div>
-            <p className="mt-1 text-xs text-slate-500">Button under the article. Empty = "Explore Pro Connect".</p>
+            <p className="mt-1 text-xs text-slate-500">Button under the article. Empty = "Explore Pro".</p>
             <div className="mt-3 grid grid-cols-1 gap-3">
               <input
                 value={form.ctaLabel}

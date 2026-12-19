@@ -47,7 +47,7 @@ export default function PrivacyPolicy() {
           bullets: [
             "When you send a WhatsApp message or email to a recruiter with the AutoApply CV extension, the recruiter's name, phone number or email, company, the role they posted and a link to their public LinkedIn post are added to a shared HR Contacts list.",
             "We only add contact details that a recruiter published in a public hiring post, and only after a user actually messaged them.",
-            "Pro Connect members receive up to 20 of these contacts a day, matched to their target roles. We limit how many members receive the same contact each week, and contacts that are not seen again within 90 days stop being shared.",
+            "Pro members receive up to 20 of these contacts a day, matched to their target roles. We limit how many members receive the same contact each week, and contacts that are not seen again within 90 days stop being shared.",
             "Whether a number is on WhatsApp is recorded only from real messages users sent. We never send test messages.",
             "You can stop the recruiters you message from being added at any time with the \"Share recruiters I message\" switch on the HR Contacts page of your dashboard. It is on by default.",
             "Recruiters can have their phone number or email removed and blocked from being added again at autoapplycv.in/remove-my-contact. We keep only a one-way hash of removed details so they are not re-added.",

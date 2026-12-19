@@ -163,7 +163,7 @@ export default function About() {
                 </li>
                 <li>
                   <strong className="text-gray-900">Fair pricing.</strong> Start free with 3 applications a day, or go
-                  unlimited with Pro for ₹99 a month. Pro Connect (₹499 a month) adds daily recruiter contacts and
+                  unlimited with Starter (₹99 for 7 days). Pro (₹499 a month) adds daily recruiter contacts and
                   Interview Call AI.
                 </li>
               </ul>
@@ -265,7 +265,7 @@ export default function About() {
           <p className="mt-8 text-lg text-gray-600 leading-relaxed max-w-4xl">
             Beyond applying, the dashboard includes an <Link to="/features" className="text-purple-700 font-semibold hover:underline">AI resume builder and ATS
             optimisation</Link> that pulls keywords from job descriptions, an AI Assistant that knows your account, and
-            recruiter outreach tools that send WhatsApp messages and emails from your own WhatsApp Web and Gmail. Pro
+            recruiter outreach tools that send WhatsApp messages and emails from your own WhatsApp Web and Gmail. Starter
             Connect adds <Link to="/hr-whatsapp-contacts" className="text-purple-700 font-semibold hover:underline">HR WhatsApp contacts</Link>,{' '}
             <Link to="/interview-call-ai" className="text-purple-700 font-semibold hover:underline">Interview Call AI</Link> and the Upwork Proposal Copilot.
           </p>
@@ -297,7 +297,7 @@ export default function About() {
                   'Only a successful submission counts, as 1 free daily apply or 1 Hire.',
                   'Skipped jobs cost nothing: external apply only, already applied, or a validation error.',
                   'A run you stop before it submits costs nothing.',
-                  'Plans are paid monthly, or yearly at the price of 10 months. Cancel anytime and keep access until the paid period ends.',
+                  'Starter is a one-time payment for 7 days. Pro and Max are paid monthly, or yearly at the price of 10 months. Cancel anytime and keep access until the paid period ends.',
                   'Prices are shown in rupees on the pricing page before you pay.',
                 ],
               },
@@ -345,16 +345,16 @@ export default function About() {
                 description: '3 auto-applies per day, plus 30 free recruiter messages when you sign up.',
               },
               {
-                name: 'Pro',
-                price: '₹99 / month',
+                name: 'Starter',
+                price: '₹99 for 7 days',
                 description:
                   'Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant, AI resume tools and WhatsApp support.',
               },
               {
-                name: 'Pro Connect',
+                name: 'Pro',
                 price: '₹499 / month',
                 description:
-                  'Everything in Pro, plus the full list of HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.',
+                  'Everything in Starter, plus the full list of HR contacts matching your roles, Interview Call AI and the Upwork Proposal Copilot.',
               },
               {
                 name: 'Hires',

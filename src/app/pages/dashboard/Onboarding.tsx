@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { mergeKeywordLists } from "src/lib/salary-answers";
 import { useNavigate } from "react-router";
 import {
   AlertCircle,
@@ -1175,7 +1176,10 @@ export default function Onboarding() {
     if (typeof window === "undefined") return;
     // The extension (dashboard-bridge.js) marks the tab this opens, so LinkedIn shows the "Open AutoApply CV" bubble.
     window.postMessage({ type: "CP_SIDEBAR_ATTENTION_REQUEST" }, window.location.origin);
-    const opened = window.open("https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800#autoapply-open=1", "_blank", "noopener,noreferrer");
+    // Open on the user's own job title, not LinkedIn's "jobs" search.
+    const title = preferences.searchTerms[0]?.trim();
+    const search = `${title ? `keywords=${encodeURIComponent(title)}&` : ""}f_AL=true&f_TPR=r604800`;
+    const opened = window.open(`https://www.linkedin.com/jobs/search/?${search}#autoapply-open=1`, "_blank", "noopener,noreferrer");
     if (opened) {
       opened.opener = null;
     }
@@ -1360,7 +1364,8 @@ export default function Onboarding() {
         salaryMax: readAnswer("cp_pref_salary_max", LEGACY_PREFERENCE_KEYS.desiredSalary),
         preferredCountries: parseTags(readAnswer("cp_pref_preferred_countries") || nextProfile.country || ""),
         excludedCompanies: parseTags(readAnswer("cp_pref_excluded_companies")),
-        excludedKeywords: parseTags(readAnswer("cp_pref_excluded_keywords")),
+        // One list with the dashboard's Blacklist / Exclude Keywords (bad_words, what the extension reads).
+        excludedKeywords: parseTags(mergeKeywordLists(readAnswer("cp_pref_excluded_keywords"), readAnswer("bad_words"))),
       };
 
       const customRows: ScreeningRow[] = [];
@@ -1587,17 +1592,22 @@ export default function Onboarding() {
     };
   };
 
+  // The last draft sent: an unchanged draft is not sent again (2026-12-18 logs: this PATCH was ~6% of all server calls).
+  const lastDraftSentRef = useRef("");
   const saveDraft = async () => {
+    const body = JSON.stringify(buildDraftPayload());
+    if (body === lastDraftSentRef.current) return;
     const res = await fetch("/api/user/onboarding", {
       method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildDraftPayload()),
+      body,
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success) {
       throw new Error(data?.message || "Failed to save onboarding draft");
     }
+    lastDraftSentRef.current = body;
   };
 
   useEffect(() => {
@@ -1621,7 +1631,8 @@ export default function Onboarding() {
           setDraftStatus("error");
           setError((prev) => prev || (draftError instanceof Error ? draftError.message : "Draft autosave failed"));
         });
-    }, 900);
+      // The browser copy above is instant; the account copy only needs to follow, so wait for a pause in typing.
+    }, 4000);
 
     return () => {
       if (autosaveTimerRef.current) {
@@ -2741,8 +2752,9 @@ export default function Onboarding() {
 
   // One question per screen flow (default). The classic all-in-one form stays at ?classic=1.
   const classicMode = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("classic") === "1";
-  if (!classicMode) {
-    const paymentRequired = mustPayToFinishOnboarding(user);
+  const paymentRequired = mustPayToFinishOnboarding(user);
+  // The classic form has no plan screen, so accounts that must pay always get the flow.
+  if (!classicMode || (paymentRequired && !user?.managedTeam)) {
     return (
       <OnboardingFlow
         resumeFileName={String(user?.resumeFileName || "")}

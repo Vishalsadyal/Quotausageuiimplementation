@@ -5,10 +5,10 @@ import { fail } from "src/lib/api";
 import { hasInterviewAi, hasUpworkCopilot } from "src/lib/plans";
 
 /**
- * Timed plans. One-time purchases (from Oct 2026) and referral rewards last PLAN_PERIOD_DAYS.
+ * Timed plans. One-time purchases last PLAN_DAYS (src/lib/plans.ts); rewards and older purchases PLAN_PERIOD_DAYS.
  * planExpiresAt = null means the plan does not expire (users who paid before expiry existed keep
- * their plan). planAfterExpiry is where a timed plan falls back to: e.g. a permanent Pro user who
- * buys 30 days of Pro Connect returns to Pro, not Free.
+ * their plan). planAfterExpiry is where a timed plan falls back to: e.g. a permanent Starter user who
+ * buys 30 days of Pro returns to Starter, not Free.
  *
  *   expirePlanIfDue          lazily ends a timed plan (and applies a waiting referral reward)
  *   activatePurchasedPlan    after a verified payment
@@ -67,7 +67,7 @@ export async function expirePlanIfDue<T extends Pick<User, "id" | "plan" | "plan
       }),
     ]);
   } else if (fallbackUntil) {
-    // A paused timed plan (e.g. Pro paused while 30 days of Pro Connect ran) comes back with its days.
+    // A paused timed plan (e.g. Starter paused while 30 days of Pro ran) comes back with its days.
     await prisma.user.update({
       where: { id: user.id },
       data: { ...planData(fallback), planExpiresAt: fallbackUntil, planAfterExpiry: null, planAfterExpiryUntil: null },
@@ -115,7 +115,7 @@ export function nextPeriod(current: PlanTimes, plan: UserPlan, days: number, now
   return { planExpiresAt: end(now.getTime()), ...below };
 }
 
-/** After a verified payment: the plan for `days` (default PLAN_PERIOD_DAYS; 365 for yearly), extending an active period of the same plan. */
+/** After a verified payment: the plan for `days` (PLAN_DAYS in src/lib/plans.ts; 365 for yearly), extending an active period of the same plan. */
 export async function activatePurchasedPlan(
   db: Db,
   userId: string,
@@ -191,7 +191,7 @@ export async function grantPlanDays(userId: string, plan: UserPlan, days: number
   if (currentRank > rank || (currentRank === rank && !user.planExpiresAt)) {
     return { status: "not_needed" as const, planExpiresAt: user.planExpiresAt };
   }
-  // A lower paid plan that is still running (e.g. 30 days of Pro bought, 10 left): upgrade now and
+  // A lower paid plan that is still running (e.g. 30 days of Starter bought, 10 left): upgrade now and
   // add the reward on top of its end date, so the user never loses days they paid for.
   const paidTimeLeft = currentRank > 0 && currentRank < rank && user.planExpiresAt && user.planExpiresAt > now;
   const period = paidTimeLeft
@@ -213,11 +213,11 @@ export async function expireDuePlans(now = new Date()) {
 }
 
 /**
- * Interview Call AI is a Pro Connect feature (admins always, for support and testing). Returns the 403
+ * Interview Call AI is a Pro feature (admins always, for support and testing). Returns the 403
  * response to send when the user's current plan doesn't include it, else null.
  */
 /**
- * The Upwork Proposal Copilot is a Pro Connect feature (admins always). Returns the 403 response to send when
+ * The Upwork Proposal Copilot is a Pro feature (admins always). Returns the 403 response to send when
  * the user's current plan doesn't include it, else null.
  */
 export async function upworkCopilotBlocked(authUser: { id: string; role: string }) {
@@ -228,7 +228,7 @@ export async function upworkCopilotBlocked(authUser: { id: string; role: string 
   });
   const current = user ? await expirePlanIfDue(user) : null;
   if (hasUpworkCopilot(current?.plan)) return null;
-  return fail("Upwork Proposal Copilot is part of Pro Connect. Upgrade on the Billing page to use it.", 403, "PLAN_REQUIRED");
+  return fail("Upwork Proposal Copilot is part of Pro. Upgrade on the Billing page to use it.", 403, "PLAN_REQUIRED");
 }
 
 export async function interviewAiBlocked(authUser: { id: string; role: string }) {
@@ -239,5 +239,5 @@ export async function interviewAiBlocked(authUser: { id: string; role: string })
   });
   const current = user ? await expirePlanIfDue(user) : null;
   if (hasInterviewAi(current?.plan)) return null;
-  return fail("Interview Call AI is part of Pro Connect. Upgrade to use it.", 403, "PLAN_REQUIRED");
+  return fail("Interview Call AI is part of Pro. Upgrade to use it.", 403, "PLAN_REQUIRED");
 }

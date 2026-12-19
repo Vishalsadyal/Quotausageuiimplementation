@@ -365,12 +365,11 @@ async function gatherAnswerCandidates(q, settings) {
   // Years of experience: the number the user configured (settings) outranks anything the bank merely
   // learned or the AI guessed (a default "1" accepted once would otherwise be reused forever).
   // Answers the user gave themselves (dashboard / typed in the panel) still come first.
-  if ((q.type === "number" || q.type === "text") && isYearsExperienceQuestion(norm)) {
-    const configuredYears = String(settings?.yearsOfExperienceAnswer || "").trim() || (Number(settings?.currentExperience) >= 0 ? String(Number(settings.currentExperience)) : "");
-    if (configuredYears) {
-      const firstNonUser = raw.findIndex((c) => c.source !== "user");
-      raw.splice(firstNonUser < 0 ? raw.length : firstNonUser, 0, { value: configuredYears, source: "profile", via: "configured years of experience" });
-    }
+  // Any field asking for a number of experience: the main experience goes first, above saved and learned
+  // per-skill numbers (the user's rule, 2026-12-18: never 1 or 2 when they set 4).
+  if ((q.type === "number" || q.type === "text") && isNumericExperienceQuestion(norm, q.type)) {
+    const main = mainExperienceAnswer(settings, label);
+    if (main) raw.unshift({ value: main, source: "profile", via: "your main experience" });
   }
 
   const out = [];

@@ -42,7 +42,7 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "How many applications can I send with the free plan?",
         answer:
-          "Free (₹0) includes 3 Auto-Apply actions per day, and new accounts get 30 free WhatsApp / email recruiter messages. If you need more volume, you can upgrade to Pro (₹99/month) for unlimited applications or use Custom Hires top-up (1 Hire = 1 Apply, minimum top-up ₹49).",
+          "Free (₹0) includes 3 Auto-Apply actions per day, and new accounts get 30 free WhatsApp / email recruiter messages. If you need more volume, you can upgrade to Starter (₹99 for 7 days) for unlimited applications or use Custom Hires top-up (1 Hire = 1 Apply, minimum top-up ₹49).",
       },
       {
         question: "Is AutoApply CV a LinkedIn auto apply bot?",
@@ -62,17 +62,17 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "How are Naukri and Indeed applications counted?",
         answer:
-          "Each confirmed application costs 1 free daily apply or 1 Hire, the same as LinkedIn. Pro and Pro Connect are unlimited. Every application is logged in the Applications tracker in your dashboard.",
+          "Each confirmed application costs 1 free daily apply or 1 Hire, the same as LinkedIn. Starter and Pro are unlimited. Every application is logged in the Applications tracker in your dashboard.",
       },
       {
         question: "What are HR Contacts?",
         answer:
-          "HR Contacts is part of the Pro Connect plan (₹499/month). You get the full list of recruiter contacts matching your target roles: WhatsApp-checked phone numbers and recruiter emails that recruiters shared publicly in LinkedIn hiring posts. New ones are emailed to you every morning and you can message them free with one click from the dashboard. Recruiters can ask to be removed at /remove-my-contact.",
+          "HR Contacts is part of the Pro plan (₹499/month). You get the full list of recruiter contacts matching your target roles: WhatsApp-checked phone numbers and recruiter emails that recruiters shared publicly in LinkedIn hiring posts. New ones are emailed to you every morning and you can message them free with one click from the dashboard. Recruiters can ask to be removed at /remove-my-contact.",
       },
       {
         question: "What is Interview Call AI?",
         answer:
-          "Interview Call AI (formerly Call Copilot) is a dashboard page you keep open during an interview or client call. It listens and shows a short answer to each question from your own notes as soon as the other person stops talking. It works with any call app (Zoom, Google Meet, Teams, or a phone on speaker), supports English, Hindi and Hinglish, needs no extension, and nothing from the call is saved. It is included in Pro Connect.",
+          "Interview Call AI (formerly Call Copilot) is a dashboard page you keep open during an interview or client call. It listens and shows a short answer to each question from your own notes as soon as the other person stops talking. It works with any call app (Zoom, Google Meet, Teams, or a phone on speaker), supports English, Hindi and Hinglish, needs no extension, and nothing from the call is saved. It is included in Pro.",
       },
       {
         question: "Do you include a job application tracker?",
@@ -85,9 +85,9 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
     category: "Pricing & Plans",
     questions: [
       {
-        question: "What does Pro Connect include?",
+        question: "What does Pro include?",
         answer:
-          "Pro Connect costs ₹499/month and includes everything in Pro (unlimited auto-apply) plus HR Contacts (every recruiter contact matching your roles, new ones emailed every morning, with free 1-click messaging) and Interview Call AI.",
+          "Pro costs ₹499/month and includes everything in Starter (unlimited auto-apply) plus HR Contacts (every recruiter contact matching your roles, new ones emailed every morning, with free 1-click messaging) and Interview Call AI.",
       },
       {
         question: "Can I upgrade or cancel my plan at any time?",
@@ -107,7 +107,7 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "Is there a discount for yearly plans?",
         answer:
-          "Yes. A yearly plan is one payment for 12 months at the price of 10 months, so 2 months are free. Pro yearly is ₹990 and Pro Connect yearly is ₹4,990.",
+          "Yes. A yearly plan is one payment for 12 months at the price of 10 months, so 2 months are free. Pro yearly is ₹4,990 and Max yearly is ₹9,990.",
       },
     ],
   },
@@ -137,7 +137,7 @@ export const FAQ_PAGE_CATEGORIES: FaqCategory[] = [
       {
         question: "What kind of support do you offer?",
         answer:
-          "Email help@autoapplycv.in for product and technical questions and billing@autoapplycv.in for payments. We reply in under 24 hours on business days, paid users get queue priority, and Pro includes priority WhatsApp support.",
+          "Email help@autoapplycv.in for product and technical questions and billing@autoapplycv.in for payments. We reply in under 24 hours on business days, paid users get queue priority, and Starter includes priority WhatsApp support.",
       },
       {
         question: "Do you have a mobile app?",

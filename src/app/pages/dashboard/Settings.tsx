@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 
 // Settings: account overview, change password (POST /api/user/password), plan shortcut and log out.
 
-const PLAN_LABEL: Record<string, string> = { free: "Free", pro: "Pro", connect: "Pro Connect", coach: "Career Coach" };
+const PLAN_LABEL: Record<string, string> = { free: "Free", pro: "Starter", connect: "Pro", coach: "Max" };
 
 function Section({ icon: Icon, title, hint, children }: { icon: typeof UserRound; title: string; hint?: string; children: React.ReactNode }) {
   return (

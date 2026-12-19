@@ -65,6 +65,7 @@ const REASON_CODE_LABELS: Record<string, string> = {
   ABOUT_COMPANY_BAD_WORD: "Excluded word in the company description",
   TOO_MANY_APPLICANTS: "More applicants than your limit",
   KEYWORD_MISMATCH: "Title does not match your job titles",
+  WORK_MODE_MISMATCH: "Not the work mode you chose",
   WORK_MODE_FILTER_MISMATCH: "Work mode does not match (remote / on-site / hybrid)",
   BLACKLISTED_COMPANY: "Company is on your blocked list",
   NOT_ONLY_COMPANY: "Not one of your chosen companies",

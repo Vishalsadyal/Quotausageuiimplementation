@@ -224,12 +224,12 @@ export default function AutoApplyLinkedIn() {
             {
               title: "The free daily applies ran out",
               description:
-                "Free plan users get 3 auto-applies a day. After that you can use Hires, or upgrade to Pro for unlimited auto-apply.",
+                "Free plan users get 3 auto-applies a day. After that you can use Hires, or upgrade to Starter for unlimited auto-apply.",
             },
             {
               title: "Still stuck?",
               description:
-                "Email help@autoapplycv.in with a short description and a screenshot. Pro users also get WhatsApp support.",
+                "Email help@autoapplycv.in with a short description and a screenshot. Starter users also get WhatsApp support.",
             },
           ],
         },
@@ -251,7 +251,7 @@ export default function AutoApplyLinkedIn() {
                 "Comment on public hiring posts that match your target roles, so your name shows up where the recruiter is looking.",
             },
             {
-              kicker: "Pro Connect",
+              kicker: "Pro",
               title: "HR Contacts",
               description:
                 "The full list of recruiter contacts matching your target roles, taken from public LinkedIn hiring posts, with new ones emailed to you every morning.",
@@ -261,7 +261,7 @@ export default function AutoApplyLinkedIn() {
         {
           title: "LinkedIn auto apply pricing",
           description:
-            "Only a successful submission counts. Skipped jobs, failed jobs and runs you stop before submitting cost nothing. Plans are paid monthly, or yearly at the price of 10 months.",
+            "Only a successful submission counts. Skipped jobs, failed jobs and runs you stop before submitting cost nothing. Starter is a one-time payment for 7 days. Pro and Max are paid monthly, or yearly at the price of 10 months.",
           cards: [
             {
               kicker: "Free",
@@ -270,8 +270,8 @@ export default function AutoApplyLinkedIn() {
                 "3 auto-applies a day across LinkedIn, Naukri and Indeed, plus 30 free recruiter messages on signup.",
             },
             {
-              kicker: "Pro",
-              title: "₹99/month",
+              kicker: "Starter",
+              title: "₹99 for 7 days",
               description:
                 "Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant and AI resume tools.",
             },

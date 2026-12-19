@@ -34,10 +34,10 @@ export default function TermsOfService() {
           link: { label: "Refund & Cancellation Policy", to: "/refund-policy" },
         },
         {
-          title: "Free plan, Pro and Hires credits",
+          title: "Free plan, Starter and Hires credits",
           bullets: [
             "The Free plan includes 3 auto-apply actions per day.",
-            "Pro costs ₹99 per month for unlimited auto-apply, paid through Razorpay at checkout.",
+            "Starter costs ₹99 for 7 days of unlimited auto-apply. Pro costs ₹499 per month and Max ₹999 per month. Plans are paid through Razorpay at checkout.",
             "Hires credits are pay as you go: 1 Hire is used for 1 successfully submitted application.",
             "Jobs that are skipped (external apply, already applied, validation errors) or runs you stop before submitting do not use an apply action or Hire credit.",
           ],

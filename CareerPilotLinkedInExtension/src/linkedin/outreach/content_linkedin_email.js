@@ -1,5 +1,5 @@
 /**
- * LinkedIn to Email Job Outreach Pro - LinkedIn Content Script
+ * LinkedIn to Email Job Outreach Starter - LinkedIn Content Script
  * Robust scraper with obfuscated email detection, duplicate tracking,
  * Gmail Web Compose & Default Mailto dispatching, and in-feed post badges.
  */

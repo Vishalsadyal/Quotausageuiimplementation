@@ -69,6 +69,7 @@ import {
   screeningAnswerMaxChars,
   CLEARABLE_LIST_ANSWER_KEYS,
 } from "src/lib/screening-groups";
+import { mergeKeywordLists, normalizeSalaryAnswer, SINGLE_ANSWER_KEYS, singleAnswerKindOf, type SingleAnswerKind } from "src/lib/salary-answers";
 import { collectExtensionBridgeSnapshot, extensionMissingReason } from "src/lib/extension-bridge-client";
 import { ModuleHowItWorks } from "src/app/components/jobs/ModuleHowItWorks";
 import {
@@ -361,6 +362,22 @@ function indeedSearchUrl(
   const sc = indeedFilterCodes(workModes, filters.jobTypes || []);
   if (sc) params.set("sc", sc);
   return `https://in.indeed.com/jobs?${params.toString()}#autoapply-module=indeed`;
+}
+
+// LinkedIn Easy Apply search for the first preferred title. Without a title in the link LinkedIn searches its own
+// "jobs", and runs started there applied to anything.
+// LinkedIn's workplace filter f_WT: 1 on-site, 2 remote, 3 hybrid (same codes as the extension's 15-search-url.js).
+const LINKEDIN_WORKPLACE: Record<string, string> = { onsite: "1", "on site": "1", "on-site": "1", remote: "2", hybrid: "3" };
+
+function linkedInSearchUrl(keyword: string, datePosted?: string, workMode?: string) {
+  const params = new URLSearchParams();
+  if (keyword.trim()) params.set("keywords", keyword.trim());
+  params.set("f_AL", "true");
+  const days = datePosted ? postedWithinDays(datePosted) : 7;
+  if (days) params.set("f_TPR", `r${days * 86400}`);
+  const workplace = [...new Set(String(workMode || "").split(/[,;|]/).map((m) => LINKEDIN_WORKPLACE[m.trim().toLowerCase()]).filter(Boolean))];
+  if (workplace.length) params.set("f_WT", workplace.join(","));
+  return `https://www.linkedin.com/jobs/search/?${params.toString()}#autoapply-module=easy_apply`;
 }
 
 function outreachPostsUrl(tool: "whatsapp" | "email", keyword: string) {
@@ -1033,7 +1050,7 @@ export default function Jobs() {
       : { label: "Not Detected", color: "bg-amber-50 text-amber-700 border-amber-200" };
   // Upwork Proposals is in beta: the card shows only where the beta was switched on (src/lib/upwork.ts).
   const [showUpwork] = useState(() => upworkBetaEnabled());
-  // Upwork is a Pro Connect feature (admins always, for support).
+  // Upwork is a Pro feature (admins always, for support).
   const canUseUpwork = !UPWORK_REQUIRES_PRO_CONNECT || hasUpworkCopilot(user?.plan) || user?.role === "admin";
   const [criteria, setCriteria] = useState({
     keywords: "",
@@ -1643,6 +1660,14 @@ export default function Jobs() {
           labelMap[questionKey] = questionLabel;
         }
         syncedAnswerRef.current[questionKey] = answer;
+      }
+      // One exclude list: Onboarding / Preferences saved theirs as cp_pref_excluded_keywords, the extension reads
+      // bad_words. Both (and older copies) are shown and synced as one list (src/lib/salary-answers.ts).
+      const excludeLists = Object.keys(answerMap).filter((key) => singleAnswerKindOf(key) === "exclude").map((key) => answerMap[key]);
+      const mergedExclude = mergeKeywordLists(answerMap.bad_words, answerMap.cp_pref_excluded_keywords, ...excludeLists);
+      if (mergedExclude) {
+        answerMap.bad_words = mergedExclude;
+        answerMap.cp_pref_excluded_keywords = mergedExclude;
       }
       siteAnswersLoadedRef.current = true;
       setSiteAnswersLoaded(true);
@@ -2806,8 +2831,16 @@ export default function Jobs() {
 
     const byGroup = new Map<string, ScreeningFieldView[]>();
     const other: ScreeningFieldView[] = [];
+    // Salary: one Current CTC and one Expected CTC answer for every salary question (src/lib/salary-answers.ts).
+    // The per-question copies are hidden; until the two are saved, the first copy's amount is shown in them.
+    const salaryCopies: Record<SingleAnswerKind, ScreeningFieldView[]> = { current: [], expected: [], summary: [], exclude: [] };
     for (const section of filteredScreeningSections) {
       for (const field of section.fields) {
+        const salaryKind = singleAnswerKindOf(field.questionKey);
+        if (salaryKind) {
+          salaryCopies[salaryKind].push(field);
+          continue;
+        }
         const group = screeningGroupFor(field.questionKey);
         if (!group) {
           other.push(field);
@@ -2831,6 +2864,37 @@ export default function Jobs() {
               : `${fields.length} related questions. Answers differ per question, so they are not shared`,
         fields: [...fields].sort((a, b) => a.order - b.order),
       }));
+    // One field per kind (salary: two), always shown first in its own section.
+    const query = screeningSearchQuery.trim().toLowerCase();
+    const singleField = (kind: SingleAnswerKind, order: number): ScreeningFieldView | null => {
+      const { key, label } = SINGLE_ANSWER_KEYS[kind];
+      const copies = salaryCopies[kind];
+      const saved = String(siteScreeningAnswers[key] || "").trim();
+      const preferred = [...copies].sort((a, b) => Number(/current|present|expect/i.test(b.questionLabel)) - Number(/current|present|expect/i.test(a.questionLabel)))[0];
+      const answer =
+        kind === "exclude"
+          ? mergeKeywordLists(saved, ...copies.map((c) => c.answer))
+          : saved || (preferred ? (kind === "summary" ? preferred.answer : normalizeSalaryAnswer(preferred.questionLabel, preferred.answer)) : "");
+      if (query && !copies.length && !`${label} ${answer}`.toLowerCase().includes(query)) return null;
+      if (kind !== "current" && kind !== "expected" && !answer && !copies.length) return null;
+      return {
+        questionKey: key,
+        questionLabel: label,
+        answer,
+        answerType: kind === "exclude" ? "multiselect" : "text",
+        category: kind === "exclude" ? "preferences" : "screening",
+        order,
+        source: saved && (kind !== "exclude" || answer === saved) ? "site" : "merged",
+      };
+    };
+    const singleSections: Array<[string, string, ScreeningFieldView[]]> = [
+      ["Salary (CTC)", "Used for every salary question on LinkedIn, Naukri and Indeed, converted to the unit asked (e.g. 13 LPA = 1300000). Type a yearly amount, e.g. 13 LPA or 1300000.", [singleField("current", 0), singleField("expected", 1)].filter(Boolean) as ScreeningFieldView[]],
+      ["Professional summary", "One summary, used for every summary / description question.", [singleField("summary", 0)].filter(Boolean) as ScreeningFieldView[]],
+      ["Exclude / blacklist keywords", "One list: jobs with these words are skipped on LinkedIn, Naukri and Indeed. Includes the Excluded Keywords from onboarding.", [singleField("exclude", 0)].filter(Boolean) as ScreeningFieldView[]],
+    ];
+    for (const [title, subtitle, fields] of [...singleSections].reverse()) {
+      if (fields.length) sections.unshift({ category: title, title, subtitle, fields });
+    }
     if (other.length) {
       sections.push({
         category: "__other__",
@@ -2840,7 +2904,7 @@ export default function Jobs() {
       });
     }
     return sections;
-  }, [filteredScreeningSections]);
+  }, [filteredScreeningSections, siteScreeningAnswers, screeningSearchQuery]);
 
   const SCREENING_CATEGORY_TABS = useMemo(() => [
     {
@@ -2870,6 +2934,7 @@ export default function Jobs() {
       shortLabel: "Salary",
       icon: Coins,
       match: (category: string) =>
+        category === "Salary (CTC)" ||
         category === "Expected salary / CTC" ||
         category === "Current salary / CTC" ||
         category === "Preferred salary range (min / max)",
@@ -2955,7 +3020,7 @@ export default function Jobs() {
     return displayScreeningSections.filter((s) => tabDef.match(s.category));
   }, [displayScreeningSections, screeningActiveTab, SCREENING_CATEGORY_TABS]);
 
-  // HR Contacts card: today's contacts for Pro Connect, else how many recruiters are waiting (GET /api/user/hr-contacts).
+  // HR Contacts card: today's contacts for Pro, else how many recruiters are waiting (GET /api/user/hr-contacts).
   const [hrSummary, setHrSummary] = useState<
     | { unlocked: true; today: number; dailyLimit: number; notMessaged: number }
     | { unlocked: false; freshThisWeek: number; matchingYourRoles: number }
@@ -2985,7 +3050,7 @@ export default function Jobs() {
   }, []);
 
   // Outreach billing: each WhatsApp message, email and LinkedIn comment costs 1 Hire. The cards show
-  // what was sent and how many Hires are left, and lock Start when there are none (Pro is unlimited).
+  // what was sent and how many Hires are left, and lock Start when there are none (Starter is unlimited).
   const [outreachStats, setOutreachStats] = useState<OutreachStats | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -3019,7 +3084,7 @@ export default function Jobs() {
       badgeColor: "bg-blue-100 text-blue-800 border-blue-200",
       activeRoute: "/dashboard/jobs/linkedin",
       isCurrent: selectedProvider === "linkedin",
-      launchUrl: "https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800#autoapply-module=easy_apply",
+      launchUrl: linkedInSearchUrl(prefList("cp_pref_linkedin_search_terms")[0] || prefTitles[0] || "", prefDisplay("cp_pref_date_posted"), prefDisplay("cp_pref_work_mode")),
       launchLabel: "Open LinkedIn Jobs",
       installed: linkedInInstalled,
       statusLabel: linkedInInstalled ? "Connected & Ready" : "Not Detected",
@@ -3082,13 +3147,13 @@ export default function Jobs() {
       tagline: "Verified Recruiter Contacts Daily",
       description: "Get every recruiter WhatsApp number and email that matches your roles, ready to message.",
       icon: Contact,
-      badge: hasHrContacts(user?.plan) ? "Pro Connect" : "Upgrade",
+      badge: hasHrContacts(user?.plan) ? "Pro" : "Upgrade",
       badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
       isCurrent: false,
-      // Without Pro Connect the button sells the plan (the page itself only shows a locked preview).
+      // Without Pro the button sells the plan (the page itself only shows a locked preview).
       activeRoute: hasHrContacts(user?.plan) ? "/dashboard/hr-contacts" : "/dashboard/billing",
       launchUrl: hasHrContacts(user?.plan) ? "/dashboard/hr-contacts" : "/dashboard/billing",
-      launchLabel: hasHrContacts(user?.plan) ? "Open HR Contacts" : "Buy Pro Connect",
+      launchLabel: hasHrContacts(user?.plan) ? "Open HR Contacts" : "Buy Pro",
       installed: true,
       statusLabel: "Ready",
       statusColor: "bg-purple-50 text-purple-700 border-purple-200",
@@ -3138,16 +3203,16 @@ export default function Jobs() {
             tagline: "AI Proposals & Client Questions",
             description: "Filters Upwork jobs to your skills, writes a tailored AI cover letter, answers the client's extra questions and logs every proposal. You review and click Submit.",
             icon: Laptop,
-            badge: canUseUpwork ? "Pro Connect" : "Upgrade",
+            badge: canUseUpwork ? "Pro" : "Upgrade",
             badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
             isCurrent: selectedProvider === "upwork",
-            // Pro Connect feature: without it the button sells the plan, like HR Contacts.
+            // Pro feature: without it the button sells the plan, like HR Contacts.
             activeRoute: canUseUpwork ? "/dashboard/jobs/upwork" : "/dashboard/billing",
             // All newest Upwork jobs; the extension keeps the ones matching the Upwork keywords (Keywords page).
             launchUrl: canUseUpwork ? upworkSearchUrl() : "/dashboard/billing",
-            launchLabel: canUseUpwork ? "Open Upwork Jobs" : "Buy Pro Connect",
+            launchLabel: canUseUpwork ? "Open Upwork Jobs" : "Buy Pro",
             installed: canUseUpwork ? upworkReady : true,
-            statusLabel: canUseUpwork ? upworkStatus.label : "Pro Connect",
+            statusLabel: canUseUpwork ? upworkStatus.label : "Pro",
             statusColor: canUseUpwork ? upworkStatus.color : "bg-purple-50 text-purple-700 border-purple-200",
             storeUrl: extensionStoreUrl,
           },
@@ -3174,12 +3239,12 @@ export default function Jobs() {
       tagline: "Live Interview & Call Assistant",
       description: "Listens during your interview or client call and shows a quick answer to each question. No extension needed.",
       icon: Mic,
-      badge: hasInterviewAi(user?.plan) || user?.role === "admin" ? "Pro Connect" : "Upgrade",
+      badge: hasInterviewAi(user?.plan) || user?.role === "admin" ? "Pro" : "Upgrade",
       badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
       isCurrent: false,
       activeRoute: hasInterviewAi(user?.plan) || user?.role === "admin" ? "/dashboard/interview" : "/dashboard/billing",
       launchUrl: hasInterviewAi(user?.plan) || user?.role === "admin" ? "/dashboard/interview" : "/dashboard/billing",
-      launchLabel: hasInterviewAi(user?.plan) || user?.role === "admin" ? "Open Copilot" : "Buy Pro Connect",
+      launchLabel: hasInterviewAi(user?.plan) || user?.role === "admin" ? "Open Copilot" : "Buy Pro",
       installed: true,
       statusLabel: "Ready",
       statusColor: "bg-amber-50 text-amber-700 border-amber-200",
@@ -3427,7 +3492,7 @@ export default function Jobs() {
                   const cardSpendable = outreachStats ? (outreachChannel === "comment" ? outreachStats.commentSpendable ?? outreachStats.spendable : outreachStats.spendable) : 0;
                   const cardBonus = outreachChannel && outreachChannel !== "comment" ? outreachStats?.outreachBonus ?? 0 : 0;
                   const outOfHires = Boolean(outreachChannel && outreachStats && !outreachStats.unlimited && cardSpendable <= 0);
-                  // Pro Connect features: gold card, badge with a sliding shine, gold "Buy Pro Connect" button.
+                  // Pro features: gold card, badge with a sliding shine, gold "Buy Pro" button.
                   const premium = module.id === "hr_contacts" || module.id === "interview" || module.id === "upwork";
                   return (
                     <div
@@ -3516,7 +3581,7 @@ export default function Jobs() {
                               <Coins className="w-3 h-3 text-amber-500" />
                               1 Hire each ·{" "}
                               {outreachStats.unlimited ? (
-                                <b className="text-emerald-700">Unlimited (Pro)</b>
+                                <b className="text-emerald-700">Unlimited</b>
                               ) : (
                                 <b className={outOfHires ? "text-red-600" : "text-gray-900"}>
                                   {cardSpendable} left{cardBonus > 0 ? ` (${cardBonus} free)` : ""}

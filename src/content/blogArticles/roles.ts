@@ -270,7 +270,7 @@ export const ROLES_ARTICLES: Record<string, string> = {
 
     <h2>5. Timing and volume</h2>
     <p>Internship hiring is seasonal. In India, many companies open summer internship roles from roughly the previous autumn to early spring, and startups hire year-round. US and European summer internships often recruit many months ahead. Look at when listings in your field appear and plan your runs then, instead of applying steadily all year.</p>
-    <p>Volume should come last. With good eligibility filters, even the free plan's 3 auto-apply actions per day adds up to a solid number of targeted applications over a season. If you need more during a short peak, <a href="/pricing">Pro offers unlimited auto-apply</a>.</p>
+    <p>Volume should come last. With good eligibility filters, even the free plan's 3 auto-apply actions per day adds up to a solid number of targeted applications over a season. If you need more during a short peak, <a href="/pricing">Starter offers unlimited auto-apply</a>.</p>
 
     <h2>What not to optimize yet</h2>
     <p>Students often spend hours on things that matter less at the internship stage:</p>

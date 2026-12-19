@@ -202,7 +202,7 @@ export const GUIDES: Guide[] = [
       {
         id: "go-live",
         title: "Ready to go live?",
-        body: "On LinkedIn, turn Live Auto Submit on and press Start. Each submitted application uses one of your free applications first (3 a day), then one Hire. Pro plans are unlimited.",
+        body: "On LinkedIn, turn Live Auto Submit on and press Start. Each submitted application uses one of your free applications first (3 a day), then one Hire. Starter plans are unlimited.",
         advance: "next",
         nextLabel: "Finish",
       },

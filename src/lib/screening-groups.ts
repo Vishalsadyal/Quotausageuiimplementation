@@ -72,7 +72,7 @@ const GROUP_RULES: Array<[name: string, pattern: RegExp]> = [
   ["Preferred locations", /search_locations?$|preferred_locations|preference_search_location/],
   ["Preferred countries", /preferred_countries/],
   ["Job types", /job_types/],
-  ["Professional summary", /^(description|summary)$|professional_description|summary_of_experience/],
+  ["Professional summary", /^(description|summary)$|professional_description|professional_summary|summary_of_experience/],
   ["Technical skills", /^(core_skills|skills)$|technical_skills/],
   ["Exclude / blacklist keywords", /bad_words|blacklist_exclude|exclude_keywords|excluded_keywords/],
   ["1-word keywords", /one_word_keywords|1_word_keywords/],
@@ -116,6 +116,7 @@ export const SHAREABLE_SCREENING_GROUPS = new Set([
   "Where did you hear about us",
   "Reason for leaving current job",
   "Industry worked in",
+  "Professional summary",
 ]);
 
 // Free-text groups: the answer is always typed text, even when it contains commas.

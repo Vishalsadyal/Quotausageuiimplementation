@@ -20,8 +20,8 @@ export const FOLLOW_UP_LABELS: Record<FollowUpReason, { title: string; hint: str
   never_applied: { title: "Never applied", hint: "Finished onboarding 1-30 days ago, no applications yet" },
   onboarding_stuck: { title: "Onboarding left", hint: "Signed up or stopped in onboarding 2 h - 14 days ago" },
   upgrade: { title: "Ready to upgrade", hint: "Free users with 3+ applications" },
-  connect_upsell: { title: "Pro Connect upsell", hint: "Pro users with 10+ applications" },
-  coach_upsell: { title: "Coach upsell", hint: "Pro Connect users with 10+ applications" },
+  connect_upsell: { title: "Pro upsell", hint: "Starter users with 10+ applications" },
+  coach_upsell: { title: "Max upsell", hint: "Pro users with 10+ applications" },
 };
 
 export type FollowUpItem = {
@@ -41,7 +41,7 @@ export type FollowUpItem = {
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-const PLAN_NAME: Record<UserPlan, string> = { free: "Free", pro: "Pro", connect: "Pro Connect", coach: "Career Coach" };
+const PLAN_NAME: Record<UserPlan, string> = { free: "Free", pro: "Starter", connect: "Pro", coach: "Max" };
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
 const istDate = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
@@ -154,14 +154,16 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
           "",
           `Your *AutoApply CV ${PLAN_NAME[s.plan]}* plan ended on *${ended}*, so your account is now on the Free plan (*3 applications a day*).`,
           "",
-          "Good news: you can get back to full speed for just *₹99*.",
+          "You can get back to full speed any time:",
           "",
-          "With code *GOINDIA* you get *Pro Connect for 30 days*:",
+          "*Starter, ₹99 for 7 days*",
           "• *Unlimited* auto-apply on LinkedIn, Naukri and Indeed",
-          "• *Full list of HR contacts* matching your roles",
-          "• *Interview Call AI* to practise before real interviews",
           "",
-          `👉 Renew here: ${site}/dashboard/billing?coupon=GOINDIA`,
+          "*Pro, ₹499 for 30 days*: everything in Starter, plus",
+          "• *Full list of HR contacts* matching your roles",
+          "• *Interview Call AI* for live help in interview calls",
+          "",
+          `👉 Renew here: ${site}/dashboard/billing`,
           "",
           "Your profile and saved answers are all still there, so you can start again in a minute.",
           "",
@@ -266,7 +268,7 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
   }
 
   if (reason === "connect_upsell") {
-    // Pro users applying a lot: the next step is messaging the recruiters (one rung up the ladder: Pro -> Pro Connect).
+    // Starter users applying a lot: the next step is messaging the recruiters (one rung up the ladder: Starter -> Pro).
     const counts = await prisma.application.groupBy({
       by: ["userId"],
       where: { status: "submitted", user: { ...notAdmin, plan: "pro" } },
@@ -286,19 +288,19 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
         {
           user: u,
           key: "connect_upsell",
-          detail: `${n} applications on Pro${trial ? " · free trial open" : ""}`,
+          detail: `${n} applications on Starter${trial ? " · free trial open" : ""}`,
           message: wa(
             `Hi ${firstName(u.name)} 👋`,
             "",
-            `You've applied to *${n} jobs* with AutoApply CV Pro 🎉`,
+            `You've applied to *${n} jobs* with AutoApply CV Starter 🎉`,
             "",
-            "Recruiters get hundreds of applications. A direct WhatsApp or email to the person hiring gets seen much sooner. That's *Pro Connect*:",
+            "Recruiters get hundreds of applications. A direct WhatsApp or email to the person hiring gets seen much sooner. That's *Pro*:",
             "• *HR contacts* (WhatsApp + email) for your roles, new ones every day",
             "• *One-click messages* to all of them",
             "• *Interview Call AI* for live interview help",
             "",
-            "Already paid for Pro? You *only pay the difference*: your unused Pro days come off the price.",
-            ...(trial ? ["", `🎁 Or try it *free for ${CONNECT_TRIAL_DAYS} days* first (your Pro days are kept).`] : []),
+            "Already paid for Starter? You *only pay the difference*: your unused Starter days come off the price.",
+            ...(trial ? ["", `🎁 Or try it *free for ${CONNECT_TRIAL_DAYS} days* first (your Starter days are kept).`] : []),
             "",
             `👉 ${site}/dashboard/billing?plan=connect`,
             "",
@@ -310,7 +312,7 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
   }
 
   if (reason === "coach_upsell") {
-    // Pro Connect users already getting volume: offer 1-on-1 help to turn it into interviews.
+    // Pro users already getting volume: offer 1-on-1 help to turn it into interviews.
     const counts = await prisma.application.groupBy({
       by: ["userId"],
       where: { status: "submitted", user: { ...notAdmin, plan: "connect" } },
@@ -335,12 +337,12 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
             "",
             `Great work: you've applied to *${n} jobs* with AutoApply CV ${PLAN_NAME[u.plan]} 🎉`,
             "",
-            "The next step is turning those applications into *interview calls*. That's what *Career Coach* is for (₹1,849):",
+            "The next step is turning those applications into *interview calls*. That's what *Max* is for (₹999):",
             "• 1-on-1 review of your *CV and LinkedIn profile*",
             "• *Mock interview* prep session",
             "• A dedicated *job-hunt mentor*",
-            "• Plus everything in Pro Connect (HR contacts, Interview Call AI)",
-            ...(COACH_FIRST_OFF_RUPEES > 0 ? ["", `🎁 *₹${COACH_FIRST_OFF_RUPEES} off* your first Coach month, and your unused Pro Connect days come off too.`] : []),
+            "• Plus everything in Pro (HR contacts, Interview Call AI)",
+            ...(COACH_FIRST_OFF_RUPEES > 0 ? ["", `🎁 *₹${COACH_FIRST_OFF_RUPEES} off* your first Max month, and your unused Pro days come off too.`] : []),
             "",
             `👉 Upgrade here: ${site}/dashboard/billing?plan=coach`,
             "",
@@ -378,14 +380,16 @@ async function candidates(reason: FollowUpReason, now: number): Promise<Candidat
           "",
           `You've already applied to *${n} jobs* with AutoApply CV 🎉`,
           "",
-          "On the Free plan you get 3 applications a day. More applications means more interview calls, so here's an offer:",
+          "On the Free plan you get 3 applications a day. More applications means more interview calls, so here are two ways to go unlimited:",
           "",
-          "*Pro Connect for 30 days at just ₹99* with code *GOINDIA*",
+          "*Starter, ₹99 for 7 days*",
           "• *Unlimited* auto-apply on LinkedIn, Naukri and Indeed",
-          "• *Full list of HR contacts* matching your roles",
-          "• *Interview Call AI* to practise before real interviews",
           "",
-          `👉 Get it here: ${site}/dashboard/billing?coupon=GOINDIA`,
+          "*Pro, ₹499 for 30 days*: everything in Starter, plus",
+          "• *Full list of HR contacts* matching your roles",
+          "• *Interview Call AI* for live help in interview calls",
+          "",
+          `👉 Choose here: ${site}/dashboard/billing`,
           "",
           "Questions? Just reply to this message.",
           "",

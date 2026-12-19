@@ -6,7 +6,7 @@ const MORE_PRODUCT_FAQS: FeatureFaq[] = [
   {
     question: "What are HR Contacts?",
     answer:
-      "On Pro Connect, you get every recruiter contact that matches your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. New ones are emailed every morning. You can message them free in 1 click.",
+      "On Pro, you get every recruiter contact that matches your target roles, with WhatsApp-checked phone numbers and recruiter emails from public LinkedIn hiring posts. New ones are emailed every morning. You can message them free in 1 click.",
   },
   {
     question: "Which languages does Interview Call AI understand?",
@@ -83,13 +83,13 @@ export default function Product() {
                 "Find recruiter phone numbers and emails shared in LinkedIn hiring posts and message them on WhatsApp or email from the extension.",
             },
             {
-              kicker: "Pro Connect",
+              kicker: "Pro",
               title: "HR Contacts: Direct Recruiter WhatsApp Numbers",
               description:
                 "The full list of recruiter contacts (WhatsApp-checked phone numbers and emails shared in public LinkedIn hiring posts) matching your target roles, new ones emailed every morning, with free 1-click messaging from the dashboard. ₹499/month.",
             },
             {
-              kicker: "Pro Connect",
+              kicker: "Pro",
               title: "Interview Call AI",
               description:
                 "Keep the page open during an interview or client call. It listens and shows a short answer to each question from your own notes. Works with Zoom, Google Meet, Teams, or a phone on speaker. Nothing from the call is saved.",
@@ -132,13 +132,13 @@ export default function Product() {
               kicker: "4. Reach out",
               title: "Recruiter Messages",
               description:
-                "Message recruiters who shared contact details in public LinkedIn hiring posts, on WhatsApp or email, from your own WhatsApp Web or Gmail. Pro Connect adds the full list of HR contacts matching your roles.",
+                "Message recruiters who shared contact details in public LinkedIn hiring posts, on WhatsApp or email, from your own WhatsApp Web or Gmail. Pro adds the full list of HR contacts matching your roles.",
             },
             {
               kicker: "5. Interview",
               title: "Interview Call AI",
               description:
-                "On Pro Connect, open the copilot at /dashboard/interview during a live call. It listens through your microphone and shows short answers from your notes and resume, in English, Hindi or Hinglish.",
+                "On Pro, open the copilot at /dashboard/interview during a live call. It listens through your microphone and shows short answers from your notes and resume, in English, Hindi or Hinglish.",
             },
             {
               kicker: "6. Track",
@@ -151,7 +151,7 @@ export default function Product() {
         {
           title: "Which Plan Includes What",
           description:
-            "All prices are in rupees. Plans are paid monthly, or yearly at the price of 10 months (2 months free): Pro ₹990/year, Pro Connect ₹4,990/year.",
+            "All prices are in rupees. Starter is a one-time payment for 7 days. Pro and Max are paid monthly, or yearly at the price of 10 months (2 months free): Pro ₹4,990/year, Max ₹9,990/year.",
           cards: [
             {
               kicker: "Free · ₹0",
@@ -160,16 +160,16 @@ export default function Product() {
                 "3 auto-applies a day on LinkedIn, Naukri or Indeed, 30 free recruiter messages on signup, filters, the screening answer bank and the applications tracker.",
             },
             {
-              kicker: "Pro · ₹99/month",
+              kicker: "Starter · ₹99 for 7 days",
               title: "Unlimited Applying",
               description:
                 "Unlimited auto-apply on LinkedIn, Naukri and Indeed, unlimited recruiter outreach, the AI Assistant, AI resume tools and priority WhatsApp support.",
             },
             {
-              kicker: "Pro Connect · ₹499/month",
-              title: "Pro Plus Connections",
+              kicker: "Pro · ₹499/month",
+              title: "Unlimited Applies Plus Recruiter Contacts",
               description:
-                "Everything in Pro, plus HR Contacts (all matching recruiter contacts), Interview Call AI and the Upwork Proposal Copilot.",
+                "Everything in Starter, plus HR Contacts (all matching recruiter contacts), Interview Call AI and the Upwork Proposal Copilot.",
             },
             {
               kicker: "Hires · Pay as you go",
@@ -192,13 +192,13 @@ export default function Product() {
               kicker: "Job seekers",
               title: "Freshers and Professionals",
               description:
-                "Anyone applying on LinkedIn, Naukri and Indeed who wants to stop retyping the same answers. Start free, then move to Pro if you want unlimited applies.",
+                "Anyone applying on LinkedIn, Naukri and Indeed who wants to stop retyping the same answers. Start free, then move to Starter if you want unlimited applies.",
             },
             {
               kicker: "Freelancers",
               title: "Upwork Proposals",
               description:
-                "The Proposal Copilot on Pro Connect finds the newest matching Upwork jobs and drafts cover letters and answers to client questions. You always review and submit yourself.",
+                "The Proposal Copilot on Pro finds the newest matching Upwork jobs and drafts cover letters and answers to client questions. You always review and submit yourself.",
             },
             {
               kicker: "Agencies",

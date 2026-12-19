@@ -1,3 +1,4 @@
+import { hasYearly } from "src/lib/plans";
 import { fillMyDetails, isStockMessage, messageDetails, outreachTemplate } from "src/lib/hr-message";
 import { currencyOfPlace } from "src/lib/salary-money";
 import { excludeWordsForExperience, experienceLevelsFor, levelExcludeWords } from "src/lib/experience-match";
@@ -68,11 +69,11 @@ type Props = {
 type PaidPlanChoice = "pro" | "connect" | "coach";
 
 // Same plans and prices as the Billing page.
-// rupees = the monthly price (src/lib/plans.ts planAmountPaise); yearly is 10x that for 365 days (2 months free).
-const PLAN_CARDS: Array<{ id: PaidPlanChoice; name: string; rupees: number; tagline: string; badge?: string }> = [
-  { id: "pro", name: "Pro", rupees: 99, tagline: "Unlimited auto-apply + recruiter outreach", badge: "Best value" },
-  { id: "connect", name: "Pro Connect", rupees: 499, tagline: "Pro + every recruiter contact for your roles" },
-  { id: "coach", name: "Career Coach", rupees: 1849, tagline: "1-on-1 human guidance + automation" },
+// rupees = the price for `days` (src/lib/plans.ts); yearly is 10x the monthly price for 365 days. The 7-day plan has no yearly.
+const PLAN_CARDS: Array<{ id: PaidPlanChoice; name: string; rupees: number; days: number; tagline: string; badge?: string }> = [
+  { id: "pro", name: "Starter", rupees: 99, days: 7, tagline: "Unlimited auto-apply + recruiter outreach for a week" },
+  { id: "connect", name: "Pro", rupees: 499, days: 30, tagline: "Starter + every recruiter contact for your roles", badge: "Recommended" },
+  { id: "coach", name: "Max", rupees: 999, days: 30, tagline: "1-on-1 human guidance + automation" },
 ];
 const YEARLY_MONTHS_CHARGED = 10;
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -625,7 +626,7 @@ export default function OnboardingFlow(props: Props) {
   const [relocate, setRelocate] = useState("");
   const [messages, setMessages] = useState({ wa: "", emailSubject: "", emailBody: "" });
   const [extrasLoaded, setExtrasLoaded] = useState(false);
-  const [chosenPlan, setChosenPlan] = useState<PaidPlanChoice>("pro");
+  const [chosenPlan, setChosenPlan] = useState<PaidPlanChoice>("connect");
   // Yearly is shown first: the monthly price then looks small next to it.
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
   const [reloading, setReloading] = useState(false);
@@ -1660,8 +1661,9 @@ export default function OnboardingFlow(props: Props) {
       hint = `${preferences.searchTerms.length} job titles · ${skills.length} skills · ${excludeKeywords.length} skip keywords are ready.`;
       const plan = PLAN_CARDS.find((p) => p.id === chosenPlan) || PLAN_CARDS[0];
       const yearly = billingCycle === "yearly";
-      const priceOf = (p: (typeof PLAN_CARDS)[number]) => (yearly ? p.rupees * YEARLY_MONTHS_CHARGED : p.rupees);
-      continueLabel = `Pay ${inr(priceOf(plan))} · ${plan.name} for ${yearly ? "1 year" : "30 days"}`;
+      const isYearly = (p: (typeof PLAN_CARDS)[number]) => yearly && hasYearly(p.id);
+      const priceOf = (p: (typeof PLAN_CARDS)[number]) => (isYearly(p) ? p.rupees * YEARLY_MONTHS_CHARGED : p.rupees);
+      continueLabel = `Pay ${inr(priceOf(plan))} · ${plan.name} for ${isYearly(plan) ? "1 year" : `${plan.days} days`}`;
       body = (
         <div className="mx-auto w-full max-w-2xl space-y-3">
           <p className="-mt-3 text-center text-xs font-medium text-slate-500">
@@ -1715,11 +1717,11 @@ export default function OnboardingFlow(props: Props) {
                   </span>
                   <span className="mt-1.5 text-xl font-black text-violet-700">
                     {inr(priceOf(p))}
-                    <span className="text-xs font-semibold text-slate-500"> / {yearly ? "year" : "30 days"}</span>
+                    <span className="text-xs font-semibold text-slate-500"> / {isYearly(p) ? "year" : `${p.days} days`}</span>
                   </span>
-                  <span className="my-0.5 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{underPerDay(priceOf(p), yearly ? 365 : 30)}</span>
+                  <span className="my-0.5 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{underPerDay(priceOf(p), isYearly(p) ? 365 : p.days)}</span>
                   <span className="text-[11px] text-slate-500">
-                    {yearly ? (
+                    {isYearly(p) ? (
                       <>
                         {inr(Math.round(priceOf(p) / 12))}/mo · <s>{inr(p.rupees * 12)}</s>
                       </>
@@ -1736,8 +1738,8 @@ export default function OnboardingFlow(props: Props) {
           {/* Competitors, one compact strip */}
           <div className="rounded-2xl border border-slate-200 bg-white/70 px-3.5 py-2.5">
             {(() => {
-              // How much less Pro costs than each competitor, for the same period (year or month).
-              const ours = yearly ? PLAN_CARDS[0].rupees * YEARLY_MONTHS_CHARGED : PLAN_CARDS[0].rupees;
+              // How much less the monthly plan costs than each competitor, for the same period (year or month).
+              const ours = yearly ? PLAN_CARDS[1].rupees * YEARLY_MONTHS_CHARGED : PLAN_CARDS[1].rupees;
               const percentLess = (theirs: number) => Math.max(0, Math.round((1 - ours / theirs) * 100));
               const best = Math.max(...COMPETITOR_PRICES.map((c) => percentLess(yearly ? c.yearly : c.monthly)));
               return (
@@ -1766,7 +1768,7 @@ export default function OnboardingFlow(props: Props) {
               );
             })()}
             <p className="mt-1 text-xs font-semibold text-violet-700">
-              AutoApplyCV Pro: {yearly ? `${inr(PLAN_CARDS[0].rupees * YEARLY_MONTHS_CHARGED)} for a whole year` : `${inr(PLAN_CARDS[0].rupees)} for 30 days`} · works on Naukri & Indeed too
+              AutoApplyCV Pro: {yearly ? `${inr(PLAN_CARDS[1].rupees * YEARLY_MONTHS_CHARGED)} for a whole year` : `${inr(PLAN_CARDS[1].rupees)} for 30 days`} · works on Naukri & Indeed too
             </p>
           </div>
         </div>

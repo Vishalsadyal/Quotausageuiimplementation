@@ -1,16 +1,16 @@
-// Upsell ladder: Pro (₹99) -> Pro Connect (₹499) -> Coach (₹1,849). Server only.
+// Upsell ladder: Starter (₹99) -> Pro (₹499) -> Max (₹999). Server only.
 //
 //   upgradeCredit      unused days of a one-time monthly plan, taken off a higher plan ("pay only the difference")
-//   upgradeOffer       one-time offers: ₹100 off Connect when Pro is ending, ₹500 off the first Coach month
+//   upgradeOffer       one-time offers: ₹100 off Connect when Starter is ending, ₹500 off the first Max month
 //   quoteUpgrade       the price a user pays for a plan right now (offer or coupon, then credit)
-//   startConnectTrial  3 free days of Pro Connect for an active Pro user, once
+//   startConnectTrial  3 free days of Pro for an active Starter user, once
 //   upsellFor          what the dashboard shows: personal numbers + the user's price
 //
 // The order route (app/api/billing/order) charges quoteUpgrade's price and writes the parts into the
 // Razorpay order notes; /verify reads them back from there only.
 import type { UserPlan } from "@prisma/client";
 import { prisma } from "src/lib/prisma";
-import { planAmountPaise, type PaidPlan } from "src/lib/plans";
+import { PLAN_DAYS, planAmountPaise, type PaidPlan } from "src/lib/plans";
 import { expirePlanIfDue, nextPeriod, PLAN_RANK, PLAN_TIMES_SELECT } from "src/lib/plan-access";
 import { getPlanQuota } from "src/lib/quota";
 
@@ -24,8 +24,8 @@ export const CONNECT_TRIAL_MIN_APPLIES = num(process.env.UPSELL_CONNECT_TRIAL_MI
 /** From this many applications in COACH_NUDGE_DAYS the Coach card asks "are the interview calls coming?". */
 export const COACH_NUDGE_MIN_APPLIES = num(process.env.UPSELL_COACH_MIN_APPLIES, 100);
 export const COACH_NUDGE_DAYS = 21;
-/** The Connect offer is shown this many days before Pro ends, and this many days after it ended. */
-const RENEWAL_WINDOW_DAYS = 5;
+/** The Connect offer is shown this many days before Starter ends, and this many days after it ended. */
+const RENEWAL_WINDOW_DAYS = 2; // of Starter's 7
 const LAPSED_WINDOW_DAYS = 7;
 
 export type OfferKey = "connect_renewal" | "coach_first";
@@ -70,7 +70,7 @@ async function loadCtx(userId: string): Promise<UpsellCtx> {
 
 /**
  * Unused days of the user's current one-time monthly plan, as rupees off a higher plan. Only for a plan
- * bought for 30 days (not yearly, not a reward, not autopay) with at most 30 paid days left: those days are
+ * bought once (not yearly, not a reward, not autopay) with at most the days of one purchase left: those days are
  * then used up by the upgrade. Anything else is paused instead and comes back afterwards (plan-access).
  */
 function creditFrom(ctx: UpsellCtx, target: PaidPlan, now: Date): UpgradeCredit | null {
@@ -85,8 +85,10 @@ function creditFrom(ctx: UpsellCtx, target: PaidPlan, now: Date): UpgradeCredit 
   if (!paid) return null;
   const paidEnd = Math.min(user.planExpiresAt.getTime(), sub.currentPeriodEnd.getTime());
   const daysLeft = Math.floor((paidEnd - now.getTime()) / DAY_MS);
-  if (daysLeft < 1 || daysLeft > 30) return null;
-  const rupees = Math.min(paid, Math.floor((paid * daysLeft) / 30));
+  // Days that price bought: 7 for Starter; purchases from before 2026-12-18 carry no number and were 30.
+  const boughtDays = Math.floor(Number(meta.days)) || 30;
+  if (daysLeft < 1 || daysLeft > boughtDays) return null;
+  const rupees = Math.min(paid, Math.floor((paid * daysLeft) / boughtDays));
   return rupees >= 1 ? { fromPlan: user.plan, daysLeft, rupees } : null;
 }
 
@@ -101,19 +103,19 @@ function offerFrom(ctx: UpsellCtx, target: PaidPlan, now: Date): UpgradeOffer | 
     if (user.plan === "pro" && user.planExpiresAt && user.planExpiresAt > now && user.planExpiresAt.getTime() - now.getTime() <= RENEWAL_WINDOW_DAYS * DAY_MS) {
       endsAt = user.planExpiresAt;
     } else if (user.plan === "free") {
-      // Pro ended in the last few days.
+      // Starter ended in the last few days.
       const ended = sub?.plan === "pro" && sub.status === "expired" && sub.currentPeriodEnd ? sub.currentPeriodEnd : null;
       if (ended && ended <= now && now.getTime() - ended.getTime() <= LAPSED_WINDOW_DAYS * DAY_MS) {
         endsAt = new Date(ended.getTime() + LAPSED_WINDOW_DAYS * DAY_MS);
       }
     }
     if (endsAt) {
-      return { key: "connect_renewal", rupees: CONNECT_RENEWAL_OFF_RUPEES, label: `₹${CONNECT_RENEWAL_OFF_RUPEES} off: Pro renewal offer`, endsAt: endsAt.toISOString() };
+      return { key: "connect_renewal", rupees: CONNECT_RENEWAL_OFF_RUPEES, label: `₹${CONNECT_RENEWAL_OFF_RUPEES} off: Starter renewal offer`, endsAt: endsAt.toISOString() };
     }
   }
 
   if (target === "coach" && COACH_FIRST_OFF_RUPEES > 0 && user.plan === "connect" && !used("coach_first") && !ctx.purchases.some((m) => m.plan === "coach")) {
-    return { key: "coach_first", rupees: COACH_FIRST_OFF_RUPEES, label: `₹${COACH_FIRST_OFF_RUPEES} off your first Coach month`, endsAt: null };
+    return { key: "coach_first", rupees: COACH_FIRST_OFF_RUPEES, label: `₹${COACH_FIRST_OFF_RUPEES} off your first Max month`, endsAt: null };
   }
   return null;
 }
@@ -170,34 +172,34 @@ function trialFrom(ctx: UpsellCtx, applies: number): TrialStatus {
   return { eligible: applies >= CONNECT_TRIAL_MIN_APPLIES, applies, needed: CONNECT_TRIAL_MIN_APPLIES, days: CONNECT_TRIAL_DAYS, used: false };
 }
 
-/** Pro users who have used auto-apply this much can try Pro Connect free, once. */
+/** Starter users who have used auto-apply this much can try Pro free, once. */
 export async function connectTrialStatus(userId: string): Promise<TrialStatus> {
   const [ctx, applies] = await Promise.all([loadCtx(userId), prisma.application.count({ where: { userId, status: "submitted" } })]);
   return trialFrom(ctx, applies);
 }
 
-/** Gives the free Pro Connect days. Pro is paused meanwhile and comes back with all its days. */
+/** Gives the free Pro days. Starter is paused meanwhile and comes back with all its days. */
 export async function startConnectTrial(userId: string, now = new Date()) {
   const status = await connectTrialStatus(userId);
   if (!status.eligible) {
     return {
       ok: false as const,
       error: status.used
-        ? "You've already used your free Pro Connect trial."
+        ? "You've already used your free Pro trial."
         : `The free trial opens after ${status.needed} applications (you have ${status.applies}).`,
     };
   }
   const current = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, ...PLAN_TIMES_SELECT } });
   if (!current) return { ok: false as const, error: "User not found" };
   const fresh = await expirePlanIfDue(current, now);
-  if (fresh.plan !== "pro") return { ok: false as const, error: "The free trial is for Pro users." };
+  if (fresh.plan !== "pro") return { ok: false as const, error: "The free trial is for Starter users." };
   const period = nextPeriod(fresh, "connect", CONNECT_TRIAL_DAYS, now);
   // connectTrialAt: null in the where makes a double click give the trial once.
   const updated = await prisma.user.updateMany({
     where: { id: userId, connectTrialAt: null, plan: "pro" },
     data: { plan: "connect", quotaTotal: getPlanQuota("connect"), ...period, connectTrialAt: now },
   });
-  if (!updated.count) return { ok: false as const, error: "You've already used your free Pro Connect trial." };
+  if (!updated.count) return { ok: false as const, error: "You've already used your free Pro trial." };
   await prisma.auditLog
     .create({
       data: {
@@ -220,10 +222,11 @@ export type UpsellCard =
       /** HR contacts in the pool at companies this user applied to this week. */
       recruitersAtYourCompanies: number;
       freshContactsThisWeek: number;
-      /** Recruiter contacts seen in the last 90 days (the pool Pro Connect opens). */
+      /** Recruiter contacts seen in the last 90 days (the pool Pro opens). */
       poolTotal: number;
-      /** What they pay for Pro now (list), for "only ₹X/day more than Pro". */
+      /** What they pay for Starter now (list), for "only ₹X/day more than Starter". */
       proRupees: number;
+      proDays: number;
       quote: UpgradeQuote;
       trial: TrialStatus;
     }
@@ -262,13 +265,14 @@ export async function upsellFor(userId: string, now = new Date()): Promise<Upsel
       freshContactsThisWeek,
       poolTotal,
       proRupees: listRupees("pro"),
+      proDays: PLAN_DAYS.pro,
       quote: quoteFrom(ctx, "connect", now, null),
       trial: trialFrom(ctx, appliesTotal),
     };
   }
 
   if (plan === "connect") {
-    // Every Pro Connect user sees Coach (the card's wording depends on how many applications they have).
+    // Every Pro user sees Max (the card's wording depends on how many applications they have).
     return { kind: "coach", appliesRecent, days: COACH_NUDGE_DAYS, quote: quoteFrom(ctx, "coach", now, null) };
   }
   return null;

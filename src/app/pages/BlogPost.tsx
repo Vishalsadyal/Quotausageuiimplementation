@@ -6,7 +6,7 @@ import { applyPageSeo } from "../components/SeoManager";
 import { canonicalForPath } from "../seo/seoConfig";
 
 // Shown under every article unless the post sets its own call to action in the admin editor.
-const DEFAULT_CTA = { label: "Explore Pro Connect", href: "/pricing" };
+const DEFAULT_CTA = { label: "Explore Pro", href: "/pricing" };
 
 type PublicBlogPost = {
   id: string;

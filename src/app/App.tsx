@@ -94,6 +94,7 @@ const AdminPayments = lazy(() => import('./pages/admin/Payments'));
 const Revenue = lazy(() => import('./pages/admin/Revenue'));
 const Support = lazy(() => import('./pages/admin/Support'));
 const Health = lazy(() => import('./pages/admin/Health'));
+const DbSpace = lazy(() => import('./pages/admin/DbSpace'));
 const TestReports = lazy(() => import('./pages/admin/TestReports'));
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
 const AdminGrowth = lazy(() => import('./pages/admin/Growth'));
@@ -295,6 +296,7 @@ const routes = createRoutesFromElements(
       <Route path="revenue" element={<Suspense fallback={<PageLoader />}><Revenue /></Suspense>} />
       <Route path="support" element={<Suspense fallback={<PageLoader />}><Support /></Suspense>} />
       <Route path="health" element={<Suspense fallback={<PageLoader />}><Health /></Suspense>} />
+      <Route path="db-space" element={<Suspense fallback={<PageLoader />}><DbSpace /></Suspense>} />
       <Route path="test-reports" element={<Suspense fallback={<PageLoader />}><TestReports /></Suspense>} />
       <Route path="blogs" element={<Suspense fallback={<PageLoader />}><AdminBlogs /></Suspense>} />
       <Route path="blogs/new" element={<Suspense fallback={<PageLoader />}><AdminBlogEditor /></Suspense>} />

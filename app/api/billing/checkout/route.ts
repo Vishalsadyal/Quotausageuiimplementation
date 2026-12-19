@@ -5,7 +5,7 @@ import { fail, handleApiError, ok } from "src/lib/api";
 import { getOrCreatePlanRazorpayId, getRazorpayClient } from "src/lib/billing";
 import { prisma } from "src/lib/prisma";
 import { getRazorpayKeyId } from "src/lib/payment-mode";
-import { PLAN_RAZORPAY_ENV, planAmountPaise, planYearlyPaise } from "src/lib/plans";
+import { hasAutopay, PLAN_RAZORPAY_ENV, planAmountPaise, planYearlyPaise } from "src/lib/plans";
 
 export async function POST(req: NextRequest) {
   try {
@@ -60,6 +60,7 @@ export async function POST(req: NextRequest) {
     }
 
     const yearly = body.cycle === "yearly";
+    if (!hasAutopay(body.plan)) return fail("Starter is a one-time payment for 7 days, without autopay.", 400, "NO_AUTOPAY");
     planId = await getOrCreatePlanRazorpayId(body.plan, body.cycle);
 
     const razorpay = await getRazorpayClient();

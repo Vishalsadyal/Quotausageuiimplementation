@@ -50,7 +50,7 @@ type Props = {
   autoPrompt?: boolean;
   /** The user's tickets (bad ratings and bug reports), for the My Tickets menu item. */
   onTickets?: (tickets: TicketCounts) => void;
-  /** Free and Pro: a useful idea earns Pro Connect days, so the idea screen says so. */
+  /** Free and Starter: a useful idea earns Pro days, so the idea screen says so. */
   rewardIdeas?: boolean;
 };
 
@@ -253,13 +253,13 @@ export default function FeedbackPrompt({ userId, page, extensionApplied, openSig
                 <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-2.5">
                     <div className="font-bold text-violet-800">Useful idea</div>
-                    <div className="text-gray-600">7 days of Pro Connect free</div>
+                    <div className="text-gray-600">7 days of Pro free</div>
                   </div>
                   <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5">
                     <div className="flex items-center gap-1 font-bold text-emerald-800">
                       <Gift className="h-3.5 w-3.5" /> We build it
                     </div>
-                    <div className="text-gray-600">1 month of Pro Connect free</div>
+                    <div className="text-gray-600">1 month of Pro free</div>
                   </div>
                 </div>
               ) : null}

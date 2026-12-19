@@ -767,7 +767,7 @@ export default function Resume() {
           <div className="bg-white rounded-xl p-4 border border-gray-200/80 shadow-xs space-y-2.5">
             <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Quick Links</h3>
             <a
-              href="https://www.linkedin.com/jobs/search/?f_AL=true&f_TPR=r604800"
+              href={`https://www.linkedin.com/jobs/search/?${titles[0] ? `keywords=${encodeURIComponent(titles[0])}&` : ""}f_AL=true&f_TPR=r604800`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50 transition-colors text-xs"

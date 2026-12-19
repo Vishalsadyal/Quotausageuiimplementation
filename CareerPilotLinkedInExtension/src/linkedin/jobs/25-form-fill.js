@@ -112,6 +112,27 @@ function isYearsExperienceQuestion(label) {
   return l.includes("year") && l.includes("experience");
 }
 
+/**
+ * A field that wants a NUMBER of experience ("How many years of experience with PHP?", "Experience in React (years)",
+ * a number box labelled "Experience"). The user's rule (2026-12-18): every such field gets their main experience,
+ * never a smaller per-skill guess (1, 2) or 0. Narrative text boxes ("Describe your experience") are not this.
+ */
+function isNumericExperienceQuestion(label, type = "") {
+  const l = normalizeLabel(label);
+  if (!l.includes("experience") && !/\byrs?\b|\byears?\b.*\b(worked|used|hands on|hands-on)\b/.test(l)) return false;
+  if (/\b(describe|explain|tell us|summar|share|brief|detail)\w*\b/.test(l)) return false;
+  if (type === "number") return true;
+  return /\b(years?|yrs?|months?|how many|how long|number of)\b/.test(l);
+}
+
+/** The main experience as the field wants it: years, or months when it asks for months. "" when not set. */
+function mainExperienceAnswer(settings, label) {
+  const raw = String(settings?.yearsOfExperienceAnswer || "").trim() || (Number(settings?.currentExperience) >= 0 && settings?.currentExperience !== "" && settings?.currentExperience != null ? String(Number(settings.currentExperience)) : "");
+  const years = Number.parseFloat(raw);
+  if (!raw || !Number.isFinite(years)) return raw;
+  return /\bmonths?\b/.test(normalizeLabel(label)) && !/\byears?\b/.test(normalizeLabel(label)) ? String(Math.round(years * 12)) : String(years);
+}
+
 function getStructuredTextFallback(label, settings) {
   const l = normalizeLabel(label);
   if (!l) return "";
@@ -596,6 +617,11 @@ async function fillQuestionBlock(block, settings) {
       await logLine("Phone number is not saved in the extension settings, so the phone field was left empty. In the panel chat type: set phone 9805559015", "warn");
     }
     return false;
+  }
+  // A number of years of experience: always the main experience (overrides saved / guessed per-skill numbers).
+  if (textInput && textInput.tagName.toLowerCase() !== "textarea" && isNumericExperienceQuestion(label, normalizeLabel(textInput.getAttribute("type") || ""))) {
+    const main = mainExperienceAnswer(settings, label);
+    if (main) answer = main;
   }
   if (textInput && !answer) {
     answer = await requestAiAnswer(aiQuestionLabel, textInput.tagName.toLowerCase() === "textarea" ? "textarea" : "text", [], validationMessage);

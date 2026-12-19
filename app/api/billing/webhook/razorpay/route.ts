@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
           paymentId: String(linkPayment.id),
           amountPaise: Number(linkPayment.amount) || Number(linkEntity.amount_paid) || 0,
           linkId: String(linkEntity.id),
+          days: linkEntity.notes?.days,
         });
       }
     }

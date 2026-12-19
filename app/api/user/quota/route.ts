@@ -21,7 +21,8 @@ export async function GET() {
     ]);
     const quotaTotal = Math.max(1, Number(summary.user.dailyHireCap || 3));
     const quotaUsedRaw = Math.max(0, Number(summary.user.dailyHireUsed || 0));
-    const quotaUsed = Math.min(quotaTotal, quotaUsedRaw);
+    // Setup not paid yet: the free applies show as used up, so the extension stops and offers the upgrade.
+    const quotaUsed = summary.paymentDue ? quotaTotal : Math.min(quotaTotal, quotaUsedRaw);
     const tester = Boolean(summary.user.isTester);
     const unlimited = tester || isUnlimitedPlan(summary.user.plan);
     const brand = managed?.whiteLabel ? { name: managed.name, color: managed.color, logoUrl: managed.logoUrl } : null;

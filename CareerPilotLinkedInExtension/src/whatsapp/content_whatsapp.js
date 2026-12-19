@@ -1,5 +1,5 @@
 /**
- * LinkedIn to WhatsApp Job Outreach Pro - WhatsApp Web Content Automation
+ * LinkedIn to WhatsApp Job Outreach Starter - WhatsApp Web Content Automation
  * Injected on https://web.whatsapp.com/*
  * Features: Auto-send with draft elimination, multi-strategy dispatch, pre-send duplicate check & single-tab queue
  */

@@ -1121,6 +1121,23 @@ body.cp-has-docked-sidebar header.global-nav {
   overflow: hidden !important;
 }
 
+.cp-card-outcome-tag .cp-tag-link {
+  align-self: flex-start !important;
+  margin-top: 3px !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  background: #4f46e5 !important;
+  color: #ffffff !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.5 !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+}
+.cp-card-outcome-tag .cp-tag-link:hover {
+  background: #4338ca !important;
+}
+
 .cp-card-outcome-tag.cp-tag-applied {
   background: #ecfdf5 !important;
   border-color: #a7f3d0 !important;
@@ -1211,3 +1228,256 @@ body.cp-has-docked-sidebar header.global-nav {
   box-shadow: 0 3px 12px rgba(99, 102, 241, 0.4);
 }
 #cp-linkedin-copilot-panel .cp-out-upgrade:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════════
+   Design refresh (Dec 2026): purple-and-white, softer cards, clearer buttons, status card with a
+   spinning AI ring. Overrides the rules above; the markup and behaviour are unchanged.
+   ════════════════════════════════════════════════════════════════════════════════════════════════ */
+#cp-linkedin-copilot-panel {
+  --cp-v: #6d28d9;
+  --cp-v2: #7c3aed;
+  --cp-v-soft: #f5f3ff;
+  --cp-v-line: #e9e5fb;
+  background: #ffffff;
+}
+#cp-linkedin-copilot-panel .cp-head {
+  padding: 14px 16px 12px;
+  background: linear-gradient(180deg, #faf9ff 0%, #ffffff 100%);
+  border-bottom: 1px solid #f0eefa;
+}
+#cp-linkedin-copilot-panel .cp-orb {
+  width: 46px;
+  height: 46px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--cp-v-line);
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.14);
+}
+#cp-linkedin-copilot-panel .cp-orb .cp-orb-img { border-radius: 8px; }
+#cp-linkedin-copilot-panel .cp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #475569;
+}
+#cp-linkedin-copilot-panel .cp-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+#cp-linkedin-copilot-panel .cp-badge.cp-pause { background: #fff4e5; color: #ea7a0c; }
+#cp-linkedin-copilot-panel .cp-badge.cp-pause::before {
+  width: 8px;
+  height: 9px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, currentColor 0 35%, transparent 35% 65%, currentColor 65%);
+}
+#cp-linkedin-copilot-panel .cp-badge.cp-run { background: #ecfdf5; color: #059669; }
+#cp-linkedin-copilot-panel .cp-badge.cp-run::before { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22); }
+#cp-linkedin-copilot-panel .cp-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid #e8e6f2;
+  background: #ffffff;
+  color: #475569;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+#cp-linkedin-copilot-panel .cp-icon-btn:hover { border-color: #d6cff7; color: var(--cp-v); background: var(--cp-v-soft); }
+
+#cp-linkedin-copilot-panel .cp-controls { padding: 12px 16px 4px; gap: 12px; }
+#cp-linkedin-copilot-panel .cp-run-mode .cp-metric-quota,
+#cp-linkedin-copilot-panel .cp-metric-quota {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #ffffff;
+  color: var(--cp-v);
+  font-weight: 700;
+}
+#cp-linkedin-copilot-panel .cp-run-mode-label { font-weight: 600; color: #1e1b4b; }
+#cp-linkedin-copilot-panel .cp-run-mode-chip.cp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: #e9f9f1;
+  color: #059669;
+}
+#cp-linkedin-copilot-panel .cp-run-mode-chip.cp-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+}
+#cp-linkedin-copilot-panel .cp-quick { gap: 8px; }
+#cp-linkedin-copilot-panel .cp-quick button {
+  height: 42px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 13px;
+  gap: 7px;
+}
+#cp-linkedin-copilot-panel .cp-quick #cp-start {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+  box-shadow: 0 8px 18px rgba(109, 40, 217, 0.32);
+}
+#cp-linkedin-copilot-panel .cp-quick #cp-pause {
+  background: #f7f5ff;
+  border-color: #ddd6fe;
+  color: var(--cp-v);
+}
+#cp-linkedin-copilot-panel .cp-quick #cp-stop {
+  background: #fff1f3;
+  border-color: #fecdd3;
+  color: #e11d48;
+}
+
+#cp-linkedin-copilot-panel .cp-tab-bar {
+  margin: 10px 16px 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: #f4f3f9;
+}
+#cp-linkedin-copilot-panel .cp-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+#cp-linkedin-copilot-panel .cp-tab svg { width: 15px; height: 15px; }
+#cp-linkedin-copilot-panel .cp-tab.cp-active {
+  background: #ffffff;
+  color: #3b1d8f;
+  box-shadow: 0 2px 8px rgba(30, 27, 75, 0.08), inset 0 -2px 0 var(--cp-v);
+}
+#cp-linkedin-copilot-panel .cp-tab-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e4e1f5;
+  color: #4c3a99;
+  font-size: 11.5px;
+}
+
+#cp-linkedin-copilot-panel .cp-log {
+  margin: 12px 16px 12px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid #efedf7;
+  background: #fbfaff;
+}
+
+/* Status card: state + job on the left, a spinning AI ring on the right. */
+#cp-linkedin-copilot-panel .cp-now-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid #e4defc;
+  background: linear-gradient(135deg, #f6f3ff 0%, #ece7ff 100%);
+  overflow: hidden;
+}
+#cp-linkedin-copilot-panel .cp-now-banner.cp-now-running {
+  background: linear-gradient(135deg, #f3edff 0%, #e6dcff 100%);
+  border-color: #d9ccff;
+}
+#cp-linkedin-copilot-panel .cp-now-main { flex: 1; min-width: 0; }
+#cp-linkedin-copilot-panel .cp-now-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+#cp-linkedin-copilot-panel .cp-now-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: #e2dafd;
+  color: var(--cp-v);
+}
+#cp-linkedin-copilot-panel .cp-now-icon svg { width: 12px; height: 12px; }
+#cp-linkedin-copilot-panel .cp-now-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cp-v);
+}
+#cp-linkedin-copilot-panel .cp-now-job { font-size: 16px; font-weight: 800; line-height: 1.25; color: #111827; }
+#cp-linkedin-copilot-panel .cp-now-detail { margin-top: 4px; font-size: 12.5px; color: #4b5563; }
+
+#cp-linkedin-copilot-panel .cp-ai-orb {
+  position: relative;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  /* No backdrop: the orb floats on the card, with a soft purple glow only. */
+  filter: drop-shadow(0 4px 12px rgba(124, 58, 237, 0.35));
+}
+#cp-linkedin-copilot-panel .cp-ai-orb-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* Small orb in the Naukri / Indeed wait bar ("Reading the job: 3s"). */
+#cp-linkedin-copilot-panel .cp-ai-orb.cp-ai-orb-sm {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 2px 6px rgba(124, 58, 237, 0.35));
+}
+#cp-linkedin-copilot-panel .cp-now-running .cp-ai-orb {
+  filter: drop-shadow(0 4px 16px rgba(217, 70, 239, 0.45));
+}
+@media (prefers-reduced-motion: reduce) {
+  #cp-linkedin-copilot-panel .cp-ai-orb-svg animate,
+  #cp-linkedin-copilot-panel .cp-ai-orb-svg animateTransform { display: none; }
+}
+
+/* Activity rows */
+#cp-linkedin-copilot-panel .cp-ai-card {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid #eeecf5;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #1f2937;
+}
+#cp-linkedin-copilot-panel .cp-ai-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--cp-v-soft);
+  color: var(--cp-v2);
+}
+#cp-linkedin-copilot-panel .cp-ai-icon svg { width: 14px; height: 14px; }
+#cp-linkedin-copilot-panel .cp-ai-time { margin-left: auto; padding-left: 8px; font-size: 11px; color: #6b7280; white-space: nowrap; }
+#cp-linkedin-copilot-panel .cp-ai-card.cp-skipped { background: #fff8ee; border-color: #fde3bf; }
+#cp-linkedin-copilot-panel .cp-ai-card.cp-skipped .cp-ai-icon { background: #ffedd5; color: #ea580c; }
+#cp-linkedin-copilot-panel .cp-ai-card.cp-submitted { background: #f0fdf6; border-color: #c9f0dc; }
+#cp-linkedin-copilot-panel .cp-ai-card.cp-submitted .cp-ai-icon { background: #d1fae5; color: #059669; }
+#cp-linkedin-copilot-panel .cp-ai-card.cp-error { background: #fff5f5; border-color: #fecaca; }
+#cp-linkedin-copilot-panel .cp-ai-card.cp-error .cp-ai-icon { background: #fee2e2; color: #dc2626; }

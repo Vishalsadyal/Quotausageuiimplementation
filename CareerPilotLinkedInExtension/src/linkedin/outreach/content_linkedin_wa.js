@@ -1,5 +1,5 @@
 /**
- * LinkedIn to WhatsApp Job Outreach Pro - LinkedIn Content Script
+ * LinkedIn to WhatsApp Job Outreach Starter - LinkedIn Content Script
  * Robust scraper with duplicate tracking & automatic post removal after outreach.
  */
 
