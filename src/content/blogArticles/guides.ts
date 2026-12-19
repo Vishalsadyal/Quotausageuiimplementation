@@ -131,4 +131,52 @@ export const GUIDE_ARTICLES: Record<string, string> = {
     <h3>What is the best free auto apply tool?</h3>
     <p>Look for a free plan that lets you try the real thing on the sites you use. AutoApply CV's free plan gives 3 auto-applies a day on LinkedIn, Naukri and Indeed. <a href="/signup">Start free</a>.</p>
   `,
+
+  // GSC 19 Dec 2026: people searching other tools' names ("robot apply", "applybot", "applyvia",
+  // "let me apply chrome extension", about 120 impressions a month) land on our home page. Neutral comparison:
+  // no claims about what those tools do or cost, only what to check, and what AutoApply CV does.
+  "letmeapply-applyvia-robot-apply-alternative": `
+    <p>If you searched for <strong>LetMeApply</strong>, <strong>ApplyVia</strong>, <strong>Robot Apply</strong> or another <strong>apply bot</strong>, you want a tool that fills job applications for you. AutoApply CV is a free alternative built for job seekers in India: one Chrome extension that auto applies on <a href="/auto-apply-linkedin">LinkedIn Easy Apply</a>, <a href="/naukri-auto-apply">Naukri</a> and <a href="/indeed-auto-apply">Indeed</a>, with prices in rupees. Below is how to compare any of these tools fairly, and what AutoApply CV does on each point.</p>
+    <p>Tools change their features and prices often, so check each one's own website on the day you decide. We don't make claims here about what other tools do.</p>
+
+    <h2>Compare on these 6 points</h2>
+
+    <h3>1. Which job sites it works on</h3>
+    <p>In India most openings are on Naukri and LinkedIn. Many apply bots are built for US job boards. Check that the tool supports the sites you actually use.</p>
+    <p><strong>AutoApply CV:</strong> LinkedIn Easy Apply, Naukri (including the recruiter chatbot questions) and Indeed, from one extension and one dashboard.</p>
+
+    <h3>2. Whether it applies only to jobs that fit you</h3>
+    <p>Volume without matching gets you very few replies. Look for filters on title, experience, location, work mode, date posted, exclude words and companies to skip.</p>
+    <p><strong>AutoApply CV:</strong> all of these filters, plus a list of companies to avoid. It skips a job and tells you why when the job doesn't match.</p>
+
+    <h3>3. How it answers screening questions</h3>
+    <p>Wrong answers to questions like notice period or expected CTC get an application rejected even when the resume fits. Check where the answers come from and whether you can review them.</p>
+    <p><strong>AutoApply CV:</strong> answers from the answer bank you save once. One saved value is used for current and expected CTC. It uses AI only when nothing is saved, and asks you in the sidebar when it is unsure.</p>
+
+    <h3>4. Where it runs, and your account's safety</h3>
+    <p>A tool that asks for your LinkedIn or Naukri password, or runs on someone else's server, puts your account at more risk. No tool can promise an account will never be restricted.</p>
+    <p><strong>AutoApply CV:</strong> runs in your own logged-in Chrome tab, never asks for your job-site password, moves at a human pace and stays within daily limits.</p>
+
+    <h3>5. Tracking and follow-up</h3>
+    <p>You should be able to see every application it sent, and do something useful after applying.</p>
+    <p><strong>AutoApply CV:</strong> an Applications tracker for all three sites. Pro adds <a href="/hr-whatsapp-contacts">HR WhatsApp and email contacts</a> and <a href="/interview-call-ai">Interview Call AI</a>.</p>
+
+    <h3>6. Price in rupees, and what is free</h3>
+    <p>Check whether there is a real free plan and whether the paid price is in INR or converted from dollars.</p>
+    <p><strong>AutoApply CV:</strong> Free gives 3 auto-applies a day. Starter is ₹99 for 7 days with unlimited auto apply. See <a href="/pricing">all plans</a>.</p>
+
+    <h2>How to test any apply bot in one day</h2>
+    <ol>
+      <li>Set strict filters: 2 to 3 job titles, your city or remote, your real experience.</li>
+      <li>Fill your answer bank honestly.</li>
+      <li>Run 3 to 5 applications and open each one on the job site to check what was sent.</li>
+      <li>Keep the tool only if every answer was right and every job fit.</li>
+    </ol>
+
+    <h2>Questions</h2>
+    <h3>Is AutoApply CV the same as LetMeApply, ApplyVia or Robot Apply?</h3>
+    <p>No. AutoApply CV is a separate product, not connected to those tools.</p>
+    <h3>Is there a free apply bot for Naukri and LinkedIn?</h3>
+    <p>Yes. AutoApply CV's free plan works on LinkedIn, Naukri and Indeed with 3 auto-applies a day. <a href="/signup">Start free</a> or see the <a href="/auto-apply-chrome-extension">Chrome extension</a>.</p>
+  `,
 };

@@ -277,10 +277,10 @@ export default function Pricing() {
       <section className="bg-gradient-to-br from-purple-50 via-white to-blue-50 pt-8 pb-4">
         <div className="mx-auto max-w-7xl px-6 text-center lg:px-8">
           <h1 className="text-2xl font-bold text-gray-900 lg:text-3xl">
-            {audience === 'agency' ? 'Team plans for agencies' : 'Simple pricing in INR'}
+            {audience === 'agency' ? 'Team plans for agencies' : 'Auto apply tool price in India'}
           </h1>
           <p className="mx-auto mt-1 max-w-2xl text-sm text-gray-600">
-            {audience === 'agency' ? 'One monthly plan for all your candidates, from ₹80 per candidate.' : 'Start free. Upgrade when you need more.'}
+            {audience === 'agency' ? 'One monthly plan for all your candidates, from ₹80 per candidate.' : 'Start free. Starter is ₹99 for 7 days, paid in INR. Upgrade when you need more.'}
           </p>
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">

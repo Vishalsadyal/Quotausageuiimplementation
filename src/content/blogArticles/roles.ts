@@ -283,6 +283,14 @@ export const ROLES_ARTICLES: Record<string, string> = {
     <h2>Use skipped jobs and campus channels too</h2>
     <p>Some of the best internships are on company career pages or come through your college placement cell. When the extension meets a job that applies on a company website, it records it as skipped so you can open it and apply manually. Treat that list as a to-do list. Also keep an eye on official internship programmes run by large companies, which usually have their own application portals.</p>
 
+    <h2>Auto apply for internships on LinkedIn, Naukri and Internshala</h2>
+    <p>Where you point an auto apply tool matters as much as how you set it up:</p>
+    <ul>
+      <li><strong>LinkedIn:</strong> set the experience filter to <em>Internship</em> and use titles like "Software Engineering Intern" or "Marketing Intern". AutoApply CV adds that filter to the search link, so only internship listings are opened.</li>
+      <li><strong>Naukri:</strong> search with "intern" or "internship" in the keywords and 0 years of experience. Naukri lists fewer internships than full-time jobs, so expect a smaller list.</li>
+      <li><strong>Internshala:</strong> AutoApply CV does not auto apply on Internshala. Internshala applications ask a cover question for each listing, and a short honest answer written by you works better there. Apply to a few Internshala listings by hand each day alongside your automated LinkedIn and Naukri runs.</li>
+    </ul>
+
     <h2>Next step</h2>
     <p>Write your batch, dates and duration at the top of a note, then read ten internship listings and keep only the ones that match. Use those titles in your search, update your one-page resume, and see <a href="/how-it-works">how AutoApply CV works</a> before starting your first small run.</p>
   `,

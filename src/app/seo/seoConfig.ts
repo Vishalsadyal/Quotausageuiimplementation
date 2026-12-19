@@ -115,7 +115,8 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
     structuredData: [faqPageJsonLd(HOW_IT_WORKS_FAQS)],
   },
   "/pricing": {
-    title: "Pricing: Free, Starter, Pro & Max Plans | AutoApply CV",
+    // GSC Dec 2026: "auto apply jobs tool price in india" landed on /press-kit (pos 6); say "price in India" here.
+    title: "Auto Apply Tool Price in India: Free, ₹99, Pro & Max | AutoApply CV",
     description:
       "Free: 3 auto-applies a day on LinkedIn, Naukri and Indeed. Starter ₹99 for 7 days is unlimited. Pro ₹499/month adds HR contacts and Interview Call AI.",
     index: true,
@@ -383,7 +384,8 @@ export const SEO_BY_PATH: Record<string, SeoEntry> = {
   "/naukri-auto-apply": {
     // GSC Dec 2026: 781 impressions at ~8 but 2.7% CTR; queries include "naukri bot", "naukri auto apply bot",
     // "naukri extension" and "how to enable auto apply in naukri (pro)".
-    title: "Naukri Auto Apply Bot: Free Chrome Extension | AutoApply CV",
+    // GSC 19 Dec 2026: for "naukri auto apply" the home page ranks 16 and this page 41.
+    title: "Naukri Auto Apply: Free Naukri Bot & Chrome Extension | AutoApply CV",
     description:
       "How to enable auto apply in Naukri without Naukri Pro: the free Chrome extension applies to matching jobs, answers the recruiter chatbot and tracks each one.",
     index: true,

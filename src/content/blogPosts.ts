@@ -237,8 +237,20 @@ const FEATURE_POSTS: Array<{ title: string; slug: string; excerpt: string; keywo
 // Search-driven guides (6 Nov 2026): queries Search Console showed us ranking for without a matching page.
 const GUIDES_TODAY = -38; // 6 Nov 2026, relative to PUBLISH_ANCHOR
 const SEO_NOV23 = -55; // 23 Nov 2026, relative to PUBLISH_ANCHOR
+const SEO_DEC19 = -81; // 19 Dec 2026, relative to PUBLISH_ANCHOR
 
 export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
+  post({
+    daysAgo: SEO_DEC19,
+    title: "LetMeApply, ApplyVia & Robot Apply Alternative for India (Free)",
+    slug: "letmeapply-applyvia-robot-apply-alternative",
+    excerpt:
+      "Looking for an apply bot like LetMeApply, ApplyVia or Robot Apply? How to compare them fairly, and a free alternative for LinkedIn, Naukri and Indeed in India.",
+    coverImage: coverFor(4),
+    keywordsJson: ["letmeapply alternative", "applyvia alternative", "robot apply alternative", "apply bot", "applybot", "let me apply chrome extension"],
+    contentHtml: GUIDE_ARTICLES["letmeapply-applyvia-robot-apply-alternative"],
+    updatedAt: "2026-12-19T12:00:00.000Z",
+  }),
   post({
     daysAgo: SEO_NOV23,
     title: 'What Does "Auto-Applied" Mean? (LinkedIn, Naukri and Job Portals)',
@@ -266,7 +278,8 @@ export const STATIC_BLOG_POSTS: StaticBlogPost[] = [
     // GSC Nov 2026: "sync linkedin with ats" 57 impressions at #56; "sync" is now in the title.
     // GSC Dec 2026: "automatically update ats from linkedin" ranks ~10 (81 impressions, 0 clicks), so the title
     // now leads with that phrase; "sync" stays.
-    title: "How to Automatically Update Your ATS from LinkedIn (Sync Guide)",
+    // GSC 19 Dec 2026: "sync linkedin with ats" 114 impressions at #33, so the exact phrase leads.
+    title: "Sync LinkedIn with ATS: Automatically Update Your ATS from LinkedIn",
     slug: "automatically-update-ats-from-linkedin",
     excerpt:
       "How to sync LinkedIn with your ATS as a recruiter (Recruiter System Connect, Apply Connect), and how job seekers keep what LinkedIn sends to an employer's ATS up to date.",
